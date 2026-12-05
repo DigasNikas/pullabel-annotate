@@ -11,7 +11,6 @@ type datasetJSON struct {
 	ID               string  `json:"id"`
 	Name             string  `json:"name"`
 	RatersPerMR      int     `json:"raters_per_mr"`
-	ExcludeAuthors   bool    `json:"exclude_authors"`
 	SourceProjectIDs []int64 `json:"source_project_ids"`
 	OwnerID          int64   `json:"owner_id"`
 	Keys             []struct {
@@ -32,7 +31,6 @@ func validInput() map[string]any {
 	return map[string]any{
 		"name":               "risk",
 		"raters_per_mr":      2,
-		"exclude_authors":    true,
 		"source_project_ids": []int64{42},
 		"keys":               []string{"low", "medium", "high"},
 		"members": []map[string]string{
@@ -55,7 +53,7 @@ func TestCreateDataset(t *testing.T) {
 	_, _, login := newTestServer(t)
 	owner := login(100, "olivia", nil, false)
 	d := createDataset(t, owner)
-	if d.OwnerID != 100 || d.Role != "owner" || d.Name != "risk" || d.RatersPerMR != 2 || !d.ExcludeAuthors {
+	if d.OwnerID != 100 || d.Role != "owner" || d.Name != "risk" || d.RatersPerMR != 2 {
 		t.Fatalf("dataset = %+v", d)
 	}
 	if len(d.Keys) != 3 || d.Keys[0].Key != "low" || d.Keys[2].Key != "high" || d.Keys[0].Retired {
@@ -200,7 +198,7 @@ func TestPatchDatasetOwnerOnly(t *testing.T) {
 	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"name": "renamed", "raters_per_mr": 3}, &got); code != 200 {
 		t.Fatalf("owner patch %d", code)
 	}
-	if got.Name != "renamed" || got.RatersPerMR != 3 || !got.ExcludeAuthors || len(got.Members) != 2 {
+	if got.Name != "renamed" || got.RatersPerMR != 3 || len(got.Members) != 2 {
 		t.Fatalf("patched = %+v (unspecified fields must stay)", got)
 	}
 	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"keys": []string{"x"}}, nil); code != 400 {
@@ -252,5 +250,19 @@ func TestKeyLifecycle(t *testing.T) {
 	}
 	if code := owner.json("PATCH", base+"/nope", map[string]bool{"retired": true}, nil); code != 404 {
 		t.Fatalf("retire unknown %d", code)
+	}
+}
+
+// Authors label their own MRs like anyone else: there's no setting for it.
+func TestDatasetHasNoAuthorSetting(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	res := owner.do("GET", "/api/datasets/"+d.ID, nil)
+	if body := readBody(t, res); strings.Contains(body, "exclude_authors") {
+		t.Fatalf("dataset still has exclude_authors: %s", body)
+	}
+	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"exclude_authors": true}, nil); code != 400 {
+		t.Fatalf("patch with exclude_authors: %d", code)
 	}
 }

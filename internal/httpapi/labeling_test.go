@@ -183,22 +183,3 @@ func TestQueueLimit(t *testing.T) {
 		t.Fatalf("limit 101 %d", code)
 	}
 }
-
-func TestQueueExclude(t *testing.T) {
-	_, _, login := newTestServer(t)
-	owner := login(100, "olivia", nil, false)
-	d := createDataset(t, owner)
-	addItems(t, owner, d.ID, ref(1), ref(2), ref(3))
-	var q queueJSON
-	if code := owner.json("GET", "/api/datasets/"+d.ID+"/queue?exclude=42:1,42:3", nil, &q); code != 200 {
-		t.Fatalf("exclude %d", code)
-	}
-	if len(q.Items) != 1 || q.Items[0]["mr_iid"] != float64(2) {
-		t.Fatalf("queue = %+v", q.Items)
-	}
-	for _, bad := range []string{"42-1", "42:x", "42:1,", strings.Repeat("42:1,", 200) + "42:1"} {
-		if code := owner.json("GET", "/api/datasets/"+d.ID+"/queue?exclude="+bad, nil, nil); code != 400 {
-			t.Errorf("exclude %.20q: %d", bad, code)
-		}
-	}
-}

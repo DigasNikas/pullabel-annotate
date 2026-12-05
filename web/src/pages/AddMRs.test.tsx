@@ -17,7 +17,6 @@ const dataset: Dataset = {
   id: "d1",
   name: "risk",
   raters_per_mr: 1,
-  exclude_authors: true,
   source_project_ids: [42],
   owner_id: 1,
   keys: [{ key: "low", retired: false }],

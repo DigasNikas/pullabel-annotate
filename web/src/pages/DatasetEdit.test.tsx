@@ -62,7 +62,6 @@ test("DatasetEdit sends project ids not paths", async () => {
   expect(body).toEqual({
     name: "risk",
     raters_per_mr: 2,
-    exclude_authors: true,
     source_project_ids: [42],
     keys: ["low", "high"],
     members: [
@@ -94,7 +93,6 @@ test("DatasetEdit edit mode shows paths and usernames and patches without keys",
     id: "d1",
     name: "risk",
     raters_per_mr: 2,
-    exclude_authors: false,
     source_project_ids: [42],
     owner_id: 1,
     keys: [{ key: "low", retired: false }],

@@ -7,7 +7,6 @@ CREATE TABLE datasets (
     name               TEXT NOT NULL,
     owner_id           BIGINT NOT NULL,
     raters_per_mr      INTEGER NOT NULL,
-    exclude_authors    INTEGER NOT NULL,
     source_project_ids TEXT NOT NULL,
     created_at         TEXT NOT NULL
 );

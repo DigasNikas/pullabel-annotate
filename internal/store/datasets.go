@@ -12,7 +12,6 @@ type Dataset struct {
 	Name             string
 	OwnerID          int64
 	RatersPerMR      int
-	ExcludeAuthors   bool
 	SourceProjectIDs []int64
 	Keys             []Key
 	Members          []Member
@@ -46,9 +45,9 @@ func (s *Store) CreateDataset(ctx context.Context, d Dataset) (Dataset, error) {
 	}
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, s.q(`INSERT INTO datasets
-		(id, name, owner_id, raters_per_mr, exclude_authors, source_project_ids, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		d.ID, d.Name, d.OwnerID, d.RatersPerMR, boolInt(d.ExcludeAuthors), string(sources), formatTime(d.CreatedAt))
+		(id, name, owner_id, raters_per_mr, source_project_ids, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`),
+		d.ID, d.Name, d.OwnerID, d.RatersPerMR, string(sources), formatTime(d.CreatedAt))
 	if err != nil {
 		return Dataset{}, err
 	}
@@ -88,7 +87,7 @@ func (s *Store) ListDatasets(ctx context.Context) ([]Dataset, error) {
 }
 
 func (s *Store) queryDatasets(ctx context.Context, where string, args ...any) ([]Dataset, error) {
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT id, name, owner_id, raters_per_mr, exclude_authors, source_project_ids, created_at
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT id, name, owner_id, raters_per_mr, source_project_ids, created_at
 		FROM datasets `+where+` ORDER BY created_at, id`), args...)
 	if err != nil {
 		return nil, err
@@ -97,14 +96,12 @@ func (s *Store) queryDatasets(ctx context.Context, where string, args ...any) ([
 	for rows.Next() {
 		var (
 			d            Dataset
-			exclude      int
 			sources, cAt string
 		)
-		if err := rows.Scan(&d.ID, &d.Name, &d.OwnerID, &d.RatersPerMR, &exclude, &sources, &cAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.OwnerID, &d.RatersPerMR, &sources, &cAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		d.ExcludeAuthors = exclude == 1
 		if err := json.Unmarshal([]byte(sources), &d.SourceProjectIDs); err != nil {
 			rows.Close()
 			return nil, err
@@ -163,7 +160,7 @@ func (s *Store) loadKeysAndMembers(ctx context.Context, d *Dataset) error {
 	return rows.Err()
 }
 
-// UpdateDataset replaces name, raters target, exclude_authors, sources and members.
+// UpdateDataset replaces name, raters target, sources and members.
 // Keys are changed only through AddKey, SetKeyRetired and DeleteKey.
 func (s *Store) UpdateDataset(ctx context.Context, d Dataset) error {
 	sources, err := json.Marshal(nonNil(d.SourceProjectIDs))
@@ -175,8 +172,8 @@ func (s *Store) UpdateDataset(ctx context.Context, d Dataset) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, s.q(`UPDATE datasets SET name = ?, raters_per_mr = ?, exclude_authors = ?, source_project_ids = ? WHERE id = ?`),
-		d.Name, d.RatersPerMR, boolInt(d.ExcludeAuthors), string(sources), d.ID)
+	res, err := tx.ExecContext(ctx, s.q(`UPDATE datasets SET name = ?, raters_per_mr = ?, source_project_ids = ? WHERE id = ?`),
+		d.Name, d.RatersPerMR, string(sources), d.ID)
 	if err != nil {
 		return err
 	}

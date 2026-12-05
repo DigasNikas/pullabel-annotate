@@ -59,7 +59,6 @@ export type Dataset = {
   id: string;
   name: string;
   raters_per_mr: number;
-  exclude_authors: boolean;
   source_project_ids: number[];
   owner_id: number;
   keys: { key: string; retired: boolean }[];

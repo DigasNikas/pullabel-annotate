@@ -60,7 +60,7 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 
 Blindness keeps raters from seeing each other's labels. Owners and admins can export at any time, so an owner who also rates their own dataset can see other labels first; if that matters, have someone else own the dataset.
 
-By default, authors don't label their own MRs, since knowing your own intent biases the label. Owners can change this per dataset. The check runs in the rater's browser, because the server stores no author IDs, so it isn't enforced server-side. Own MRs are hidden, not skipped: nothing is recorded, so turning the setting off brings them back.
+Authors label their own MRs like everyone else: they know best what a change was meant to do.
 
 ## Export format
 

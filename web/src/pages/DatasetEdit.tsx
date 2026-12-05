@@ -19,7 +19,6 @@ export default function DatasetEdit() {
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [name, setName] = useState("");
   const [raters, setRaters] = useState("1");
-  const [excludeAuthors, setExcludeAuthors] = useState(true);
   const [projects, setProjects] = useState("");
   const [groups, setGroups] = useState("");
   const [users, setUsers] = useState("");
@@ -41,7 +40,6 @@ export default function DatasetEdit() {
       setDataset(d);
       setName(d.name);
       setRaters(String(d.raters_per_mr));
-      setExcludeAuthors(d.exclude_authors);
       setProjects(paths.join("\n"));
       setGroups(d.members.filter((m) => m.kind === "group").map((m) => m.ref).join("\n"));
       setUsers(usernames.join("\n"));
@@ -89,7 +87,6 @@ export default function DatasetEdit() {
       const body = {
         name: name.trim(),
         raters_per_mr: Number(raters),
-        exclude_authors: excludeAuthors,
         source_project_ids: r.sources,
         members: r.members,
       };
@@ -117,10 +114,6 @@ export default function DatasetEdit() {
         <label htmlFor="raters">Raters per MR</label>
         <input id="raters" type="number" min={1} max={50} value={raters} onChange={(e) => setRaters(e.target.value)} />
 
-        <label>
-          <input type="checkbox" checked={excludeAuthors} onChange={(e) => setExcludeAuthors(e.target.checked)} /> Authors don't
-          label their own MRs
-        </label>
 
         <label htmlFor="projects">Projects (one path per line)</label>
         <textarea id="projects" rows={3} value={projects} onChange={(e) => setProjects(e.target.value)} placeholder="acme/api" />

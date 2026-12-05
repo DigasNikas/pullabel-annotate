@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type ItemRef } from "../api";
 import { getMR, GitLabError, GitLabUnauthorized, type MergedMR } from "../gitlab";
 import { shortcutFor } from "../keys";
-import { useSession } from "../session";
 
 type View =
   | { state: "loading" }
@@ -17,17 +16,12 @@ const refKey = (r: ItemRef) => `${r.project_id}/${r.mr_iid}`;
 // only the chosen key goes to the server. Other raters' labels are never shown.
 export default function Label() {
   const { id } = useParams();
-  const { user } = useSession();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [queue, setQueue] = useState<ItemRef[] | null>(null);
   const [view, setView] = useState<View>({ state: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const busy = useRef(false);
-  // Own MRs hidden in this visit (exclude_authors). Nothing is recorded on the
-  // server, so turning exclude_authors off brings them back.
-  const hidden = useRef(new Set<string>());
-  const [hiddenCount, setHiddenCount] = useState(0);
   const mrCache = useRef(new Map<string, Promise<MergedMR>>());
 
   const fetchMR = useCallback((r: ItemRef) => {
@@ -41,9 +35,7 @@ export default function Label() {
   }, []);
 
   const fetchQueue = useCallback(async () => {
-    const q = new URLSearchParams({ limit: "20" });
-    if (hidden.current.size > 0) q.set("exclude", [...hidden.current].slice(0, 200).join(","));
-    const { items } = await api.get<{ items: ItemRef[] }>(`/api/datasets/${id}/queue?${q}`);
+    const { items } = await api.get<{ items: ItemRef[] }>(`/api/datasets/${id}/queue?limit=20`);
     return items;
   }, [id]);
 
@@ -116,18 +108,6 @@ export default function Label() {
     },
     [act, itemPath],
   );
-  // hideOwn moves past the rater's own MR without telling the server.
-  const hideOwn = useCallback(
-    (r: ItemRef) => {
-      const k = `${r.project_id}:${r.mr_iid}`;
-      // Seen again means the exclude list overflowed: fall back to a skip.
-      if (hidden.current.has(k)) return skip();
-      hidden.current.add(k);
-      setHiddenCount(hidden.current.size);
-      act(async () => {});
-    },
-    [act, skip],
-  );
 
   useEffect(() => {
     if (!current || !dataset) return;
@@ -136,8 +116,7 @@ export default function Label() {
     fetchMR(current).then(
       (mr) => {
         if (cancelled) return;
-        if (dataset.exclude_authors && mr.author.id === user.id) hideOwn(current);
-        else setView({ state: "ready", mr });
+        setView({ state: "ready", mr });
       },
       (e) => {
         if (cancelled || e instanceof GitLabUnauthorized) return;
@@ -180,12 +159,6 @@ export default function Label() {
       <>
         <h1>{dataset.name}</h1>
         <p>Nothing left to label.</p>
-        {hiddenCount > 0 && (
-          <p className="muted">
-            {hiddenCount === 1 ? "1 MR you wrote was" : `${hiddenCount} MRs you wrote were`} hidden, because this dataset
-            doesn't let authors label their own MRs.
-          </p>
-        )}
         <p className="muted">
           You labeled {dataset.progress.mine}. {dataset.progress.complete} of {dataset.progress.items} MRs have all their labels.
         </p>

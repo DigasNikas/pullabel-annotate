@@ -16,12 +16,6 @@ type Item struct {
 	SampledBy string
 }
 
-// ItemKey identifies an item within a dataset.
-type ItemKey struct {
-	ProjectID int64
-	MRIID     int64
-}
-
 type ExportRow struct {
 	ProjectID int64
 	MRIID     int64
@@ -86,13 +80,8 @@ const labelCount = `(SELECT COUNT(*) FROM labels l WHERE l.dataset_id = i.datase
 // Queue returns items the rater hasn't labeled or skipped and that still need
 // labels, fewest labels first. Within the same label count each rater gets a
 // different stable order, so raters working at once don't race for the same items.
-// Items in exclude (ones the rater's browser is hiding) are left out.
-func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limit int, exclude ...ItemKey) ([]Item, error) {
+func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limit int) ([]Item, error) {
 	mult := raterOrderMultiplier(raterID)
-	skip := make(map[ItemKey]bool, len(exclude))
-	for _, k := range exclude {
-		skip[k] = true
-	}
 	rows, err := s.db.QueryContext(ctx, s.q(`SELECT i.project_id, i.mr_iid, i.merge_sha, i.sampled_by
 		FROM items i JOIN datasets d ON d.id = i.dataset_id
 		WHERE i.dataset_id = ?
@@ -100,7 +89,7 @@ func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limi
 		  AND NOT EXISTS (SELECT 1 FROM skips k WHERE k.dataset_id = i.dataset_id AND k.project_id = i.project_id AND k.mr_iid = i.mr_iid AND k.rater_id = ?)
 		  AND `+labelCount+` < d.raters_per_mr
 		ORDER BY `+labelCount+`, (i.seq * ?) % `+orderPrime+`, i.seq, i.project_id, i.mr_iid
-		LIMIT ?`), datasetID, raterID, raterID, mult, limit+len(exclude))
+		LIMIT ?`), datasetID, raterID, raterID, mult, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -110,9 +99,6 @@ func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limi
 		it := Item{DatasetID: datasetID}
 		if err := rows.Scan(&it.ProjectID, &it.MRIID, &it.MergeSHA, &it.SampledBy); err != nil {
 			return nil, err
-		}
-		if skip[ItemKey{it.ProjectID, it.MRIID}] || len(out) == limit {
-			continue
 		}
 		out = append(out, it)
 	}

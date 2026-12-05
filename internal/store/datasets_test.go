@@ -12,7 +12,6 @@ func TestCreateGetDataset(t *testing.T) {
 			Name:             "risk",
 			OwnerID:          7,
 			RatersPerMR:      3,
-			ExcludeAuthors:   true,
 			SourceProjectIDs: []int64{42, 43},
 			Keys:             []Key{{Key: "zeta"}, {Key: "alpha"}, {Key: "mid"}},
 			Members:          []Member{{Kind: "group", Ref: "acme/eng"}, {Kind: "user", Ref: "1234"}},
@@ -28,7 +27,7 @@ func TestCreateGetDataset(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Name != "risk" || got.OwnerID != 7 || got.RatersPerMR != 3 || !got.ExcludeAuthors {
+		if got.Name != "risk" || got.OwnerID != 7 || got.RatersPerMR != 3 {
 			t.Errorf("scalar fields: %+v", got)
 		}
 		if !reflect.DeepEqual(got.SourceProjectIDs, []int64{42, 43}) {

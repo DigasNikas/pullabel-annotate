@@ -16,7 +16,6 @@ const dataset = (over: Partial<Dataset> = {}): Dataset => ({
   id: "d1",
   name: "risk",
   raters_per_mr: 1,
-  exclude_authors: true,
   source_project_ids: [42],
   owner_id: 9,
   keys: [
@@ -103,21 +102,6 @@ test("Label s skips and o opens the MR", async () => {
   await screen.findByText("Title 2");
 });
 
-test("Label hides own MRs when exclude_authors, without recording a skip", async () => {
-  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1, ME), 2: mr(2) });
-  await screen.findByText("Title 2");
-  expect(api.send).not.toHaveBeenCalled();
-  expect(screen.queryByText("Title 1")).toBeNull();
-});
-
-test("Label asks the server for more items, leaving out hidden own MRs", async () => {
-  setup(dataset(), [[ref(1)], []], { 1: mr(1, ME) });
-  await screen.findByText(/Nothing left to label/);
-  const queueCalls = vi.mocked(api.get).mock.calls.map(([p]) => p).filter((p) => p.includes("/queue"));
-  expect(queueCalls[1]).toContain("exclude=42%3A1");
-  expect(screen.getByText(/1 MR you wrote was hidden/)).toBeTruthy();
-});
-
 test("Label counts your labels as you go", async () => {
   setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
   await screen.findByText(/you've labeled 0/);
@@ -131,10 +115,17 @@ test("Label says file, not files, for one changed file", async () => {
   await screen.findByText(/1 file changed/);
 });
 
-test("Label shows own MRs when exclude_authors is off", async () => {
-  setup(dataset({ exclude_authors: false }), [[ref(1)]], { 1: mr(1, ME) });
+test("Label shows the rater's own MRs like any other", async () => {
+  setup(dataset(), [[ref(1)]], { 1: mr(1, ME) });
   await screen.findByText("Title 1");
-  expect(api.send).not.toHaveBeenCalled();
+  await userEvent.setup().keyboard("1");
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "low" }));
+});
+
+test("Label asks for the queue without an exclude list", async () => {
+  setup(dataset(), [[ref(1)]], { 1: mr(1, ME) });
+  await screen.findByText("Title 1");
+  for (const [p] of vi.mocked(api.get).mock.calls) expect(p).not.toContain("exclude");
 });
 
 test("Label shows access message on 403 from GitLab", async () => {

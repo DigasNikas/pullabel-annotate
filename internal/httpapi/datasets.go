@@ -58,7 +58,6 @@ type datasetResponse struct {
 	ID               string         `json:"id"`
 	Name             string         `json:"name"`
 	RatersPerMR      int            `json:"raters_per_mr"`
-	ExcludeAuthors   bool           `json:"exclude_authors"`
 	SourceProjectIDs []int64        `json:"source_project_ids"`
 	OwnerID          int64          `json:"owner_id"`
 	Keys             []store.Key    `json:"keys"`
@@ -82,7 +81,7 @@ func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status i
 		members = []store.Member{}
 	}
 	httpx.WriteJSON(w, status, datasetResponse{
-		ID: d.ID, Name: d.Name, RatersPerMR: d.RatersPerMR, ExcludeAuthors: d.ExcludeAuthors,
+		ID: d.ID, Name: d.Name, RatersPerMR: d.RatersPerMR,
 		SourceProjectIDs: d.SourceProjectIDs, OwnerID: d.OwnerID, Keys: keys, Members: members,
 		Role: roleFor(u, d), CanManage: canManage(u, d), Progress: p,
 	})
@@ -142,7 +141,6 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 type datasetInput struct {
 	Name             *string         `json:"name"`
 	RatersPerMR      *int            `json:"raters_per_mr"`
-	ExcludeAuthors   *bool           `json:"exclude_authors"`
 	SourceProjectIDs *[]int64        `json:"source_project_ids"`
 	Members          *[]store.Member `json:"members"`
 }
@@ -229,9 +227,6 @@ func applyInput(d *store.Dataset, in datasetInput) bool {
 			return false
 		}
 		d.RatersPerMR = *in.RatersPerMR
-	}
-	if in.ExcludeAuthors != nil {
-		d.ExcludeAuthors = *in.ExcludeAuthors
 	}
 	if in.SourceProjectIDs != nil {
 		ids := *in.SourceProjectIDs
