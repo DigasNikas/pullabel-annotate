@@ -3,7 +3,7 @@ RUN_GO := $(DC) run --rm go
 RUN_NODE := $(DC) run --rm node
 IMAGE ?= pullabel-annotate:dev
 
-.PHONY: help go-test web-install web-test web-build build image dev down shell-go shell-node
+.PHONY: help go-test web-install web-test web-build build image dev smoke down shell-go shell-node
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -28,6 +28,9 @@ image: ## Build the production image
 
 dev: web-build ## Run the app on :8080 against dev Postgres (reads dev/.env)
 	$(DC) up app
+
+smoke: web-build ## Start the app, check endpoints and graceful shutdown
+	dev/smoke.sh
 
 down: ## Stop dev containers
 	$(DC) down

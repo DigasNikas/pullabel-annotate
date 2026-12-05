@@ -3,6 +3,7 @@
 /pullabel
 /dev/.env
 /web/node_modules/
-/web/dist/*
-!/web/dist/.gitkeep
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
 /.cache/
+/web/*.tsbuildinfo

@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { challengeFor, completeLogin, gitlabToken, startLogin } from "./oauth";
+
+const cfg = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "client-1" };
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("oauth", () => {
+  test("challenge is base64url sha256 of verifier", async () => {
+    // RFC 7636 Appendix B.
+    expect(await challengeFor("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe(
+      "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    );
+  });
+
+  test("startLogin redirects to the authorize endpoint with PKCE params", async () => {
+    let target = "";
+    await startLogin(cfg, "/datasets/abc", (url) => (target = url));
+    const u = new URL(target);
+    expect(u.origin + u.pathname).toBe("https://gitlab.example.com/oauth/authorize");
+    expect(u.searchParams.get("client_id")).toBe("client-1");
+    expect(u.searchParams.get("redirect_uri")).toBe(`${location.origin}/callback`);
+    expect(u.searchParams.get("response_type")).toBe("code");
+    expect(u.searchParams.get("scope")).toBe("read_api");
+    expect(u.searchParams.get("code_challenge_method")).toBe("S256");
+    const verifier = sessionStorage.getItem("pullabel.pkce_verifier")!;
+    expect(verifier).toHaveLength(64);
+    expect(u.searchParams.get("code_challenge")).toBe(await challengeFor(verifier));
+    expect(u.searchParams.get("state")).toBe(sessionStorage.getItem("pullabel.oauth_state"));
+  });
+
+  test("completeLogin rejects mismatched state", async () => {
+    await startLogin(cfg, "/", () => {});
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(completeLogin(cfg, "?code=abc&state=wrong")).rejects.toThrow(/state/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("completeLogin exchanges code without client secret and opens a session", async () => {
+    await startLogin(cfg, "/datasets/abc", () => {});
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const verifier = sessionStorage.getItem("pullabel.pkce_verifier");
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "https://gitlab.example.com/oauth/token") return jsonResponse({ access_token: "glpat-x" });
+      if (url === "/api/session") return jsonResponse({ user: { id: 1, username: "alice", admin: false } });
+      throw new Error(`unexpected ${url} ${init?.method}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const returnTo = await completeLogin(cfg, `?code=thecode&state=${state}`);
+
+    expect(returnTo).toBe("/datasets/abc");
+    const [, tokenInit] = fetchMock.mock.calls[0];
+    const body = new URLSearchParams(String(tokenInit!.body));
+    expect(body.get("client_id")).toBe("client-1");
+    expect(body.get("code")).toBe("thecode");
+    expect(body.get("grant_type")).toBe("authorization_code");
+    expect(body.get("redirect_uri")).toBe(`${location.origin}/callback`);
+    expect(body.get("code_verifier")).toBe(verifier);
+    expect(body.has("client_secret")).toBe(false);
+    const [sessionURL, sessionInit] = fetchMock.mock.calls[1];
+    expect(sessionURL).toBe("/api/session");
+    expect(JSON.parse(String(sessionInit!.body))).toEqual({ access_token: "glpat-x" });
+    expect(sessionStorage.getItem("pullabel.pkce_verifier")).toBeNull();
+    expect(sessionStorage.getItem("pullabel.oauth_state")).toBeNull();
+  });
+
+  test("token stored only in sessionStorage", async () => {
+    await startLogin(cfg, "/", () => {});
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/oauth/token") ? jsonResponse({ access_token: "glpat-x" }) : jsonResponse({ user: {} }),
+      ),
+    );
+    await completeLogin(cfg, `?code=c&state=${state}`);
+    expect(gitlabToken()).toBe("glpat-x");
+    expect(sessionStorage.getItem("pullabel.gitlab_token")).toBe("glpat-x");
+    expect(localStorage.length).toBe(0);
+  });
+
+  test("completeLogin surfaces a GitLab error param", async () => {
+    await startLogin(cfg, "/", () => {});
+    await expect(completeLogin(cfg, "?error=access_denied&error_description=nope")).rejects.toThrow(/nope/);
+  });
+});

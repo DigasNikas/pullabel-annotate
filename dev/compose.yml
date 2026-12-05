@@ -30,6 +30,7 @@ services:
     environment:
       HOME: /tmp
       npm_config_cache: /tmp/.npm
+      npm_config_update_notifier: "false"
     volumes:
       - ..:/src
 
@@ -37,7 +38,7 @@ services:
     image: golang:1.27
     <<: *user
     working_dir: /src
-    command: go run ./cmd/pullabel
+    command: ["sh", "-c", "go build -o /tmp/pullabel ./cmd/pullabel && exec /tmp/pullabel"]
     env_file:
       - path: .env
         required: false

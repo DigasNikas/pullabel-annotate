@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"time"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/auth"
@@ -108,6 +109,11 @@ func spa(ui fs.FS) http.Handler {
 			if f, err := ui.Open(p); err == nil {
 				f.Close()
 				files.ServeHTTP(w, r)
+				return
+			}
+			// A missing file (it has an extension) is a 404, not a client route.
+			if path.Ext(p) != "" {
+				http.NotFound(w, r)
 				return
 			}
 		}

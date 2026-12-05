@@ -1,0 +1,61 @@
+// Client for the Pullabel server API. MR content never goes through here.
+
+export class Unauthenticated extends Error {
+  constructor() {
+    super("not signed in");
+  }
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+  ) {
+    super(`${status} ${code}`);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (method !== "GET") headers["Content-Type"] = "application/json";
+  const res = await fetch(path, {
+    method,
+    headers,
+    credentials: "same-origin",
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 401) throw new Unauthenticated();
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, err.error ?? "unknown");
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>("GET", path),
+  send: <T = void>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) =>
+    request<T>(method, path, body),
+};
+
+// Shapes from the API contract.
+export type User = { id: number; username: string; admin: boolean };
+export type Role = "owner" | "rater" | "admin";
+export type Progress = { items: number; complete: number; mine: number };
+export type Member = { kind: "group" | "user"; ref: string };
+export type Dataset = {
+  id: string;
+  name: string;
+  raters_per_mr: number;
+  exclude_authors: boolean;
+  source_project_ids: number[];
+  owner_id: number;
+  keys: { key: string; retired: boolean }[];
+  members: Member[];
+  role: Role;
+  progress: Progress;
+};
+export type DatasetSummary = { id: string; name: string; role: Role; progress: Progress };
+export type ItemRef = { project_id: number; mr_iid: number; merge_sha: string; sampled_by?: "all" | "random" | "manual" };
