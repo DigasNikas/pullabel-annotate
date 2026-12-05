@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
 import { api, Unauthenticated, type User } from "./api";
 import { getConfig } from "./config";
-import { startLogin } from "./oauth";
+import { setUnauthorizedHandler } from "./gitlab";
+import { clearGitlabToken, startLogin } from "./oauth";
 import Callback from "./pages/Callback";
 import { SessionContext, type SessionValue } from "./session";
 
@@ -27,6 +28,8 @@ function Pages() {
 // and back to the page it was on.
 export function SignedIn({ children }: { children: ReactNode }) {
   const location = useLocation();
+  const here = useRef(location);
+  here.current = location;
   const [session, setSession] = useState<SessionValue | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,6 +37,11 @@ export function SignedIn({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       const cfg = await getConfig();
+      // An expired or missing GitLab token sends the user through sign-in and back here.
+      setUnauthorizedHandler(() => {
+        clearGitlabToken();
+        startLogin(cfg, here.current.pathname + here.current.search);
+      });
       try {
         const { user } = await api.get<{ user: User }>("/api/me");
         if (!cancelled) setSession({ user, cfg });
