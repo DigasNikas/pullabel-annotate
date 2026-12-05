@@ -1,0 +1,39 @@
+DC := PULLABEL_UID=$(shell id -u) PULLABEL_GID=$(shell id -g) docker compose -f dev/compose.yml
+RUN_GO := $(DC) run --rm go
+RUN_NODE := $(DC) run --rm node
+IMAGE ?= pullabel-annotate:dev
+
+.PHONY: help go-test web-install web-test web-build build image dev down shell-go shell-node
+
+help: ## List targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+go-test: ## go vet + go test -race (SQLite and Postgres)
+	$(RUN_GO) sh -c 'go vet ./... && go test -race ./...'
+
+web-install: ## Install web dependencies
+	$(RUN_NODE) npm ci
+
+web-test: ## Run web unit tests
+	$(RUN_NODE) sh -c '[ -x node_modules/.bin/vitest ] || npm ci; npx vitest run'
+
+web-build: ## Build the web app into web/dist
+	$(RUN_NODE) sh -c '[ -x node_modules/.bin/vite ] || npm ci; npm run build'
+
+build: web-build ## Build web app and Go binary (./pullabel, linux)
+	$(RUN_GO) go build -o pullabel ./cmd/pullabel
+
+image: ## Build the production image
+	docker build -t $(IMAGE) .
+
+dev: web-build ## Run the app on :8080 against dev Postgres (reads dev/.env)
+	$(DC) up app
+
+down: ## Stop dev containers
+	$(DC) down
+
+shell-go: ## Shell in the Go container
+	$(RUN_GO) bash
+
+shell-node: ## Shell in the Node container
+	$(RUN_NODE) bash
