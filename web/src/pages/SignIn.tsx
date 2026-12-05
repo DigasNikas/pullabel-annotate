@@ -25,6 +25,7 @@ export default function SignIn() {
       navigate(await loginWithToken(token), { replace: true });
     } catch (err) {
       setError(explain(err));
+      setToken("");
       setBusy(false);
     }
   }

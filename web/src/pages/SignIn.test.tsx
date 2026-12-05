@@ -55,6 +55,7 @@ test("explains a token that can do more than read", async () => {
   await user.type(await screen.findByLabelText("Personal access token"), "glpat-api");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByText(/only the read_api scope/);
+  expect((screen.getByLabelText("Personal access token") as HTMLInputElement).value).toBe("");
 });
 
 test("offers the OAuth button only when an OAuth app is configured", async () => {

@@ -60,7 +60,7 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 
 Blindness keeps raters from seeing each other's labels. Owners and admins can export at any time, so an owner who also rates their own dataset can see other labels first; if that matters, have someone else own the dataset.
 
-By default, authors don't label their own MRs, since knowing your own intent biases the label. Owners can change this per dataset. The check runs in the rater's browser, because the server stores no author IDs, so it isn't enforced server-side.
+By default, authors don't label their own MRs, since knowing your own intent biases the label. Owners can change this per dataset. The check runs in the rater's browser, because the server stores no author IDs, so it isn't enforced server-side. Own MRs are hidden, not skipped: nothing is recorded, so turning the setting off brings them back.
 
 ## Export format
 
@@ -69,6 +69,8 @@ JSON Lines, one row per label:
 ```json
 {"format": 1, "dataset": "risk-2026", "forge": "gitlab", "project_id": 42, "mr_iid": 1187, "merge_sha": "3f9c2e1a", "rater": "gitlab:1234", "label": "low", "labeled_at": "2026-11-30T14:02:11Z", "sampled_by": "random"}
 ```
+
+`merge_sha` is the commit that landed on the target branch: the merge commit when there is one (including squash merges that also create a merge commit), otherwise the squash commit, otherwise, for fast-forward merges, the MR's head commit.
 
 The format is versioned and documented, so other tools besides Pullabel Classify can consume it.
 

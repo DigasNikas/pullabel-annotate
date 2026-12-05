@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/auth"
 	"github.com/DigasNikas/pullabel-annotate/internal/httpx"
@@ -13,7 +14,10 @@ import (
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
-const maxItemsPerRequest = 1000
+const (
+	maxItemsPerRequest = 1000
+	maxQueueExclude    = 200
+)
 
 func (s *server) labelingRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
 	h := func(f http.HandlerFunc) http.Handler { return req(f) }
@@ -90,7 +94,12 @@ func (s *server) queue(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	items, err := s.st.Queue(r.Context(), d.ID, u.ID, limit)
+	exclude, ok := parseExclude(r.URL.Query().Get("exclude"))
+	if !ok {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid")
+		return
+	}
+	items, err := s.st.Queue(r.Context(), d.ID, u.ID, limit, exclude...)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -100,6 +109,29 @@ func (s *server) queue(w http.ResponseWriter, r *http.Request) {
 		out = append(out, itemRef{ProjectID: it.ProjectID, MRIID: it.MRIID, MergeSHA: it.MergeSHA})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string][]itemRef{"items": out})
+}
+
+// parseExclude reads "project_id:mr_iid,..." — items the browser is hiding
+// from this rater (their own MRs), so the server leaves them out.
+func parseExclude(v string) ([]store.ItemKey, bool) {
+	if v == "" {
+		return nil, true
+	}
+	parts := strings.Split(v, ",")
+	if len(parts) > maxQueueExclude {
+		return nil, false
+	}
+	out := make([]store.ItemKey, 0, len(parts))
+	for _, p := range parts {
+		a, b, found := strings.Cut(p, ":")
+		pid, err1 := strconv.ParseInt(a, 10, 64)
+		iid, err2 := strconv.ParseInt(b, 10, 64)
+		if !found || err1 != nil || err2 != nil || pid <= 0 || iid <= 0 {
+			return nil, false
+		}
+		out = append(out, store.ItemKey{ProjectID: pid, MRIID: iid})
+	}
+	return out, true
 }
 
 func itemPath(r *http.Request) (projectID, mrIID int64, ok bool) {

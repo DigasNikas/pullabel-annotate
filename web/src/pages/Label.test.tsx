@@ -103,11 +103,32 @@ test("Label s skips and o opens the MR", async () => {
   await screen.findByText("Title 2");
 });
 
-test("Label auto-skips own MRs when exclude_authors", async () => {
+test("Label hides own MRs when exclude_authors, without recording a skip", async () => {
   setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1, ME), 2: mr(2) });
   await screen.findByText("Title 2");
-  expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/items/42/1/skip");
+  expect(api.send).not.toHaveBeenCalled();
   expect(screen.queryByText("Title 1")).toBeNull();
+});
+
+test("Label asks the server for more items, leaving out hidden own MRs", async () => {
+  setup(dataset(), [[ref(1)], []], { 1: mr(1, ME) });
+  await screen.findByText(/Nothing left to label/);
+  const queueCalls = vi.mocked(api.get).mock.calls.map(([p]) => p).filter((p) => p.includes("/queue"));
+  expect(queueCalls[1]).toContain("exclude=42%3A1");
+  expect(screen.getByText(/1 MR you wrote was hidden/)).toBeTruthy();
+});
+
+test("Label counts your labels as you go", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText(/you've labeled 0/);
+  await userEvent.setup().keyboard("1");
+  await screen.findByText("Title 2");
+  expect(screen.getByText(/you've labeled 1/)).toBeTruthy();
+});
+
+test("Label says file, not files, for one changed file", async () => {
+  setup(dataset(), [[ref(1)]], { 1: { ...mr(1), changes_count: "1" } });
+  await screen.findByText(/1 file changed/);
 });
 
 test("Label shows own MRs when exclude_authors is off", async () => {

@@ -24,6 +24,10 @@ export default function Label() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const busy = useRef(false);
+  // Own MRs hidden in this visit (exclude_authors). Nothing is recorded on the
+  // server, so turning exclude_authors off brings them back.
+  const hidden = useRef(new Set<string>());
+  const [hiddenCount, setHiddenCount] = useState(0);
   const mrCache = useRef(new Map<string, Promise<MergedMR>>());
 
   const fetchMR = useCallback((r: ItemRef) => {
@@ -37,7 +41,9 @@ export default function Label() {
   }, []);
 
   const fetchQueue = useCallback(async () => {
-    const { items } = await api.get<{ items: ItemRef[] }>(`/api/datasets/${id}/queue?limit=20`);
+    const q = new URLSearchParams({ limit: "20" });
+    if (hidden.current.size > 0) q.set("exclude", [...hidden.current].slice(0, 200).join(","));
+    const { items } = await api.get<{ items: ItemRef[] }>(`/api/datasets/${id}/queue?${q}`);
     return items;
   }, [id]);
 
@@ -102,9 +108,25 @@ export default function Label() {
   }, [act, itemPath]);
   const label = useCallback(
     (key: string) => {
-      if (itemPath) act(() => api.send("PUT", `${itemPath}/label`, { key }));
+      if (!itemPath) return;
+      act(async () => {
+        await api.send("PUT", `${itemPath}/label`, { key });
+        setDataset((d) => d && { ...d, progress: { ...d.progress, mine: d.progress.mine + 1 } });
+      });
     },
     [act, itemPath],
+  );
+  // hideOwn moves past the rater's own MR without telling the server.
+  const hideOwn = useCallback(
+    (r: ItemRef) => {
+      const k = `${r.project_id}:${r.mr_iid}`;
+      // Seen again means the exclude list overflowed: fall back to a skip.
+      if (hidden.current.has(k)) return skip();
+      hidden.current.add(k);
+      setHiddenCount(hidden.current.size);
+      act(async () => {});
+    },
+    [act, skip],
   );
 
   useEffect(() => {
@@ -114,7 +136,7 @@ export default function Label() {
     fetchMR(current).then(
       (mr) => {
         if (cancelled) return;
-        if (dataset.exclude_authors && mr.author.id === user.id) skip();
+        if (dataset.exclude_authors && mr.author.id === user.id) hideOwn(current);
         else setView({ state: "ready", mr });
       },
       (e) => {
@@ -158,6 +180,12 @@ export default function Label() {
       <>
         <h1>{dataset.name}</h1>
         <p>Nothing left to label.</p>
+        {hiddenCount > 0 && (
+          <p className="muted">
+            {hiddenCount === 1 ? "1 MR you wrote was" : `${hiddenCount} MRs you wrote were`} hidden, because this dataset
+            doesn't let authors label their own MRs.
+          </p>
+        )}
         <p className="muted">
           You labeled {dataset.progress.mine}. {dataset.progress.complete} of {dataset.progress.items} MRs have all their labels.
         </p>
@@ -179,7 +207,8 @@ export default function Label() {
             <h2>{view.mr.title}</h2>
             <p className="muted">
               !{view.mr.iid} by {view.mr.author.username} · merged {new Date(view.mr.merged_at).toLocaleDateString()}
-              {view.mr.changes_count && ` · ${view.mr.changes_count} files changed`}
+              {view.mr.changes_count &&
+                ` · ${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`}
             </p>
             <p>
               <a href={view.mr.web_url} target="_blank" rel="noopener noreferrer">

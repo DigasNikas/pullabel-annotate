@@ -239,3 +239,23 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// Items the browser hides (the rater's own MRs) are left out without being
+// recorded, so turning exclude_authors off later brings them back.
+func TestQueueExclude(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		d := seedDataset(t, s, 1)
+		var items []Item
+		for i := int64(1); i <= 5; i++ {
+			items = append(items, item(i))
+		}
+		s.AddItems(ctx, d.ID, items)
+		all, err := s.Queue(ctx, d.ID, 1, 5)
+		must(t, err)
+		q, err := s.Queue(ctx, d.ID, 1, 2, ItemKey{42, all[0].MRIID}, ItemKey{42, all[1].MRIID})
+		must(t, err)
+		if !eq(iids(q), iids(all[2:4])) {
+			t.Fatalf("queue = %v, want %v", iids(q), iids(all[2:4]))
+		}
+	})
+}

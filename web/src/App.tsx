@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, setUnauthenticatedHandler, Unauthenticated, type User } from "./api";
 import { getConfig } from "./config";
 import { setUnauthorizedHandler } from "./gitlab";
@@ -17,6 +17,7 @@ export default function App() {
     <Routes>
       <Route path="/callback" element={<Callback />} />
       <Route path="/signin" element={<SignIn />} />
+      <Route path="/signedout" element={<SignedOut />} />
       <Route path="*" element={<SignedIn>{<Pages />}</SignedIn>} />
     </Routes>
   );
@@ -38,6 +39,7 @@ function Pages() {
 // and back to the page it was on.
 export function SignedIn({ children }: { children: ReactNode }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const here = useRef(location);
   here.current = location;
   const [session, setSession] = useState<SessionValue | null>(null);
@@ -76,6 +78,14 @@ export function SignedIn({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  async function signOut() {
+    // Requests still in flight will fail with 401; don't let them start sign-in.
+    redirecting.current = true;
+    await api.send("DELETE", "/api/session").catch(() => {});
+    clearGitlabToken();
+    navigate("/signedout", { replace: true });
+  }
+
   if (error) return <p className="error">Couldn't load Pullabel: {error}</p>;
   if (!session) return <p className="muted">Signing in…</p>;
   return (
@@ -84,9 +94,27 @@ export function SignedIn({ children }: { children: ReactNode }) {
         <Link to="/" className="brand">
           Pullabel Annotate
         </Link>
-        <span className="muted">{session.user.username}</span>
+        <span className="muted">
+          {session.user.username}{" "}
+          <button type="button" onClick={signOut}>
+            Sign out
+          </button>
+        </span>
       </header>
       <main>{children}</main>
     </SessionContext.Provider>
+  );
+}
+
+// SignedOut stops here instead of signing straight back in, which OAuth would
+// otherwise do silently while the GitLab session lasts.
+function SignedOut() {
+  return (
+    <main>
+      <p>You're signed out of Pullabel.</p>
+      <p>
+        <a href="/">Sign in again</a>
+      </p>
+    </main>
   );
 }
