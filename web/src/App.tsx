@@ -8,6 +8,7 @@ import AddMRs from "./pages/AddMRs";
 import Callback from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
 import Datasets from "./pages/Datasets";
+import Label from "./pages/Label";
 import { SessionContext, type SessionValue } from "./session";
 
 export default function App() {
@@ -26,6 +27,7 @@ function Pages() {
       <Route path="/datasets/new" element={<DatasetEdit />} />
       <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
       <Route path="/datasets/:id/add" element={<AddMRs />} />
+      <Route path="/datasets/:id/label" element={<Label />} />
     </Routes>
   );
 }
