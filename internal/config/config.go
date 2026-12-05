@@ -46,9 +46,16 @@ func Load(getenv func(string) string) (Config, error) {
 	if err := checkURL("PUBLIC_URL", c.PublicURL); err != nil {
 		return Config{}, err
 	}
-	if u, _ := url.Parse(c.PublicURL); u.Path != "" {
+	u, _ := url.Parse(c.PublicURL)
+	if u.Path != "" {
 		return Config{}, fmt.Errorf("PUBLIC_URL must not have a path, got %q", c.PublicURL)
 	}
+	// Browsers send Origin in this canonical form, and the origin guard compares exactly.
+	host := strings.ToLower(u.Host)
+	if (u.Scheme == "https" && strings.HasSuffix(host, ":443")) || (u.Scheme == "http" && strings.HasSuffix(host, ":80")) {
+		host = host[:strings.LastIndex(host, ":")]
+	}
+	c.PublicURL = strings.ToLower(u.Scheme) + "://" + host
 
 	if get("ALLOWED_GROUPS") == "*" {
 		c.AllowAll = true

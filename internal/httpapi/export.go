@@ -31,11 +31,11 @@ func (s *server) exportRoutes(mux *http.ServeMux, req func(http.Handler) http.Ha
 }
 
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
-	_, d, role, ok := s.loadDataset(w, r)
+	u, d, _, ok := s.loadDataset(w, r)
 	if !ok {
 		return
 	}
-	if !canManage(role) {
+	if !canManage(u, d) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}

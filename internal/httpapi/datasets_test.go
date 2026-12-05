@@ -145,6 +145,40 @@ func TestListDatasetsVisibility(t *testing.T) {
 	}
 }
 
+func TestAdminMemberCanManage(t *testing.T) {
+	_, _, login := newTestServer(t)
+	d := createDataset(t, login(100, "olivia", nil, false))
+	ada := login(500, "ada", []string{"acme/platform"}, true) // admin and member
+	var got struct {
+		Role      string `json:"role"`
+		CanManage bool   `json:"can_manage"`
+	}
+	ada.json("GET", "/api/datasets/"+d.ID, nil, &got)
+	if got.Role != "rater" || !got.CanManage {
+		t.Fatalf("role=%q can_manage=%v", got.Role, got.CanManage)
+	}
+	if code := ada.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"name": "x"}, nil); code != 200 {
+		t.Fatalf("admin-member patch %d", code)
+	}
+	if code := ada.json("GET", "/api/datasets/"+d.ID+"/export", nil, nil); code != 200 {
+		t.Fatalf("admin-member export %d", code)
+	}
+	var list []struct {
+		CanManage bool `json:"can_manage"`
+	}
+	ada.json("GET", "/api/datasets", nil, &list)
+	if len(list) != 1 || !list[0].CanManage {
+		t.Fatalf("list = %+v", list)
+	}
+	var rater struct {
+		CanManage bool `json:"can_manage"`
+	}
+	login(200, "uma", nil, false).json("GET", "/api/datasets/"+d.ID, nil, &rater)
+	if rater.CanManage {
+		t.Fatal("plain rater must not manage")
+	}
+}
+
 func TestGetDatasetForbidden(t *testing.T) {
 	_, _, login := newTestServer(t)
 	d := createDataset(t, login(100, "olivia", nil, false))

@@ -64,19 +64,32 @@ func (s *Store) AddItems(ctx context.Context, datasetID string, items []Item) (a
 	return added, skipped, tx.Commit()
 }
 
+// Multiplying seq by a rater-specific constant modulo a prime permutes the
+// items per rater, with no randomness and no extra storage.
+const orderPrime = "1000003"
+
+func raterOrderMultiplier(raterID int64) int64 {
+	if raterID < 0 {
+		raterID = -raterID
+	}
+	return (raterID%999983)*104729%999983 + 1
+}
+
 const labelCount = `(SELECT COUNT(*) FROM labels l WHERE l.dataset_id = i.dataset_id AND l.project_id = i.project_id AND l.mr_iid = i.mr_iid)`
 
 // Queue returns items the rater hasn't labeled or skipped and that still need
-// labels, fewest labels first, then in the order they were added.
+// labels, fewest labels first. Within the same label count each rater gets a
+// different stable order, so raters working at once don't race for the same items.
 func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limit int) ([]Item, error) {
+	mult := raterOrderMultiplier(raterID)
 	rows, err := s.db.QueryContext(ctx, s.q(`SELECT i.project_id, i.mr_iid, i.merge_sha, i.sampled_by
 		FROM items i JOIN datasets d ON d.id = i.dataset_id
 		WHERE i.dataset_id = ?
 		  AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.dataset_id = i.dataset_id AND l.project_id = i.project_id AND l.mr_iid = i.mr_iid AND l.rater_id = ?)
 		  AND NOT EXISTS (SELECT 1 FROM skips k WHERE k.dataset_id = i.dataset_id AND k.project_id = i.project_id AND k.mr_iid = i.mr_iid AND k.rater_id = ?)
 		  AND `+labelCount+` < d.raters_per_mr
-		ORDER BY `+labelCount+`, i.seq, i.project_id, i.mr_iid
-		LIMIT ?`), datasetID, raterID, raterID, limit)
+		ORDER BY `+labelCount+`, (i.seq * ?) % `+orderPrime+`, i.seq, i.project_id, i.mr_iid
+		LIMIT ?`), datasetID, raterID, raterID, mult, limit)
 	if err != nil {
 		return nil, err
 	}

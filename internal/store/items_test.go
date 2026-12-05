@@ -56,8 +56,10 @@ func TestQueueExcludesLabeledSkippedAndComplete(t *testing.T) {
 		}
 		q4, err := s.Queue(ctx, d.ID, 4, 20)
 		must(t, err)
-		if !eq(iids(q4), []int64{B, D, A}) {
-			t.Errorf("rater 4 queue = %v, want [2 4 1]", iids(q4))
+		// B and D (no labels) come first in a per-rater order; A (one label) last.
+		got := iids(q4)
+		if len(got) != 3 || got[2] != A || !(eq(got[:2], []int64{B, D}) || eq(got[:2], []int64{D, B})) {
+			t.Errorf("rater 4 queue = %v, want B and D then A", got)
 		}
 		q4, _ = s.Queue(ctx, d.ID, 4, 2)
 		if len(q4) != 2 {
@@ -65,6 +67,33 @@ func TestQueueExcludesLabeledSkippedAndComplete(t *testing.T) {
 		}
 		if q4[0].MergeSHA != "abcdef1" || q4[0].ProjectID != 42 {
 			t.Errorf("queue item fields = %+v", q4[0])
+		}
+	})
+}
+
+// Raters starting together must not all get the same items first, or with
+// raters_per_mr=1 most of their work collides and is thrown away.
+func TestQueueOrderDiffersPerRater(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		d := seedDataset(t, s, 1)
+		var items []Item
+		for i := int64(1); i <= 20; i++ {
+			items = append(items, item(i))
+		}
+		s.AddItems(ctx, d.ID, items)
+		first := map[int64]bool{}
+		for rater := int64(1); rater <= 3; rater++ {
+			q, err := s.Queue(ctx, d.ID, rater, 1)
+			must(t, err)
+			first[q[0].MRIID] = true
+		}
+		if len(first) != 3 {
+			t.Fatalf("raters 1-3 start on %d distinct items, want 3", len(first))
+		}
+		again, _ := s.Queue(ctx, d.ID, 1, 20)
+		again2, _ := s.Queue(ctx, d.ID, 1, 20)
+		if !eq(iids(again), iids(again2)) || len(again) != 20 {
+			t.Fatal("a rater's order must be stable and complete")
 		}
 	})
 }

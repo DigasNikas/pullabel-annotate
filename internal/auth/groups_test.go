@@ -15,6 +15,9 @@ func TestGroupMatches(t *testing.T) {
 		{[]string{"acme/eng"}, "acme/engineering", false},
 		{nil, "acme", false},
 		{[]string{"other", "acme/eng"}, "acme/eng", true},
+		{[]string{"Acme-Corp/Eng"}, "acme-corp/eng", true},
+		{[]string{"acme-corp/eng/sre"}, "Acme-Corp/Eng/", true},
+		{[]string{"acme/eng"}, "/acme/eng", true},
 	}
 	for _, c := range cases {
 		if got := GroupMatches(c.user, c.target); got != c.want {

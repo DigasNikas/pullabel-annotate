@@ -51,7 +51,8 @@ func isMember(u auth.User, d store.Dataset) bool {
 // canRate: only the owner and members label. Admins manage but don't rate unless they're members.
 func canRate(u auth.User, d store.Dataset) bool { return d.OwnerID == u.ID || isMember(u, d) }
 
-func canManage(role string) bool { return role == "owner" || role == "admin" }
+// canManage: owners and instance admins, including admins who are also members.
+func canManage(u auth.User, d store.Dataset) bool { return d.OwnerID == u.ID || u.Admin }
 
 type datasetResponse struct {
 	ID               string         `json:"id"`
@@ -63,6 +64,7 @@ type datasetResponse struct {
 	Keys             []store.Key    `json:"keys"`
 	Members          []store.Member `json:"members"`
 	Role             string         `json:"role"`
+	CanManage        bool           `json:"can_manage"`
 	Progress         store.Progress `json:"progress"`
 }
 
@@ -82,7 +84,7 @@ func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status i
 	httpx.WriteJSON(w, status, datasetResponse{
 		ID: d.ID, Name: d.Name, RatersPerMR: d.RatersPerMR, ExcludeAuthors: d.ExcludeAuthors,
 		SourceProjectIDs: d.SourceProjectIDs, OwnerID: d.OwnerID, Keys: keys, Members: members,
-		Role: roleFor(u, d), Progress: p,
+		Role: roleFor(u, d), CanManage: canManage(u, d), Progress: p,
 	})
 }
 
@@ -115,10 +117,11 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type entry struct {
-		ID       string         `json:"id"`
-		Name     string         `json:"name"`
-		Role     string         `json:"role"`
-		Progress store.Progress `json:"progress"`
+		ID        string         `json:"id"`
+		Name      string         `json:"name"`
+		Role      string         `json:"role"`
+		CanManage bool           `json:"can_manage"`
+		Progress  store.Progress `json:"progress"`
 	}
 	out := []entry{}
 	for _, d := range all {
@@ -131,7 +134,7 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 			internalError(w, err)
 			return
 		}
-		out = append(out, entry{d.ID, d.Name, role, p})
+		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), p})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -192,11 +195,11 @@ func (s *server) getDataset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) patchDataset(w http.ResponseWriter, r *http.Request) {
-	u, d, role, ok := s.loadDataset(w, r)
+	u, d, _, ok := s.loadDataset(w, r)
 	if !ok {
 		return
 	}
-	if !canManage(role) {
+	if !canManage(u, d) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -284,11 +287,11 @@ func cleanKey(k string) (string, bool) {
 }
 
 func (s *server) addKey(w http.ResponseWriter, r *http.Request) {
-	_, d, role, ok := s.loadDataset(w, r)
+	u, d, _, ok := s.loadDataset(w, r)
 	if !ok {
 		return
 	}
-	if !canManage(role) {
+	if !canManage(u, d) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -307,11 +310,11 @@ func (s *server) addKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) retireKey(w http.ResponseWriter, r *http.Request) {
-	_, d, role, ok := s.loadDataset(w, r)
+	u, d, _, ok := s.loadDataset(w, r)
 	if !ok {
 		return
 	}
-	if !canManage(role) {
+	if !canManage(u, d) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -326,11 +329,11 @@ func (s *server) retireKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deleteKey(w http.ResponseWriter, r *http.Request) {
-	_, d, role, ok := s.loadDataset(w, r)
+	u, d, _, ok := s.loadDataset(w, r)
 	if !ok {
 		return
 	}
-	if !canManage(role) {
+	if !canManage(u, d) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}

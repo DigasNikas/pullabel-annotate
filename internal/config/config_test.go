@@ -85,6 +85,21 @@ func TestLoadRejectsBadURLs(t *testing.T) {
 	}
 }
 
+func TestLoadNormalizesPublicURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://Pullabel.Example.com:443/": "https://pullabel.example.com",
+		"HTTP://localhost:80":               "http://localhost",
+		"http://localhost:8080":             "http://localhost:8080",
+	} {
+		e := validEnv()
+		e["PUBLIC_URL"] = in
+		c, err := Load(env(e))
+		if err != nil || c.PublicURL != want {
+			t.Errorf("PUBLIC_URL %q → %q (%v), want %q", in, c.PublicURL, err, want)
+		}
+	}
+}
+
 func TestSecureCookies(t *testing.T) {
 	e := validEnv()
 	c, _ := Load(env(e))
