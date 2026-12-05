@@ -1,0 +1,81 @@
+package httpapi
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestOriginGuard(t *testing.T) {
+	ts, _, _ := newTestServer(t)
+	cases := []struct {
+		name, origin, ctype string
+		want                int
+	}{
+		{"no origin", "", "application/json", 403},
+		{"wrong origin", "https://evil.example", "application/json", 403},
+		{"text/plain", "https://pullabel.example.com", "text/plain", 403},
+		{"ok", "https://pullabel.example.com", "application/json; charset=utf-8", 401},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r, _ := http.NewRequest("POST", ts.URL+"/api/session", strings.NewReader(`{"access_token":"bad"}`))
+			if c.origin != "" {
+				r.Header.Set("Origin", c.origin)
+			}
+			r.Header.Set("Content-Type", c.ctype)
+			res, err := http.DefaultClient.Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != c.want {
+				t.Fatalf("status %d, want %d", res.StatusCode, c.want)
+			}
+		})
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	ts, _, _ := newTestServer(t)
+	for _, p := range []string{"/healthz", "/api/config", "/api/me"} {
+		res, err := http.Get(ts.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		want := "default-src 'self'; connect-src 'self' https://gitlab.example.com; img-src 'self' data: https://gitlab.example.com; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		if got := res.Header.Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s CSP = %q", p, got)
+		}
+		if res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s headers = %v", p, res.Header)
+		}
+	}
+}
+
+func TestConfigEndpoint(t *testing.T) {
+	ts, _, _ := newTestServer(t)
+	res, _ := http.Get(ts.URL + "/api/config")
+	body := readBody(t, res)
+	want := `{"forge":"gitlab","forge_url":"https://gitlab.example.com","client_id":"client-1"}`
+	if strings.TrimSpace(body) != want {
+		t.Fatalf("body = %s", body)
+	}
+}
+
+func TestReadyz(t *testing.T) {
+	ts, st, _ := newTestServer(t)
+	for _, p := range []string{"/healthz", "/readyz"} {
+		if res, _ := http.Get(ts.URL + p); res.StatusCode != 200 || readBody(t, res) != "ok" {
+			t.Fatalf("%s not ok before close", p)
+		}
+	}
+	st.Close()
+	if res, _ := http.Get(ts.URL + "/readyz"); res.StatusCode != 503 {
+		t.Fatalf("readyz after close = %d", res.StatusCode)
+	}
+	if res, _ := http.Get(ts.URL + "/healthz"); res.StatusCode != 200 {
+		t.Fatalf("healthz after close = %d", res.StatusCode)
+	}
+}

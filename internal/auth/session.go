@@ -1,0 +1,154 @@
+// Package auth handles sign-in with a forge token and server-side sessions.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"log"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/DigasNikas/pullabel-annotate/internal/config"
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
+	"github.com/DigasNikas/pullabel-annotate/internal/httpx"
+	"github.com/DigasNikas/pullabel-annotate/internal/store"
+)
+
+const (
+	CookieName = "pullabel_session"
+	sessionTTL = 12 * time.Hour
+)
+
+type User struct {
+	ID       int64    `json:"id"`
+	Username string   `json:"username"`
+	Admin    bool     `json:"admin"`
+	Groups   []string `json:"-"`
+}
+
+type ctxKey struct{}
+
+func UserFrom(ctx context.Context) (User, bool) {
+	u, ok := ctx.Value(ctxKey{}).(User)
+	return u, ok
+}
+
+type Auth struct {
+	cfg config.Config
+	st  *store.Store
+	idp forge.IdentityProvider
+	now func() time.Time
+}
+
+func NewAuth(cfg config.Config, st *store.Store, idp forge.IdentityProvider, now func() time.Time) *Auth {
+	return &Auth{cfg: cfg, st: st, idp: idp, now: now}
+}
+
+// Login trades a forge access token for a session. The token is used for two
+// identity calls and then dropped: it is never stored or logged.
+func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := httpx.ReadJSON(r, &in); err != nil || in.AccessToken == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid")
+		return
+	}
+	id, err := a.idp.Identity(r.Context(), in.AccessToken)
+	if errors.Is(err, forge.ErrInvalidToken) {
+		httpx.WriteError(w, http.StatusUnauthorized, "unauthenticated")
+		return
+	}
+	if err != nil {
+		log.Printf("login: forge identity: %v", err)
+		httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
+		return
+	}
+	if !a.allowed(id.Groups) {
+		httpx.WriteError(w, http.StatusForbidden, "not_allowed")
+		return
+	}
+	sess := store.Session{
+		ID:        randomID(),
+		UserID:    id.ID,
+		Username:  id.Username,
+		Groups:    id.Groups,
+		Admin:     slices.Contains(a.cfg.Admins, id.Username),
+		ExpiresAt: a.now().Add(sessionTTL),
+	}
+	if err := a.st.CreateSession(r.Context(), sess); err != nil {
+		log.Printf("login: create session: %v", err)
+		httpx.WriteError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     CookieName,
+		Value:    sess.ID,
+		Path:     "/",
+		Expires:  sess.ExpiresAt,
+		HttpOnly: true,
+		Secure:   a.cfg.SecureCookies(),
+		SameSite: http.SameSiteLaxMode,
+	})
+	httpx.WriteJSON(w, http.StatusOK, map[string]User{"user": userOf(sess)})
+}
+
+func (a *Auth) allowed(groups []string) bool {
+	if a.cfg.AllowAll {
+		return true
+	}
+	for _, g := range a.cfg.AllowedGroups {
+		if GroupMatches(groups, g) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(CookieName); err == nil {
+		a.st.DeleteSession(r.Context(), c.Value)
+	}
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *Auth) Me(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	httpx.WriteJSON(w, http.StatusOK, map[string]User{"user": u})
+}
+
+// Require rejects requests without a valid session and puts the User in the context.
+func (a *Auth) Require(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(CookieName)
+		if err != nil {
+			httpx.WriteError(w, http.StatusUnauthorized, "unauthenticated")
+			return
+		}
+		sess, err := a.st.GetSession(r.Context(), c.Value, a.now())
+		if err != nil {
+			if !errors.Is(err, store.ErrNotFound) {
+				log.Printf("session lookup: %v", err)
+			}
+			httpx.WriteError(w, http.StatusUnauthorized, "unauthenticated")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, userOf(sess))))
+	})
+}
+
+func userOf(s store.Session) User {
+	return User{ID: s.UserID, Username: s.Username, Admin: s.Admin, Groups: s.Groups}
+}
+
+func randomID() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}

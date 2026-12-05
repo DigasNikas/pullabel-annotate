@@ -1,0 +1,114 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/DigasNikas/pullabel-annotate/internal/auth"
+	"github.com/DigasNikas/pullabel-annotate/internal/config"
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
+	"github.com/DigasNikas/pullabel-annotate/internal/store"
+)
+
+const origin = "https://pullabel.example.com"
+
+// tokenIdP maps tokens to identities so tests can sign in as anyone.
+type tokenIdP map[string]forge.Identity
+
+func (m tokenIdP) Identity(_ context.Context, token string) (forge.Identity, error) {
+	id, ok := m[token]
+	if !ok {
+		return forge.Identity{}, forge.ErrInvalidToken
+	}
+	return id, nil
+}
+
+type loginFunc func(id int64, username string, groups []string, admin bool) *client
+
+func newTestServer(t *testing.T) (*httptest.Server, *store.Store, loginFunc) {
+	t.Helper()
+	st, err := store.Open(context.Background(), "sqlite::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	cfg := config.Config{
+		ForgeURL:      "https://gitlab.example.com",
+		ForgeClientID: "client-1",
+		PublicURL:     origin,
+		AllowAll:      true,
+	}
+	idp := tokenIdP{}
+	ts := httptest.NewServer(NewServer(cfg, st, idp, nil))
+	t.Cleanup(ts.Close)
+
+	login := func(id int64, username string, groups []string, admin bool) *client {
+		t.Helper()
+		token := username + "-token"
+		idp[token] = forge.Identity{ID: id, Username: username, Groups: groups}
+		if admin {
+			cfg.Admins = append(cfg.Admins, username)
+			ts.Config.Handler = NewServer(cfg, st, idp, nil)
+		}
+		jar, _ := cookiejar.New(nil)
+		c := &client{t: t, base: ts.URL, http: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
+		if res := c.do("POST", "/api/session", map[string]string{"access_token": token}); res.StatusCode != 200 {
+			t.Fatalf("login %s: %d", username, res.StatusCode)
+		}
+		return c
+	}
+	return ts, st, login
+}
+
+type client struct {
+	t    *testing.T
+	base string
+	http *http.Client
+}
+
+func (c *client) do(method, path string, body any) *http.Response {
+	c.t.Helper()
+	var r io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		r = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.base+path, r)
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return res
+}
+
+// json does a request and decodes the response into out (if non-nil), returning the status.
+func (c *client) json(method, path string, body, out any) int {
+	c.t.Helper()
+	res := c.do(method, path, body)
+	defer res.Body.Close()
+	if out != nil {
+		json.NewDecoder(res.Body).Decode(out)
+	}
+	return res.StatusCode
+}
+
+func readBody(t *testing.T, res *http.Response) string {
+	t.Helper()
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+var _ = auth.CookieName

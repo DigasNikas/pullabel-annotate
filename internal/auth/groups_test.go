@@ -1,0 +1,24 @@
+package auth
+
+import "testing"
+
+func TestGroupMatches(t *testing.T) {
+	cases := []struct {
+		user   []string
+		target string
+		want   bool
+	}{
+		{[]string{"acme/eng"}, "acme/eng", true},
+		{[]string{"acme/eng/sre"}, "acme/eng", true},
+		{[]string{"acme"}, "acme/eng", true},
+		{[]string{"acme/engineering-old"}, "acme/eng", false},
+		{[]string{"acme/eng"}, "acme/engineering", false},
+		{nil, "acme", false},
+		{[]string{"other", "acme/eng"}, "acme/eng", true},
+	}
+	for _, c := range cases {
+		if got := GroupMatches(c.user, c.target); got != c.want {
+			t.Errorf("GroupMatches(%q, %q) = %v, want %v", c.user, c.target, got, c.want)
+		}
+	}
+}
