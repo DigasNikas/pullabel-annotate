@@ -47,6 +47,7 @@ func NewServer(cfg config.Config, st *store.Store, idp forge.IdentityProvider, u
 func (s *server) routes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
 	s.datasetRoutes(mux, req)
 	s.labelingRoutes(mux, req)
+	s.exportRoutes(mux, req)
 }
 
 func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
