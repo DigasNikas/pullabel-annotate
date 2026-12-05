@@ -1,0 +1,63 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+// Session is a signed-in user. Forge tokens are never part of it.
+type Session struct {
+	ID        string
+	UserID    int64
+	Username  string
+	Groups    []string
+	Admin     bool
+	ExpiresAt time.Time
+}
+
+func (s *Store) CreateSession(ctx context.Context, sess Session) error {
+	groups, err := json.Marshal(sess.Groups)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, s.q("INSERT INTO sessions (id, user_id, username, group_paths, admin, expires_at) VALUES (?, ?, ?, ?, ?, ?)"),
+		sess.ID, sess.UserID, sess.Username, string(groups), boolInt(sess.Admin), formatTime(sess.ExpiresAt))
+	return err
+}
+
+// GetSession returns ErrNotFound for unknown or expired sessions.
+func (s *Store) GetSession(ctx context.Context, id string, now time.Time) (Session, error) {
+	var (
+		sess        Session
+		groups, exp string
+		admin       int
+	)
+	err := s.db.QueryRowContext(ctx, s.q("SELECT id, user_id, username, group_paths, admin, expires_at FROM sessions WHERE id = ?"), id).
+		Scan(&sess.ID, &sess.UserID, &sess.Username, &groups, &admin, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Session{}, ErrNotFound
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	if sess.ExpiresAt, err = parseTime(exp); err != nil {
+		return Session{}, err
+	}
+	if !now.Before(sess.ExpiresAt) {
+		s.DeleteSession(ctx, id)
+		return Session{}, ErrNotFound
+	}
+	if err := json.Unmarshal([]byte(groups), &sess.Groups); err != nil {
+		return Session{}, err
+	}
+	sess.Admin = admin == 1
+	return sess, nil
+}
+
+func (s *Store) DeleteSession(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, s.q("DELETE FROM sessions WHERE id = ?"), id)
+	return err
+}
