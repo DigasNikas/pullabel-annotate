@@ -15,6 +15,13 @@ export class ApiError extends Error {
   }
 }
 
+let onUnauthenticated: () => void = () => {};
+
+// The signed-in shell registers this so an expired session sends the user through sign-in.
+export function setUnauthenticatedHandler(fn: () => void) {
+  onUnauthenticated = fn;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["Content-Type"] = "application/json";
@@ -24,7 +31,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     credentials: "same-origin",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) throw new Unauthenticated();
+  if (res.status === 401) {
+    onUnauthenticated();
+    throw new Unauthenticated();
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new ApiError(res.status, err.error ?? "unknown");
@@ -55,7 +65,8 @@ export type Dataset = {
   keys: { key: string; retired: boolean }[];
   members: Member[];
   role: Role;
+  can_manage: boolean;
   progress: Progress;
 };
-export type DatasetSummary = { id: string; name: string; role: Role; progress: Progress };
+export type DatasetSummary = { id: string; name: string; role: Role; can_manage: boolean; progress: Progress };
 export type ItemRef = { project_id: number; mr_iid: number; merge_sha: string; sampled_by?: "all" | "random" | "manual" };

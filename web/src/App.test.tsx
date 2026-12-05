@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SignedIn } from "./App";
+import { api } from "./api";
 import { getProject } from "./gitlab";
 
 const startLogin = vi.fn(async () => {});
@@ -61,4 +62,59 @@ test("handles gitlab 401 by restarting login", async () => {
   await waitFor(() => expect(startLogin).toHaveBeenCalled());
   expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc/label");
   expect(sessionStorage.getItem("pullabel.gitlab_token")).toBeNull();
+});
+
+function CallsGitLabTwice() {
+  useEffect(() => {
+    getProject(42).catch(() => {});
+    getProject(43).catch(() => {});
+  }, []);
+  return <p>page</p>;
+}
+
+test("parallel gitlab 401s start sign-in only once", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url === "/api/me" ? json({ user: { id: 1, username: "alice", admin: false } }) : new Response("", { status: 401 }),
+    ),
+  );
+  render(
+    <MemoryRouter initialEntries={["/x"]}>
+      <SignedIn>
+        <CallsGitLabTwice />
+      </SignedIn>
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(startLogin).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 20));
+  expect(startLogin).toHaveBeenCalledTimes(1);
+});
+
+function CallsPullabel() {
+  useEffect(() => {
+    api.get("/api/datasets").catch(() => {});
+  }, []);
+  return <p>page</p>;
+}
+
+test("an expired Pullabel session mid-page restarts sign-in", async () => {
+  let meCalls = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url === "/api/me" && meCalls++ === 0) return json({ user: { id: 1, username: "alice", admin: false } });
+      return json({ error: "unauthenticated" }, 401);
+    }),
+  );
+  render(
+    <MemoryRouter initialEntries={["/datasets/abc"]}>
+      <SignedIn>
+        <CallsPullabel />
+      </SignedIn>
+    </MemoryRouter>,
+  );
+  await screen.findByText("page");
+  await waitFor(() => expect(startLogin).toHaveBeenCalled());
+  expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc");
 });

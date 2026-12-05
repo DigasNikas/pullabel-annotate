@@ -22,6 +22,7 @@ export default function Label() {
   const [queue, setQueue] = useState<ItemRef[] | null>(null);
   const [view, setView] = useState<View>({ state: "loading" });
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const busy = useRef(false);
   const mrCache = useRef(new Map<string, Promise<MergedMR>>());
 
@@ -61,25 +62,37 @@ export default function Label() {
     if (items.length === 0) setDataset(await api.get<Dataset>(`/api/datasets/${id}`));
   }, [queue, fetchQueue, id]);
 
+  // act runs one label or skip, then moves to the next item. Further key
+  // presses are ignored until the next item is on screen, so a quick second
+  // press can't relabel the item just answered.
   const act = useCallback(
     async (op: () => Promise<unknown>) => {
       if (busy.current) return;
       busy.current = true;
       setError(null);
+      setNotice(null);
       try {
         await op();
       } catch (e) {
-        // 409: the item filled up or the key was retired meanwhile; move on either way.
         if (!(e instanceof ApiError && e.status === 409)) {
           setError(String(e));
+          busy.current = false;
           return;
         }
+        // 409: other raters filled this MR first, or the key was retired. Say so,
+        // reload the keys, and move on.
+        setNotice("That label wasn't saved: the MR already had enough labels, or the key was retired.");
+        api.get<Dataset>(`/api/datasets/${id}`).then(setDataset, () => {});
+      }
+      try {
+        await next();
+      } catch (e) {
+        setError(String(e));
       } finally {
         busy.current = false;
       }
-      await next().catch((e) => setError(String(e)));
     },
-    [next],
+    [next, id],
   );
 
   const current = queue?.[0];
@@ -191,6 +204,7 @@ export default function Label() {
           {view.state === "ready" && <kbd>s</kbd>}Skip
         </button>
       </p>
+      {notice && <p className="muted">{notice}</p>}
       {error && <p className="error">{error}</p>}
     </>
   );

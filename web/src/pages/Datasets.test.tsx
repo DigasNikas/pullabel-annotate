@@ -1,0 +1,48 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, expect, test, vi } from "vitest";
+import { api, type DatasetSummary } from "../api";
+import Datasets from "./Datasets";
+
+vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const row = (over: Partial<DatasetSummary>): DatasetSummary => ({
+  id: "d1",
+  name: "risk",
+  role: "rater",
+  can_manage: false,
+  progress: { items: 4, complete: 1, mine: 2 },
+  ...over,
+});
+
+async function show(d: DatasetSummary) {
+  vi.mocked(api.get).mockResolvedValue([d]);
+  render(
+    <MemoryRouter>
+      <Datasets />
+    </MemoryRouter>,
+  );
+  await screen.findByText("risk");
+}
+
+test("an admin who is also a rater can label and manage", async () => {
+  await show(row({ role: "rater", can_manage: true }));
+  for (const name of ["Label", "Add MRs", "Edit", "Export"]) expect(screen.getByRole("link", { name })).toBeTruthy();
+});
+
+test("a plain rater only labels", async () => {
+  await show(row({ role: "rater", can_manage: false }));
+  expect(screen.getByRole("link", { name: "Label" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Export" })).toBeNull();
+});
+
+test("a non-member admin manages but doesn't label", async () => {
+  await show(row({ role: "admin", can_manage: true }));
+  expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Export" })).toBeTruthy();
+});

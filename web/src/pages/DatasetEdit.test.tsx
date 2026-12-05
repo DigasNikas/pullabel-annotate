@@ -100,6 +100,7 @@ test("DatasetEdit edit mode shows paths and usernames and patches without keys",
     keys: [{ key: "low", retired: false }],
     members: [{ kind: "user", ref: "200" }],
     role: "owner",
+    can_manage: true,
     progress: { items: 0, complete: 0, mine: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);

@@ -46,7 +46,7 @@ export default function Datasets() {
                 <td>{d.progress.mine}</td>
                 <td className="row">
                   {d.role !== "admin" && <Link to={`/datasets/${d.id}/label`}>Label</Link>}
-                  {d.role !== "rater" && (
+                  {d.can_manage && (
                     <>
                       <Link to={`/datasets/${d.id}/add`}>Add MRs</Link>
                       <Link to={`/datasets/${d.id}/edit`}>Edit</Link>

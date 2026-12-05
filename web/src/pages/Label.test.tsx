@@ -26,6 +26,7 @@ const dataset = (over: Partial<Dataset> = {}): Dataset => ({
   ],
   members: [],
   role: "rater",
+  can_manage: false,
   progress: { items: 2, complete: 0, mine: 0 },
   ...over,
 });
@@ -159,4 +160,33 @@ test("Label ignores shortcuts when the queue is empty", async () => {
   await userEvent.setup().keyboard("s1o");
   expect(api.send).not.toHaveBeenCalled();
   expect(window.open).not.toHaveBeenCalled();
+});
+
+test("Label tells the rater when an item filled up meanwhile and reloads keys", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  const { ApiError } = await vi.importActual<typeof import("../api")>("../api");
+  vi.mocked(api.send).mockRejectedValueOnce(new ApiError(409, "conflict"));
+  await screen.findByText("Title 1");
+  await userEvent.setup().keyboard("1");
+  await screen.findByText("Title 2");
+  expect(screen.getByText(/wasn't saved/)).toBeTruthy();
+  expect(vi.mocked(api.get).mock.calls.filter(([p]) => p === "/api/datasets/d1")).toHaveLength(2);
+});
+
+test("Label ignores a second keypress while the queue refills", async () => {
+  let releaseQueue: (v: { items: ItemRef[] }) => void = () => {};
+  setup(dataset(), [[ref(1)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  vi.mocked(api.get).mockImplementation(async (path: string) => {
+    if (path === "/api/datasets/d1") return dataset();
+    return new Promise((resolve) => (releaseQueue = resolve as typeof releaseQueue));
+  });
+  const user = userEvent.setup();
+  await user.keyboard("1");
+  await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
+  await user.keyboard("3");
+  releaseQueue({ items: [ref(2)] });
+  await screen.findByText("Title 2");
+  expect(api.send).toHaveBeenCalledTimes(1);
+  expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "low" });
 });

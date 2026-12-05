@@ -23,6 +23,7 @@ const dataset: Dataset = {
   keys: [{ key: "low", retired: false }],
   members: [],
   role: "owner",
+  can_manage: true,
   progress: { items: 0, complete: 0, mine: 0 },
 };
 
