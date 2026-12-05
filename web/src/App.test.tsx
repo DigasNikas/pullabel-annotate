@@ -9,7 +9,7 @@ import { getProject } from "./gitlab";
 const startLogin = vi.fn(async () => {});
 vi.mock("./oauth", async (orig) => ({ ...(await orig<typeof import("./oauth")>()), startLogin: (...a: unknown[]) => startLogin(...(a as [])) }));
 vi.mock("./config", () => ({
-  getConfig: async () => ({ forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c" }),
+  getConfig: async () => ({ forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false }),
 }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });

@@ -21,9 +21,12 @@ expect_fail() { # name, message fragment, helm args...
 }
 expect_fail "sqlite with 3 replicas" "single replica" --set database.url=sqlite:///data/p.db --set replicaCount=3
 expect_fail "no database" "database.url or database.existingSecret" --set database.url=
+expect_fail "no oauth app and no token login" "config.forgeClientId, or config.allowTokenLogin" --set config.forgeClientId=
 expect_fail "missing forge url" "config.forgeUrl is required" --set config.forgeUrl=
 
 helm template t "$chart" -f ci-values.yaml --set database.url=sqlite:///data/p.db --set replicaCount=1 >/dev/null
 echo "ok   sqlite with 1 replica renders"
+helm template t "$chart" -f ci-values.yaml --set config.forgeClientId= --set config.allowTokenLogin=true | grep -A1 'name: ALLOW_TOKEN_LOGIN' | grep -q '"true"'
+echo "ok   token login without oauth app"
 helm template t "$chart" -f ci-values.yaml --set image.digest=sha256:abc | grep -q 'image: "ghcr.io/digasnikas/pullabel-annotate@sha256:abc"'
 echo "ok   digest pinning"

@@ -32,7 +32,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 401) {
-    onUnauthenticated();
+    if (path !== "/api/session") onUnauthenticated();
     throw new Unauthenticated();
   }
   if (!res.ok) {

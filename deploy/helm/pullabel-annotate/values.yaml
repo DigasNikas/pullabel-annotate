@@ -13,9 +13,11 @@ imagePullSecrets: []
 config:
   # Required. Your GitLab, e.g. https://gitlab.example.com
   forgeUrl: ""
-  # Required. Application ID of a non-confidential GitLab OAuth app (scope read_api,
-  # redirect URI <publicUrl>/callback).
+  # Application ID of a non-confidential GitLab OAuth app (scope read_api,
+  # redirect URI <publicUrl>/callback). Required unless allowTokenLogin is true.
   forgeClientId: ""
+  # Let people sign in by pasting a read_api personal access token.
+  allowTokenLogin: false
   # Required. Where people open Pullabel, e.g. https://pullabel.example.com
   publicUrl: ""
   # Required. Comma-separated group paths allowed to sign in, or "*".

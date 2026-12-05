@@ -57,7 +57,7 @@ function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Er
   });
   render(
     <SessionContext.Provider
-      value={{ user: { id: ME, username: "me", admin: false }, cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c" } }}
+      value={{ user: { id: ME, username: "me", admin: false }, cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false } }}
     >
       <MemoryRouter initialEntries={["/datasets/d1/label"]}>
         <Routes>

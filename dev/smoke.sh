@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 dc="docker compose -f dev/compose.yml"
 id=$($dc run -d --service-ports \
-  -e FORGE_URL=https://gitlab.example.com -e FORGE_CLIENT_ID=dummy -e ALLOWED_GROUPS='*' app)
+  -e FORGE_URL=https://gitlab.example.com -e ALLOW_TOKEN_LOGIN=true -e ALLOWED_GROUPS='*' app)
 trap 'docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
 
 i=0
@@ -22,9 +22,11 @@ check() { # name, expected, actual
 }
 check readyz ok "$(curl -s localhost:8080/readyz)"
 check healthz ok "$(curl -s localhost:8080/healthz)"
-check config '{"forge":"gitlab","forge_url":"https://gitlab.example.com","client_id":"dummy"}' "$(curl -s localhost:8080/api/config)"
+check config '{"forge":"gitlab","forge_url":"https://gitlab.example.com","client_id":"","token_login":true}' "$(curl -s localhost:8080/api/config)"
 check "me without session" 401 "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/me)"
 check "spa route" "<title>Pullabel Annotate" "$(curl -s localhost:8080/datasets/x | grep -o '<title>[^<]*')"
+check "personal token login reaches gitlab" 502 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' -d '{"access_token":"x","kind":"personal"}' localhost:8080/api/session)"
+check "signin page" "<title>Pullabel Annotate" "$(curl -s localhost:8080/signin | grep -o '<title>[^<]*')"
 check "csp header" 1 "$(curl -sI localhost:8080/ | grep -ci '^content-security-policy:')"
 
 docker stop -t 25 "$id" >/dev/null

@@ -61,10 +61,11 @@ func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) config(w http.ResponseWriter, _ *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, struct {
-		Forge    string `json:"forge"`
-		ForgeURL string `json:"forge_url"`
-		ClientID string `json:"client_id"`
-	}{"gitlab", s.cfg.ForgeURL, s.cfg.ForgeClientID})
+		Forge      string `json:"forge"`
+		ForgeURL   string `json:"forge_url"`
+		ClientID   string `json:"client_id"`
+		TokenLogin bool   `json:"token_login"`
+	}{"gitlab", s.cfg.ForgeURL, s.cfg.ForgeClientID, s.cfg.AllowTokenLogin})
 }
 
 // originGuard blocks cross-site writes: mutating requests need a JSON body

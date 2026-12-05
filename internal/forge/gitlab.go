@@ -1,7 +1,8 @@
 // Package forge resolves who a user is from their forge token.
 //
-// This is the only code on the server that talks to the forge, and it only
-// calls /user and /groups. Never add calls that fetch MR or repository content.
+// This is the only code on the server that talks to the forge. It calls /user
+// and /groups, and /personal_access_tokens/self to check a pasted token's
+// scopes. Never add calls that fetch MR or repository content.
 package forge
 
 import (
@@ -25,6 +26,8 @@ type Identity struct {
 
 type IdentityProvider interface {
 	Identity(ctx context.Context, token string) (Identity, error)
+	// TokenScopes returns the scopes of a personal access token.
+	TokenScopes(ctx context.Context, token string) ([]string, error)
 }
 
 type gitlab struct {
@@ -64,6 +67,16 @@ func (g *gitlab) Identity(ctx context.Context, token string) (Identity, error) {
 			return id, nil
 		}
 	}
+}
+
+func (g *gitlab) TokenScopes(ctx context.Context, token string) ([]string, error) {
+	var t struct {
+		Scopes []string `json:"scopes"`
+	}
+	if err := g.get(ctx, token, "/api/v4/personal_access_tokens/self", nil, &t); err != nil {
+		return nil, err
+	}
+	return t.Scopes, nil
 }
 
 func (g *gitlab) get(ctx context.Context, token, path string, q url.Values, out any) error {

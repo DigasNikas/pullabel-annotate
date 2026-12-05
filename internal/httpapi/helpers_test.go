@@ -30,6 +30,13 @@ func (m tokenIdP) Identity(_ context.Context, token string) (forge.Identity, err
 	return id, nil
 }
 
+func (m tokenIdP) TokenScopes(_ context.Context, token string) ([]string, error) {
+	if _, ok := m[token]; !ok {
+		return nil, forge.ErrInvalidToken
+	}
+	return []string{"read_api"}, nil
+}
+
 type loginFunc func(id int64, username string, groups []string, admin bool) *client
 
 func newTestServer(t *testing.T) (*httptest.Server, *store.Store, loginFunc) {

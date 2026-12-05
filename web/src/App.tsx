@@ -9,12 +9,14 @@ import Callback from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
 import Datasets from "./pages/Datasets";
 import Label from "./pages/Label";
+import SignIn from "./pages/SignIn";
 import { SessionContext, type SessionValue } from "./session";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/callback" element={<Callback />} />
+      <Route path="/signin" element={<SignIn />} />
       <Route path="*" element={<SignedIn>{<Pages />}</SignedIn>} />
     </Routes>
   );

@@ -18,7 +18,7 @@ All development runs in containers, so you don't need Go or Node installed. You 
 
 `dev/image-smoke.sh` checks the production image under a read-only root filesystem, and `dev/helm-check.sh` lints and renders the Helm chart. CI runs both.
 
-For `make dev`, create `dev/.env` with at least `FORGE_URL`, `FORGE_CLIENT_ID` and `ALLOWED_GROUPS`, and register `http://localhost:8080/callback` as a redirect URI on your GitLab OAuth application.
+For `make dev`, create `dev/.env` with at least `FORGE_URL` and `ALLOWED_GROUPS`, plus either `FORGE_CLIENT_ID` (register `http://localhost:8080/callback` as a redirect URI on your GitLab OAuth application) or `ALLOW_TOKEN_LOGIN=true` to sign in with a `read_api` personal access token.
 
 ## Ground rules
 

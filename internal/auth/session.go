@@ -47,15 +47,43 @@ func NewAuth(cfg config.Config, st *store.Store, idp forge.IdentityProvider, now
 	return &Auth{cfg: cfg, st: st, idp: idp, now: now}
 }
 
-// Login trades a forge access token for a session. The token is used for two
+// Scopes a pasted personal access token may carry: it must read the API and
+// may read the user profile, and nothing else.
+var tokenScopesAllowed = []string{"read_api", "read_user"}
+
+// Login trades a forge access token for a session. The token is used for the
 // identity calls and then dropped: it is never stored or logged.
+//
+// kind "personal" marks a pasted personal access token. It needs
+// ALLOW_TOKEN_LOGIN and must be read-only.
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		AccessToken string `json:"access_token"`
+		Kind        string `json:"kind"`
 	}
-	if err := httpx.ReadJSON(r, &in); err != nil || in.AccessToken == "" {
+	if err := httpx.ReadJSON(r, &in); err != nil || in.AccessToken == "" || (in.Kind != "" && in.Kind != "oauth" && in.Kind != "personal") {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
+	}
+	if in.Kind == "personal" {
+		if !a.cfg.AllowTokenLogin {
+			httpx.WriteError(w, http.StatusForbidden, "token_login_disabled")
+			return
+		}
+		scopes, err := a.idp.TokenScopes(r.Context(), in.AccessToken)
+		if errors.Is(err, forge.ErrInvalidToken) {
+			httpx.WriteError(w, http.StatusUnauthorized, "unauthenticated")
+			return
+		}
+		if err != nil {
+			log.Printf("login: forge token scopes: %v", err)
+			httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
+			return
+		}
+		if !readOnlyScopes(scopes) {
+			httpx.WriteError(w, http.StatusForbidden, "token_scope")
+			return
+		}
 	}
 	id, err := a.idp.Identity(r.Context(), in.AccessToken)
 	if errors.Is(err, forge.ErrInvalidToken) {
@@ -94,6 +122,15 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	httpx.WriteJSON(w, http.StatusOK, map[string]User{"user": userOf(sess)})
+}
+
+func readOnlyScopes(scopes []string) bool {
+	for _, s := range scopes {
+		if !slices.Contains(tokenScopesAllowed, s) {
+			return false
+		}
+	}
+	return slices.Contains(scopes, "read_api")
 }
 
 func (a *Auth) allowed(groups []string) bool {

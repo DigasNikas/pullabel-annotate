@@ -16,13 +16,28 @@ type Config struct {
 	AllowedGroups []string
 	AllowAll      bool
 	Admins        []string
+	// AllowTokenLogin lets people sign in by pasting a read_api personal access
+	// token instead of using the OAuth app. Off by default.
+	AllowTokenLogin bool
 }
 
 // Load reads configuration through getenv (os.Getenv in production).
 func Load(getenv func(string) string) (Config, error) {
 	get := func(k string) string { return strings.TrimSpace(getenv(k)) }
 
+	var allowToken bool
+	switch strings.ToLower(get("ALLOW_TOKEN_LOGIN")) {
+	case "", "false", "0":
+	case "true", "1":
+		allowToken = true
+	default:
+		return Config{}, fmt.Errorf("ALLOW_TOKEN_LOGIN must be true or false, got %q", get("ALLOW_TOKEN_LOGIN"))
+	}
+
 	for _, k := range []string{"FORGE_URL", "FORGE_CLIENT_ID", "ALLOWED_GROUPS", "DATABASE_URL", "PUBLIC_URL"} {
+		if k == "FORGE_CLIENT_ID" && allowToken {
+			continue // token login works without an OAuth app
+		}
 		if get(k) == "" {
 			return Config{}, fmt.Errorf("%s is required", k)
 		}
@@ -35,6 +50,8 @@ func Load(getenv func(string) string) (Config, error) {
 		DatabaseURL:   get("DATABASE_URL"),
 		ListenAddr:    get("LISTEN_ADDR"),
 		Admins:        splitList(get("ADMINS")),
+
+		AllowTokenLogin: allowToken,
 	}
 	if c.ListenAddr == "" {
 		c.ListenAddr = ":8080"

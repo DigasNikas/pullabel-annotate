@@ -58,7 +58,7 @@ func TestConfigEndpoint(t *testing.T) {
 	ts, _, _ := newTestServer(t)
 	res, _ := http.Get(ts.URL + "/api/config")
 	body := readBody(t, res)
-	want := `{"forge":"gitlab","forge_url":"https://gitlab.example.com","client_id":"client-1"}`
+	want := `{"forge":"gitlab","forge_url":"https://gitlab.example.com","client_id":"client-1","token_login":false}`
 	if strings.TrimSpace(body) != want {
 		t.Fatalf("body = %s", body)
 	}

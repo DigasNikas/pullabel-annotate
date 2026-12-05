@@ -10,7 +10,7 @@ import {
 } from "./gitlab";
 
 vi.mock("./config", () => ({
-  getConfig: async () => ({ forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c" }),
+  getConfig: async () => ({ forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false }),
 }));
 
 function mr(iid: number, merged_at: string, extra: Record<string, unknown> = {}) {

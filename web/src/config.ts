@@ -1,6 +1,7 @@
 import { api } from "./api";
 
-export type Config = { forge: "gitlab"; forge_url: string; client_id: string };
+// client_id is empty when only token sign-in is configured.
+export type Config = { forge: "gitlab"; forge_url: string; client_id: string; token_login: boolean };
 
 let cached: Promise<Config> | undefined;
 

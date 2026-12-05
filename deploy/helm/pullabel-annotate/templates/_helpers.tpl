@@ -40,6 +40,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if and (not .Values.database.url) (not .Values.database.existingSecret) -}}
 {{- fail "set database.url or database.existingSecret" -}}
 {{- end -}}
+{{- if and (not .Values.config.forgeClientId) (not .Values.config.allowTokenLogin) -}}
+{{- fail "set config.forgeClientId, or config.allowTokenLogin: true" -}}
+{{- end -}}
 {{- if and (hasPrefix "sqlite" .Values.database.url) (gt (int .Values.replicaCount) 1) -}}
 {{- fail "SQLite supports a single replica only: use Postgres, or set replicaCount: 1" -}}
 {{- end -}}

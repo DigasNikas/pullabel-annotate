@@ -1,6 +1,7 @@
-// GitLab sign-in with OAuth 2.0 + PKCE, done entirely in the browser.
-// The access token lives in sessionStorage only and is handed to the
-// Pullabel server once, so it can look up who you are.
+// GitLab sign-in, done entirely in the browser: OAuth 2.0 + PKCE, or (when the
+// server allows it) a pasted read_api personal access token. Either way the
+// token lives in sessionStorage only and is handed to the Pullabel server
+// once, so it can look up who you are.
 import { api } from "./api";
 import type { Config } from "./config";
 
@@ -28,7 +29,23 @@ export async function challengeFor(verifier: string): Promise<string> {
   return base64url(new Uint8Array(digest));
 }
 
+// startLogin sends the browser to sign in and remembers where to come back to.
+// With token login on, that's Pullabel's own sign-in page, which also offers
+// OAuth when an app is configured.
 export async function startLogin(
+  cfg: Config,
+  returnTo: string,
+  redirect: (url: string) => void = (url) => location.assign(url),
+): Promise<void> {
+  if (cfg.token_login) {
+    sessionStorage.setItem(RETURN_TO, returnTo);
+    redirect("/signin");
+    return;
+  }
+  await startOAuth(cfg, returnTo, redirect);
+}
+
+export async function startOAuth(
   cfg: Config,
   returnTo: string,
   redirect: (url: string) => void = (url) => location.assign(url),
@@ -77,6 +94,26 @@ export async function completeLogin(cfg: Config, search: string): Promise<string
   const returnTo = sessionStorage.getItem(RETURN_TO) || "/";
   for (const k of [VERIFIER, STATE, RETURN_TO]) sessionStorage.removeItem(k);
   return returnTo;
+}
+
+// loginWithToken opens a session with a pasted personal access token and
+// returns where to go next. The token is kept only if the server accepts it.
+export async function loginWithToken(raw: string): Promise<string> {
+  const token = raw.trim();
+  await api.send("POST", "/api/session", { access_token: token, kind: "personal" });
+  sessionStorage.setItem(TOKEN, token);
+  return takeReturnTo();
+}
+
+// returnToAfterSignIn is where sign-in will go back to, without clearing it.
+export function returnToAfterSignIn(): string {
+  return sessionStorage.getItem(RETURN_TO) || "/";
+}
+
+function takeReturnTo(): string {
+  const to = returnToAfterSignIn();
+  sessionStorage.removeItem(RETURN_TO);
+  return to;
 }
 
 export function gitlabToken(): string | null {

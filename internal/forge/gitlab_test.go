@@ -62,6 +62,30 @@ func TestGitLabIdentity(t *testing.T) {
 	}
 }
 
+func TestGitLabTokenScopes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(401)
+			return
+		}
+		if r.URL.Path != "/api/v4/personal_access_tokens/self" {
+			t.Errorf("unexpected forge call %s", r.URL.Path)
+			w.WriteHeader(404)
+			return
+		}
+		fmt.Fprint(w, `{"id":7,"name":"Pullabel","scopes":["read_api","read_user"],"active":true}`)
+	}))
+	defer srv.Close()
+	g := NewGitLab(srv.URL, srv.Client())
+	scopes, err := g.TokenScopes(context.Background(), "tok")
+	if err != nil || !reflect.DeepEqual(scopes, []string{"read_api", "read_user"}) {
+		t.Fatalf("scopes = %v, %v", scopes, err)
+	}
+	if _, err := g.TokenScopes(context.Background(), "bad"); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("bad token err = %v", err)
+	}
+}
+
 func TestGitLabInvalidToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) }))
 	defer srv.Close()

@@ -85,6 +85,26 @@ func TestLoadRejectsBadURLs(t *testing.T) {
 	}
 }
 
+func TestLoadTokenLogin(t *testing.T) {
+	e := validEnv()
+	delete(e, "FORGE_CLIENT_ID")
+	e["ALLOW_TOKEN_LOGIN"] = "true"
+	c, err := Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AllowTokenLogin || c.ForgeClientID != "" {
+		t.Errorf("AllowTokenLogin=%v ForgeClientID=%q", c.AllowTokenLogin, c.ForgeClientID)
+	}
+	if c, _ := Load(env(validEnv())); c.AllowTokenLogin {
+		t.Error("token login must be off by default")
+	}
+	e["ALLOW_TOKEN_LOGIN"] = "yes please"
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "ALLOW_TOKEN_LOGIN") {
+		t.Errorf("want error naming ALLOW_TOKEN_LOGIN, got %v", err)
+	}
+}
+
 func TestLoadNormalizesPublicURL(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://Pullabel.Example.com:443/": "https://pullabel.example.com",

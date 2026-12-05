@@ -38,7 +38,9 @@ spec:
             - name: FORGE_URL
               value: {{ required "config.forgeUrl is required" .Values.config.forgeUrl | quote }}
             - name: FORGE_CLIENT_ID
-              value: {{ required "config.forgeClientId is required" .Values.config.forgeClientId | quote }}
+              value: {{ .Values.config.forgeClientId | quote }}
+            - name: ALLOW_TOKEN_LOGIN
+              value: {{ .Values.config.allowTokenLogin | toString | quote }}
             - name: PUBLIC_URL
               value: {{ required "config.publicUrl is required" .Values.config.publicUrl | quote }}
             - name: ALLOWED_GROUPS

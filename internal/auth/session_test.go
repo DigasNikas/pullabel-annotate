@@ -15,8 +15,16 @@ import (
 )
 
 type fakeIdP struct {
-	id  forge.Identity
-	err error
+	id     forge.Identity
+	err    error
+	scopes []string
+}
+
+func (f *fakeIdP) TokenScopes(_ context.Context, token string) ([]string, error) {
+	if token != "good" {
+		return nil, forge.ErrInvalidToken
+	}
+	return f.scopes, nil
 }
 
 func (f *fakeIdP) Identity(_ context.Context, token string) (forge.Identity, error) {
@@ -90,6 +98,66 @@ func TestLoginSuccess(t *testing.T) {
 	s, err := st.GetSession(context.Background(), c.Value, now)
 	if err != nil || s.UserID != 1234 || !s.ExpiresAt.Equal(now.Add(12*time.Hour)) {
 		t.Fatalf("stored session = %+v, %v", s, err)
+	}
+}
+
+func tokenLogin(a *Auth, token string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", "/api/session", strings.NewReader(`{"access_token":"`+token+`","kind":"personal"}`))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	a.Login(w, r)
+	return w
+}
+
+func TestTokenLoginDisabledByDefault(t *testing.T) {
+	a, _, idp := setup(t, []string{"acme/eng"})
+	idp.scopes = []string{"read_api"}
+	w := tokenLogin(a, "good")
+	if w.Code != 403 || !strings.Contains(w.Body.String(), `"token_login_disabled"`) || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+}
+
+func TestTokenLoginScopes(t *testing.T) {
+	for _, tc := range []struct {
+		scopes []string
+		code   int
+	}{
+		{[]string{"read_api"}, 200},
+		{[]string{"read_api", "read_user"}, 200},
+		{[]string{"api"}, 403},
+		{[]string{"read_api", "write_repository"}, 403},
+		{[]string{"read_user"}, 403},
+	} {
+		a, _, idp := setup(t, []string{"acme/eng"})
+		a.cfg.AllowTokenLogin = true
+		idp.scopes = tc.scopes
+		w := tokenLogin(a, "good")
+		if w.Code != tc.code {
+			t.Errorf("scopes %v: status %d body %s", tc.scopes, w.Code, w.Body)
+		}
+		if tc.code == 403 && !strings.Contains(w.Body.String(), `"token_scope"`) {
+			t.Errorf("scopes %v: body %s", tc.scopes, w.Body)
+		}
+	}
+}
+
+func TestTokenLoginInvalidToken(t *testing.T) {
+	a, _, _ := setup(t, []string{"acme/eng"})
+	a.cfg.AllowTokenLogin = true
+	if w := tokenLogin(a, "bad"); w.Code != 401 {
+		t.Fatalf("status %d", w.Code)
+	}
+}
+
+func TestLoginUnknownKind(t *testing.T) {
+	a, _, _ := setup(t, []string{"acme/eng"})
+	r := httptest.NewRequest("POST", "/api/session", strings.NewReader(`{"access_token":"good","kind":"magic"}`))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	a.Login(w, r)
+	if w.Code != 400 {
+		t.Fatalf("status %d", w.Code)
 	}
 }
 

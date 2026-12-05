@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { challengeFor, completeLogin, gitlabToken, startLogin } from "./oauth";
+import { challengeFor, completeLogin, gitlabToken, loginWithToken, startLogin } from "./oauth";
 
-const cfg = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "client-1" };
+const cfg = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "client-1", token_login: false };
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -92,5 +92,36 @@ describe("oauth", () => {
   test("completeLogin surfaces a GitLab error param", async () => {
     await startLogin(cfg, "/", () => {});
     await expect(completeLogin(cfg, "?error=access_denied&error_description=nope")).rejects.toThrow(/nope/);
+  });
+});
+
+describe("token sign-in", () => {
+  const tokenCfg = { ...cfg, token_login: true };
+
+  test("startLogin goes to the sign-in page when token login is on", async () => {
+    let target = "";
+    await startLogin(tokenCfg, "/datasets/abc", (url) => (target = url));
+    expect(target).toBe("/signin");
+    expect(sessionStorage.getItem("pullabel.return_to")).toBe("/datasets/abc");
+    expect(sessionStorage.getItem("pullabel.pkce_verifier")).toBeNull();
+  });
+
+  test("loginWithToken opens a personal-token session and keeps the token for GitLab calls", async () => {
+    sessionStorage.setItem("pullabel.return_to", "/datasets/abc");
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe("/api/session");
+      expect(JSON.parse(String(init?.body))).toEqual({ access_token: "glpat-1", kind: "personal" });
+      return jsonResponse({ user: { id: 1, username: "alice", admin: false } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await loginWithToken(" glpat-1 ")).toBe("/datasets/abc");
+    expect(gitlabToken()).toBe("glpat-1");
+    expect(sessionStorage.getItem("pullabel.return_to")).toBeNull();
+  });
+
+  test("loginWithToken keeps nothing when the server refuses the token", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "token_scope" }, 403)));
+    await expect(loginWithToken("glpat-api")).rejects.toMatchObject({ code: "token_scope" });
+    expect(gitlabToken()).toBeNull();
   });
 });
