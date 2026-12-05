@@ -54,8 +54,9 @@ var tokenScopesAllowed = []string{"read_api", "read_user"}
 // Login trades a forge access token for a session. The token is used for the
 // identity calls and then dropped: it is never stored or logged.
 //
-// kind "personal" marks a pasted personal access token. It needs
-// ALLOW_TOKEN_LOGIN and must be read-only.
+// Personal access tokens need ALLOW_TOKEN_LOGIN and must be read-only. The
+// server asks GitLab whether a token is one rather than trusting the
+// request's kind, which only picks the error a disabled setting reports.
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		AccessToken string `json:"access_token"`
@@ -65,25 +66,19 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
-	if in.Kind == "personal" {
-		if !a.cfg.AllowTokenLogin {
-			httpx.WriteError(w, http.StatusForbidden, "token_login_disabled")
-			return
-		}
-		scopes, err := a.idp.TokenScopes(r.Context(), in.AccessToken)
-		if errors.Is(err, forge.ErrInvalidToken) {
-			httpx.WriteError(w, http.StatusUnauthorized, "unauthenticated")
-			return
-		}
-		if err != nil {
-			log.Printf("login: forge token scopes: %v", err)
-			httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
-			return
-		}
-		if !readOnlyScopes(scopes) {
-			httpx.WriteError(w, http.StatusForbidden, "token_scope")
-			return
-		}
+	scopes, personal, err := a.idp.PersonalToken(r.Context(), in.AccessToken)
+	if err != nil {
+		log.Printf("login: forge token lookup: %v", err)
+		httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
+		return
+	}
+	if (personal || in.Kind == "personal") && !a.cfg.AllowTokenLogin {
+		httpx.WriteError(w, http.StatusForbidden, "token_login_disabled")
+		return
+	}
+	if personal && !readOnlyScopes(scopes) {
+		httpx.WriteError(w, http.StatusForbidden, "token_scope")
+		return
 	}
 	id, err := a.idp.Identity(r.Context(), in.AccessToken)
 	if errors.Is(err, forge.ErrInvalidToken) {

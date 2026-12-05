@@ -35,7 +35,7 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 ## Security model
 
 - MR data travels from your forge straight to the rater's browser. The Pullabel server never requests MR content, and the frontend's Content Security Policy only allows connections to your forge and the Pullabel API.
-- At sign-in, the browser hands its GitLab token to the server once. The server calls exactly two endpoints with it, `/api/v4/user` and `/api/v4/groups` (plus `/api/v4/personal_access_tokens/self` for a pasted token, to check its scopes), to learn who you are and which groups you're in, then drops it. The token is never stored or logged; the server keeps its own session cookie instead.
+- At sign-in, the browser hands its GitLab token to the server once. The server calls exactly three endpoints with it, then drops it: `/api/v4/personal_access_tokens/self` to tell a personal access token from an OAuth token (so a personal token is refused when token sign-in is off, or when it can do more than read), then `/api/v4/user` and `/api/v4/groups` to learn who you are and which groups you're in. The token is never stored or logged; the server keeps its own session cookie instead.
 - Access is read-only. GitLab's `read_api` is the narrowest scope that can read merge requests, but it covers every GET endpoint the user can already read, so be aware it's broader than "MRs only".
 - Forge permissions apply as they are. A rater can only load MRs from repos they can already read on the forge, so Pullabel can't show anyone code they couldn't see before.
 - You run it. It's open source, deployed on your infrastructure, writing to a database you provide.
@@ -82,7 +82,7 @@ One image, `ghcr.io/digasnikas/pullabel-annotate`, serves both the API and the w
 - Confidential: **unchecked**. Sign-in uses PKCE in the browser, so there's no client secret.
 - Scope: `read_api`
 
-Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` and leave `FORGE_CLIENT_ID` empty. People then sign in by pasting a personal access token, and the server refuses any token whose scopes go beyond `read_api` (plus `read_user`). It checks this with one extra call, `/api/v4/personal_access_tokens/self`. Personal tokens live much longer than OAuth tokens (up to a year, against two hours), so for a team, prefer the OAuth app. You can turn on both, and the sign-in page then offers both.
+Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` and leave `FORGE_CLIENT_ID` empty. People then sign in by pasting a personal access token, and the server refuses any token whose scopes go beyond `read_api` (plus `read_user`). Personal tokens live much longer than OAuth tokens (up to a year, against two hours), so for a team, prefer the OAuth app. You can turn on both, and the sign-in page then offers both.
 
 **2. Configure** with environment variables:
 

@@ -62,27 +62,41 @@ func TestGitLabIdentity(t *testing.T) {
 	}
 }
 
-func TestGitLabTokenScopes(t *testing.T) {
+func TestGitLabPersonalToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer tok" {
-			w.WriteHeader(401)
-			return
-		}
 		if r.URL.Path != "/api/v4/personal_access_tokens/self" {
 			t.Errorf("unexpected forge call %s", r.URL.Path)
-			w.WriteHeader(404)
-			return
 		}
-		fmt.Fprint(w, `{"id":7,"name":"Pullabel","scopes":["read_api","read_user"],"active":true}`)
+		switch r.Header.Get("Authorization") {
+		case "Bearer pat":
+			fmt.Fprint(w, `{"id":7,"name":"Pullabel","scopes":["read_api","read_user"],"active":true}`)
+		case "Bearer oauth-404":
+			w.WriteHeader(404)
+		case "Bearer oauth-403":
+			w.WriteHeader(403)
+		case "Bearer down":
+			w.WriteHeader(500)
+		default:
+			w.WriteHeader(401)
+		}
 	}))
 	defer srv.Close()
 	g := NewGitLab(srv.URL, srv.Client())
-	scopes, err := g.TokenScopes(context.Background(), "tok")
-	if err != nil || !reflect.DeepEqual(scopes, []string{"read_api", "read_user"}) {
-		t.Fatalf("scopes = %v, %v", scopes, err)
+	ctx := context.Background()
+
+	scopes, personal, err := g.PersonalToken(ctx, "pat")
+	if err != nil || !personal || !reflect.DeepEqual(scopes, []string{"read_api", "read_user"}) {
+		t.Fatalf("pat: %v %v %v", scopes, personal, err)
 	}
-	if _, err := g.TokenScopes(context.Background(), "bad"); !errors.Is(err, ErrInvalidToken) {
-		t.Fatalf("bad token err = %v", err)
+	// Anything GitLab won't describe as a personal token is treated as not one;
+	// /user then decides whether it's valid at all.
+	for _, tok := range []string{"oauth-404", "oauth-403", "unknown"} {
+		if _, personal, err := g.PersonalToken(ctx, tok); personal || err != nil {
+			t.Errorf("%s: personal=%v err=%v", tok, personal, err)
+		}
+	}
+	if _, _, err := g.PersonalToken(ctx, "down"); err == nil {
+		t.Error("server error must be an error")
 	}
 }
 

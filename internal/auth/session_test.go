@@ -17,14 +17,14 @@ import (
 type fakeIdP struct {
 	id     forge.Identity
 	err    error
-	scopes []string
+	scopes []string // non-nil: "good" is a personal access token with these scopes
 }
 
-func (f *fakeIdP) TokenScopes(_ context.Context, token string) ([]string, error) {
-	if token != "good" {
-		return nil, forge.ErrInvalidToken
+func (f *fakeIdP) PersonalToken(_ context.Context, token string) ([]string, bool, error) {
+	if token != "good" || f.scopes == nil {
+		return nil, false, nil
 	}
-	return f.scopes, nil
+	return f.scopes, true, nil
 }
 
 func (f *fakeIdP) Identity(_ context.Context, token string) (forge.Identity, error) {
@@ -147,6 +147,26 @@ func TestTokenLoginInvalidToken(t *testing.T) {
 	a.cfg.AllowTokenLogin = true
 	if w := tokenLogin(a, "bad"); w.Code != 401 {
 		t.Fatalf("status %d", w.Code)
+	}
+}
+
+// A personal token sent without kind (as an OAuth token would be) gets the
+// same checks: the server asks GitLab what the token is instead of trusting
+// the request.
+func TestPersonalTokenOnOAuthPathIsChecked(t *testing.T) {
+	a, _, idp := setup(t, []string{"acme/eng"})
+	idp.scopes = []string{"read_api"}
+	if w := login(a, "good"); w.Code != 403 || !strings.Contains(w.Body.String(), `"token_login_disabled"`) {
+		t.Fatalf("token login off: status %d body %s", w.Code, w.Body)
+	}
+	a.cfg.AllowTokenLogin = true
+	idp.scopes = []string{"api"}
+	if w := login(a, "good"); w.Code != 403 || !strings.Contains(w.Body.String(), `"token_scope"`) {
+		t.Fatalf("broad token: status %d body %s", w.Code, w.Body)
+	}
+	idp.scopes = []string{"read_api"}
+	if w := login(a, "good"); w.Code != 200 {
+		t.Fatalf("read-only token: status %d", w.Code)
 	}
 }
 

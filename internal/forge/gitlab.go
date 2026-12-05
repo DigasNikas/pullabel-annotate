@@ -26,8 +26,10 @@ type Identity struct {
 
 type IdentityProvider interface {
 	Identity(ctx context.Context, token string) (Identity, error)
-	// TokenScopes returns the scopes of a personal access token.
-	TokenScopes(ctx context.Context, token string) ([]string, error)
+	// PersonalToken reports whether token is a personal access token, and if
+	// so its scopes. Tokens GitLab won't describe (OAuth tokens, invalid
+	// tokens) report false with no error.
+	PersonalToken(ctx context.Context, token string) (scopes []string, personal bool, err error)
 }
 
 type gitlab struct {
@@ -69,36 +71,56 @@ func (g *gitlab) Identity(ctx context.Context, token string) (Identity, error) {
 	}
 }
 
-func (g *gitlab) TokenScopes(ctx context.Context, token string) ([]string, error) {
+func (g *gitlab) PersonalToken(ctx context.Context, token string) ([]string, bool, error) {
 	var t struct {
 		Scopes []string `json:"scopes"`
 	}
-	if err := g.get(ctx, token, "/api/v4/personal_access_tokens/self", nil, &t); err != nil {
-		return nil, err
+	const path = "/api/v4/personal_access_tokens/self"
+	status, err := g.fetch(ctx, token, path, nil, &t)
+	if err != nil {
+		return nil, false, err
 	}
-	return t.Scopes, nil
+	switch status {
+	case http.StatusOK:
+		return t.Scopes, true, nil
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return nil, false, nil
+	}
+	return nil, false, fmt.Errorf("forge %s: status %d", path, status)
 }
 
 func (g *gitlab) get(ctx context.Context, token, path string, q url.Values, out any) error {
+	status, err := g.fetch(ctx, token, path, q, out)
+	if err != nil {
+		return err
+	}
+	if status == http.StatusUnauthorized {
+		return ErrInvalidToken
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("forge %s: status %d", path, status)
+	}
+	return nil
+}
+
+// fetch GETs path and decodes the body into out when the status is 200.
+func (g *gitlab) fetch(ctx context.Context, token, path string, q url.Values, out any) (int, error) {
 	u := g.base + path
 	if q != nil {
 		u += "?" + q.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := g.client.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode == http.StatusUnauthorized {
-		return ErrInvalidToken
-	}
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("forge %s: status %d", path, res.StatusCode)
+		return res.StatusCode, nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return res.StatusCode, json.NewDecoder(res.Body).Decode(out)
 }

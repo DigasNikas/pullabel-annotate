@@ -22,6 +22,6 @@ For `make dev`, create `dev/.env` with at least `FORGE_URL` and `ALLOWED_GROUPS`
 
 ## Ground rules
 
-- The server must never request or store MR content. `internal/forge` is the only server code that talks to GitLab, and it calls only `/api/v4/user` and `/api/v4/groups`. MR data is fetched in the browser.
+- The server must never request or store MR content. `internal/forge` is the only server code that talks to GitLab, and it calls only `/api/v4/personal_access_tokens/self`, `/api/v4/user` and `/api/v4/groups`. MR data is fetched in the browser.
 - Write the failing test first.
 - Release images are built and signed only by CI on `v*` tags. Don't push images from your machine.
