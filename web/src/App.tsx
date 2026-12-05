@@ -4,7 +4,10 @@ import { api, Unauthenticated, type User } from "./api";
 import { getConfig } from "./config";
 import { setUnauthorizedHandler } from "./gitlab";
 import { clearGitlabToken, startLogin } from "./oauth";
+import AddMRs from "./pages/AddMRs";
 import Callback from "./pages/Callback";
+import DatasetEdit from "./pages/DatasetEdit";
+import Datasets from "./pages/Datasets";
 import { SessionContext, type SessionValue } from "./session";
 
 export default function App() {
@@ -19,7 +22,10 @@ export default function App() {
 function Pages() {
   return (
     <Routes>
-      <Route path="/" element={<p>Datasets</p>} />
+      <Route path="/" element={<Datasets />} />
+      <Route path="/datasets/new" element={<DatasetEdit />} />
+      <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
+      <Route path="/datasets/:id/add" element={<AddMRs />} />
     </Routes>
   );
 }

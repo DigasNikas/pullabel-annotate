@@ -84,6 +84,11 @@ export async function findUser(username: string): Promise<{ id: number; username
   return users[0] ?? null;
 }
 
+export async function getUser(id: number): Promise<{ id: number; username: string }> {
+  const u = await gl<{ id: number; username: string }>(`/users/${id}`);
+  return { id: u.id, username: u.username };
+}
+
 export type MRFilter = { mergedAfter?: string; mergedBefore?: string; targetBranch?: string };
 
 const PER_PAGE = 100;

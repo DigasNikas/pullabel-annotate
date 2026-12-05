@@ -1,0 +1,118 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, type Dataset } from "../api";
+import { findUser, getProject, getUser, GitLabError } from "../gitlab";
+import DatasetEdit from "./DatasetEdit";
+
+vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
+vi.mock("../gitlab", async (orig) => ({
+  ...(await orig<typeof import("../gitlab")>()),
+  getProject: vi.fn(),
+  findUser: vi.fn(),
+  getUser: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.mocked(getProject).mockImplementation(async (p) => {
+    if (p === "acme/api" || p === 42) return { id: 42, path_with_namespace: "acme/api", web_url: "" };
+    throw new GitLabError(404);
+  });
+  vi.mocked(findUser).mockImplementation(async (u) => (u === "uma" ? { id: 200, username: "uma" } : null));
+  vi.mocked(getUser).mockResolvedValue({ id: 200, username: "uma" });
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+function renderAt(path: string) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/datasets/new" element={<DatasetEdit />} />
+        <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
+        <Route path="/" element={<p>home</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+async function fillCreateForm(projects: string) {
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "risk");
+  await user.clear(screen.getByLabelText("Raters per MR"));
+  await user.type(screen.getByLabelText("Raters per MR"), "2");
+  await user.type(screen.getByLabelText("Projects (one path per line)"), projects);
+  await user.type(screen.getByLabelText("Groups (one full path per line)"), "acme/platform");
+  await user.type(screen.getByLabelText("Users (one username per line)"), "uma");
+  await user.type(screen.getByLabelText("Label keys (one per line)"), "low{enter}high");
+  await user.click(screen.getByRole("button", { name: "Create dataset" }));
+}
+
+test("DatasetEdit sends project ids not paths", async () => {
+  vi.mocked(api.send).mockResolvedValue({ id: "d1" });
+  renderAt("/datasets/new");
+  await fillCreateForm("acme/api");
+  await waitFor(() => expect(api.send).toHaveBeenCalled());
+  const [method, path, body] = vi.mocked(api.send).mock.calls[0];
+  expect(method).toBe("POST");
+  expect(path).toBe("/api/datasets");
+  expect(body).toEqual({
+    name: "risk",
+    raters_per_mr: 2,
+    exclude_authors: true,
+    source_project_ids: [42],
+    keys: ["low", "high"],
+    members: [
+      { kind: "group", ref: "acme/platform" },
+      { kind: "user", ref: "200" },
+    ],
+  });
+  expect(JSON.stringify(body)).not.toContain("acme/api");
+  await screen.findByText("home");
+});
+
+test("DatasetEdit shows error for unknown project", async () => {
+  renderAt("/datasets/new");
+  await fillCreateForm("acme/nope");
+  expect(await screen.findByText(/find project "acme\/nope"/)).toBeTruthy();
+  expect(api.send).not.toHaveBeenCalled();
+});
+
+test("DatasetEdit shows error for unknown user", async () => {
+  vi.mocked(findUser).mockResolvedValue(null);
+  renderAt("/datasets/new");
+  await fillCreateForm("acme/api");
+  expect(await screen.findByText(/find user "uma"/)).toBeTruthy();
+  expect(api.send).not.toHaveBeenCalled();
+});
+
+test("DatasetEdit edit mode shows paths and usernames and patches without keys", async () => {
+  const d: Dataset = {
+    id: "d1",
+    name: "risk",
+    raters_per_mr: 2,
+    exclude_authors: false,
+    source_project_ids: [42],
+    owner_id: 1,
+    keys: [{ key: "low", retired: false }],
+    members: [{ kind: "user", ref: "200" }],
+    role: "owner",
+    progress: { items: 0, complete: 0, mine: 0 },
+  };
+  vi.mocked(api.get).mockResolvedValue(d);
+  vi.mocked(api.send).mockResolvedValue(d);
+  renderAt("/datasets/d1/edit");
+  const projects = (await screen.findByLabelText("Projects (one path per line)")) as HTMLTextAreaElement;
+  await waitFor(() => expect(projects.value).toBe("acme/api"));
+  await waitFor(() => expect((screen.getByLabelText("Users (one username per line)") as HTMLTextAreaElement).value).toBe("uma"));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(api.send).toHaveBeenCalled());
+  const [method, path, body] = vi.mocked(api.send).mock.calls[0];
+  expect(method).toBe("PATCH");
+  expect(path).toBe("/api/datasets/d1");
+  expect(body).not.toHaveProperty("keys");
+  expect(body).toMatchObject({ source_project_ids: [42], members: [{ kind: "user", ref: "200" }] });
+});

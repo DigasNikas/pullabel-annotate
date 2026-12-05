@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   getMR,
   getProject,
+  getUser,
   GitLabUnauthorized,
   listMergedMRs,
   pickMergeSha,
@@ -82,6 +83,13 @@ test("encodes project paths", async () => {
   vi.stubGlobal("fetch", fetchMock);
   await getProject("acme/api");
   expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("https://gitlab.example.com/api/v4/projects/acme%2Fapi");
+});
+
+test("getUser fetches a user by id", async () => {
+  const fetchMock = vi.fn(async () => json({ id: 200, username: "uma", name: "Uma" }));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await getUser(200)).toEqual({ id: 200, username: "uma" });
+  expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("https://gitlab.example.com/api/v4/users/200");
 });
 
 test("getMR maps a single MR", async () => {

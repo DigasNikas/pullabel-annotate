@@ -139,3 +139,7 @@ kbd {
   padding: 16px;
   margin: 16px 0;
 }
+
+.spread {
+  justify-content: space-between;
+}
