@@ -1,0 +1,29 @@
+#!/bin/sh
+# Lints and renders the Helm chart, and checks it refuses broken settings.
+# Runs helm from a container so nothing needs installing.
+set -eu
+cd "$(dirname "$0")/.."
+helm() { docker run --rm -v "$PWD/deploy/helm:/charts:ro" -w /charts alpine/helm:3.19.0 "$@"; }
+
+chart=pullabel-annotate
+helm lint "$chart" -f ci-values.yaml
+helm template t "$chart" -f ci-values.yaml >/dev/null
+echo "ok   renders with ci values"
+
+expect_fail() { # name, message fragment, helm args...
+  name=$1 msg=$2
+  shift 2
+  if out=$(helm template t "$chart" -f ci-values.yaml "$@" 2>&1); then
+    echo "FAIL $name: rendered but should have failed"; exit 1
+  fi
+  echo "$out" | grep -q "$msg" || { echo "FAIL $name: wrong error: $out"; exit 1; }
+  echo "ok   $name"
+}
+expect_fail "sqlite with 3 replicas" "single replica" --set database.url=sqlite:///data/p.db --set replicaCount=3
+expect_fail "no database" "database.url or database.existingSecret" --set database.url=
+expect_fail "missing forge url" "config.forgeUrl is required" --set config.forgeUrl=
+
+helm template t "$chart" -f ci-values.yaml --set database.url=sqlite:///data/p.db --set replicaCount=1 >/dev/null
+echo "ok   sqlite with 1 replica renders"
+helm template t "$chart" -f ci-values.yaml --set image.digest=sha256:abc | grep -q 'image: "ghcr.io/digasnikas/pullabel-annotate@sha256:abc"'
+echo "ok   digest pinning"

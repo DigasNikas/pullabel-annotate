@@ -1,0 +1,37 @@
+# Run Pullabel Annotate with its own Postgres:
+#   cp .env.example .env   # then fill it in
+#   docker compose up -d
+# To use your existing database instead, remove the postgres service and set DATABASE_URL in .env.
+services:
+  pullabel:
+    image: ${PULLABEL_IMAGE:-ghcr.io/digasnikas/pullabel-annotate:latest}
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://pullabel:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/pullabel?sslmode=disable}
+    ports:
+      - "8080:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: pullabel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: pullabel
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pullabel -d pullabel"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,0 +1,13 @@
+.git
+.github
+.cache
+.claude
+.superpowers
+docs
+deploy
+dev
+pullabel
+web/node_modules
+web/*.tsbuildinfo
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep

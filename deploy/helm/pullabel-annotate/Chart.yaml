@@ -1,0 +1,9 @@
+apiVersion: v2
+name: pullabel-annotate
+description: Blind, multi-rater labeling of merged GitLab merge requests. Stores labels, never code.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/DigasNikas/pullabel-annotate
+sources:
+  - https://github.com/DigasNikas/pullabel-annotate

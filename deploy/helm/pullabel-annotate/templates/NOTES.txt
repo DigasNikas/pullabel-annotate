@@ -1,0 +1,6 @@
+Pullabel Annotate is starting.
+
+Open {{ .Values.config.publicUrl }} and sign in with GitLab.
+
+The GitLab OAuth application must be non-confidential, use scope read_api,
+and have redirect URI {{ .Values.config.publicUrl }}/callback.

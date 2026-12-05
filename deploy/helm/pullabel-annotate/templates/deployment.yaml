@@ -1,0 +1,84 @@
+{{- include "pullabel.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pullabel.fullname" . }}
+  labels:
+    {{- include "pullabel.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "pullabel.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pullabel.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/db-secret: {{ .Values.database.url | sha256sum | trunc 16 | quote }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: pullabel
+          image: {{ include "pullabel.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: FORGE_URL
+              value: {{ required "config.forgeUrl is required" .Values.config.forgeUrl | quote }}
+            - name: FORGE_CLIENT_ID
+              value: {{ required "config.forgeClientId is required" .Values.config.forgeClientId | quote }}
+            - name: PUBLIC_URL
+              value: {{ required "config.publicUrl is required" .Values.config.publicUrl | quote }}
+            - name: ALLOWED_GROUPS
+              value: {{ required "config.allowedGroups is required" .Values.config.allowedGroups | quote }}
+            - name: ADMINS
+              value: {{ .Values.config.admins | quote }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "pullabel.dbSecretName" . }}
+                  key: {{ .Values.database.existingSecretKey }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        # Only used by SQLite (sqlite:///data/pullabel.db); ephemeral.
+        - name: data
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

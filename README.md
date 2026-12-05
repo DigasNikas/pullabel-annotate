@@ -4,7 +4,7 @@ Blind, multi-rater labeling of merged merge requests and pull requests, without 
 
 Your team defines its own label keys, members label merged MRs independently, and Pullabel Annotate exports the raw labels as a dataset. It's one half of Pullabel: Annotate builds the dataset, and [Pullabel Classify](https://github.com/DigasNikas/pullabel-classify) will train a model on it to label new MRs.
 
-> **Status:** design stage. There's nothing to install yet. This README describes what we're building.
+> **Status:** early. GitLab (GitLab.com and self-managed) only; GitHub support is planned.
 
 ## Why
 
@@ -35,7 +35,8 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 ## Security model
 
 - MR data travels from your forge straight to the rater's browser. The Pullabel server never requests MR content, and the frontend's Content Security Policy only allows connections to your forge and the Pullabel API.
-- Access is read-only. On GitHub, a GitHub App with *Pull requests: read* and *Metadata: read*. On GitLab, the `read_api` scope.
+- At sign-in, the browser hands its GitLab token to the server once. The server calls exactly two endpoints with it, `/api/v4/user` and `/api/v4/groups`, to learn who you are and which groups you're in, then drops it. The token is never stored or logged; the server keeps its own session cookie instead.
+- Access is read-only. GitLab's `read_api` is the narrowest scope that can read merge requests, but it covers every GET endpoint the user can already read, so be aware it's broader than "MRs only".
 - Forge permissions apply as they are. A rater can only load MRs from repos they can already read on the forge, so Pullabel can't show anyone code they couldn't see before.
 - You run it. It's open source, deployed on your infrastructure, writing to a database you provide.
 
@@ -57,31 +58,59 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 | Dataset owner | Edit keys, sources and members; export |
 | Rater | Label MRs in their queue, see only their own labels |
 
-By default, authors don't label their own MRs, since knowing your own intent biases the label. Owners can change this per dataset.
+By default, authors don't label their own MRs, since knowing your own intent biases the label. Owners can change this per dataset. The check runs in the rater's browser, because the server stores no author IDs, so it isn't enforced server-side.
 
 ## Export format
 
 JSON Lines, one row per label:
 
 ```json
-{"dataset": "risk-2026", "forge": "gitlab", "project_id": 42, "mr_iid": 1187, "merge_sha": "3f9c2e1a", "rater": "gitlab:1234", "label": "low", "labeled_at": "2026-11-30T14:02:11Z", "sampled_by": "random"}
+{"format": 1, "dataset": "risk-2026", "forge": "gitlab", "project_id": 42, "mr_iid": 1187, "merge_sha": "3f9c2e1a", "rater": "gitlab:1234", "label": "low", "labeled_at": "2026-11-30T14:02:11Z", "sampled_by": "random"}
 ```
 
 The format is versioned and documented, so other tools besides Pullabel Classify can consume it.
 
-## Deployment (planned)
+## Run it
 
-A single container serves both the API and the frontend. Postgres is the default database. SQLite is supported for a single-user trial, and moving to a shared server only means changing `DATABASE_URL`.
+One image, `ghcr.io/digasnikas/pullabel-annotate`, serves both the API and the web app. It's a single static binary on a distroless base, runs as non-root, and works with a read-only root filesystem. Images are built for `linux/amd64` and `linux/arm64`, signed with cosign, and carry an SBOM.
+
+**1. Create a GitLab OAuth application** (user, group or instance level):
+
+- Redirect URI: `<PUBLIC_URL>/callback`, e.g. `https://pullabel.example.com/callback`
+- Confidential: **unchecked**. Sign-in uses PKCE in the browser, so there's no client secret.
+- Scope: `read_api`
+
+**2. Configure** with environment variables:
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `FORGE_URL` | yes | Your GitLab, e.g. `https://gitlab.com` |
+| `FORGE_CLIENT_ID` | yes | The OAuth application ID |
+| `PUBLIC_URL` | yes | Where people open Pullabel, without a path |
+| `ALLOWED_GROUPS` | yes | Comma-separated group paths allowed to sign in (subgroups included), or `*` for anyone on the forge |
+| `DATABASE_URL` | yes | `postgres://…`, or `sqlite:///path/to/file.db` for a single-instance trial |
+| `ADMINS` | no | Comma-separated usernames who can see and manage every dataset |
+| `LISTEN_ADDR` | no | Defaults to `:8080` |
+
+**3. Start it.** With Docker Compose and a bundled Postgres:
 
 ```sh
-FORGE_URL=https://gitlab.example.com
-FORGE_CLIENT_ID=...
-ALLOWED_GROUPS=example/engineering
-ADMINS=alice,bob
-DATABASE_URL=postgres://pullabel@db/pullabel
+cp .env.example .env   # fill it in
+docker compose up -d
 ```
 
-Docker Compose and a Helm chart will ship alongside the image.
+On Kubernetes, use the Helm chart in `deploy/helm/pullabel-annotate`. It runs several replicas against your Postgres, with liveness (`/healthz`) and readiness (`/readyz`) probes, and refuses to render SQLite with more than one replica:
+
+```sh
+helm install pullabel deploy/helm/pullabel-annotate \
+  --set config.forgeUrl=https://gitlab.example.com \
+  --set config.forgeClientId=<application id> \
+  --set config.publicUrl=https://pullabel.example.com \
+  --set config.allowedGroups=acme/engineering \
+  --set database.existingSecret=pullabel-db
+```
+
+Migrations run at startup and are safe when several replicas start at once.
 
 ## Out of scope
 

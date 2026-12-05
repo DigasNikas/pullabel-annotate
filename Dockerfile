@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+
+# Build stages run on the build machine's architecture and cross-compile,
+# so multi-arch builds don't need emulation.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN mkdir -p ../internal/webui/dist && npm run build
+
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS TARGETARCH
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ cmd/
+COPY internal/ internal/
+COPY --from=web /src/internal/webui/dist/ internal/webui/dist/
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o /out/pullabel ./cmd/pullabel
+
+# One static binary (API + embedded web app), no shell, non-root.
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/pullabel /pullabel
+EXPOSE 8080
+USER nonroot:nonroot
+ENTRYPOINT ["/pullabel"]

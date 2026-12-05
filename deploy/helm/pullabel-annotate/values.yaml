@@ -1,0 +1,70 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/digasnikas/pullabel-annotate
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # Set to pin by digest (sha256:…); takes precedence over tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+config:
+  # Required. Your GitLab, e.g. https://gitlab.example.com
+  forgeUrl: ""
+  # Required. Application ID of a non-confidential GitLab OAuth app (scope read_api,
+  # redirect URI <publicUrl>/callback).
+  forgeClientId: ""
+  # Required. Where people open Pullabel, e.g. https://pullabel.example.com
+  publicUrl: ""
+  # Required. Comma-separated group paths allowed to sign in, or "*".
+  allowedGroups: ""
+  # Comma-separated usernames with access to every dataset.
+  admins: ""
+
+database:
+  # postgres://… connection string. Stored in a Secret created by the chart.
+  # SQLite (sqlite:///data/pullabel.db) works only with replicaCount: 1, and
+  # its data lives in an emptyDir that is lost when the pod goes away.
+  url: ""
+  # Or reference your own Secret instead of setting url.
+  existingSecret: ""
+  existingSecretKey: DATABASE_URL
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tls: []
+  #  - secretName: pullabel-tls
+  #    hosts: [pullabel.example.com]
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
