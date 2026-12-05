@@ -26,10 +26,13 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
+          # Pre-releases (v1.2.0-rc1) get only their exact version tag;
+          # {{major}}.{{minor}} is skipped for them by the semver type.
+          flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - id: build
         uses: docker/build-push-action@v6
         with:

@@ -171,7 +171,10 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+// timeLayout is fixed-width so stored times compare correctly as text in SQL.
+const timeLayout = "2006-01-02T15:04:05.000000000Z"
+
+func formatTime(t time.Time) string { return t.UTC().Format(timeLayout) }
 
 func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
 
@@ -182,10 +185,11 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// lockSuffix takes a row lock on Postgres; SQLite transactions already hold the write lock.
+// lockSuffix locks the item row (alias i) on Postgres; SQLite transactions
+// already hold the write lock.
 func (s *Store) lockSuffix() string {
 	if s.d == postgres {
-		return " FOR UPDATE"
+		return " FOR UPDATE OF i"
 	}
 	return ""
 }

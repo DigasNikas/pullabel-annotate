@@ -3,7 +3,7 @@ import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { api, setUnauthenticatedHandler, Unauthenticated, type User } from "./api";
 import { getConfig } from "./config";
 import { setUnauthorizedHandler } from "./gitlab";
-import { clearGitlabToken, startLogin } from "./oauth";
+import { clearGitlabToken, gitlabToken, startLogin } from "./oauth";
 import AddMRs from "./pages/AddMRs";
 import Callback from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
@@ -66,6 +66,12 @@ export function SignedIn({ children }: { children: ReactNode }) {
       setUnauthenticatedHandler(signIn);
       try {
         const { user } = await api.get<{ user: User }>("/api/me");
+        // The session cookie is shared across tabs but the GitLab token is kept
+        // per tab: a new tab needs to sign in before it can read GitLab.
+        if (!gitlabToken()) {
+          signIn();
+          return;
+        }
         if (!cancelled) setSession({ user, cfg });
       } catch (e) {
         if (!(e instanceof Unauthenticated) && !cancelled) setError(String(e));
@@ -110,11 +116,18 @@ export function SignedIn({ children }: { children: ReactNode }) {
 // otherwise do silently while the GitLab session lasts.
 function SignedOut() {
   return (
-    <main>
-      <p>You're signed out of Pullabel.</p>
-      <p>
-        <a href="/">Sign in again</a>
-      </p>
-    </main>
+    <>
+      <header className="top">
+        <a href="/" className="brand">
+          Pullabel Annotate
+        </a>
+      </header>
+      <main>
+        <p>You're signed out of Pullabel.</p>
+        <p>
+          <a href="/">Sign in again</a>
+        </p>
+      </main>
+    </>
   );
 }

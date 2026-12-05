@@ -270,7 +270,7 @@ func applyInput(d *store.Dataset, in datasetInput) bool {
 func cleanKey(k string) (string, bool) {
 	k = strings.TrimSpace(k)
 	n := utf8.RuneCountInString(k)
-	if n < 1 || n > 64 || !utf8.ValidString(k) {
+	if n < 1 || n > 64 || !utf8.ValidString(k) || k == "." || k == ".." {
 		return "", false
 	}
 	for _, r := range k {

@@ -30,7 +30,9 @@ database:
   # SQLite (sqlite:///data/pullabel.db) works only with replicaCount: 1, and
   # its data lives in an emptyDir that is lost when the pod goes away.
   url: ""
-  # Or reference your own Secret instead of setting url.
+  # Or reference your own Secret instead of setting url. The chart can't read
+  # that Secret, so it can't stop SQLite with several replicas: if your Secret
+  # holds a sqlite:// URL, set replicaCount: 1 yourself.
   existingSecret: ""
   existingSecretKey: DATABASE_URL
 

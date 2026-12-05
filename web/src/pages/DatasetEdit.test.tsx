@@ -115,3 +115,9 @@ test("DatasetEdit edit mode shows paths and usernames and patches without keys",
   expect(body).not.toHaveProperty("keys");
   expect(body).toMatchObject({ source_project_ids: [42], members: [{ kind: "user", ref: "200" }] });
 });
+
+test("DatasetEdit label-keys placeholder is one line", async () => {
+  renderAt("/datasets/new");
+  const box = await screen.findByLabelText(/Label keys/);
+  expect(box.getAttribute("placeholder")).not.toContain("\n");
+});

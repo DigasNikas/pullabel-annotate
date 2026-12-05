@@ -18,6 +18,8 @@ export default function AddMRs() {
   const [mergedBefore, setMergedBefore] = useState("");
   const [targetBranch, setTargetBranch] = useState("");
   const [found, setFound] = useState<MergedMR[] | null>(null);
+  // Some imported or very old MRs have no commit SHA; they can't be labeled.
+  const [noSha, setNoSha] = useState(0);
   const [sampling, setSampling] = useState<"all" | "random">("all");
   const [howMany, setHowMany] = useState("100");
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,10 @@ export default function AddMRs() {
     try {
       const filter = { mergedAfter: mergedAfter || undefined, mergedBefore: mergedBefore || undefined, targetBranch: targetBranch || undefined };
       const lists = await Promise.all(sources.filter((s) => s.selected).map((s) => listMergedMRs(s.id, filter)));
-      setFound(lists.flat());
+      const all = lists.flat();
+      const usable = all.filter((m) => m.merge_sha);
+      setFound(usable);
+      setNoSha(all.length - usable.length);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -115,6 +120,11 @@ export default function AddMRs() {
       {found && (
         <section className="card">
           <p>{found.length} merged MRs found.</p>
+          {noSha > 0 && (
+            <p className="muted">
+              {noSha === 1 ? "1 MR has" : `${noSha} MRs have`} no commit SHA on GitLab and {noSha === 1 ? "was" : "were"} left out.
+            </p>
+          )}
           <div className="row">
             <div>
               <label htmlFor="sampling">Sampling</label>

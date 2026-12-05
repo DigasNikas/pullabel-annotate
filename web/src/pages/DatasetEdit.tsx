@@ -127,7 +127,7 @@ export default function DatasetEdit() {
         {!editing && (
           <>
             <label htmlFor="keys">Label keys (one per line)</label>
-            <textarea id="keys" rows={4} value={keys} onChange={(e) => setKeys(e.target.value)} placeholder={"One key per line, for example:\nlow\nmedium\nhigh"} />
+            <textarea id="keys" rows={4} value={keys} onChange={(e) => setKeys(e.target.value)} placeholder="One key per line, e.g. low" />
           </>
         )}
 

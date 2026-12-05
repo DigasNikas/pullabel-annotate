@@ -134,7 +134,23 @@ test("sign out ends the session, forgets the GitLab token and doesn't sign strai
   );
   await userEvent.setup().click(await screen.findByRole("button", { name: "Sign out" }));
   await screen.findByText(/You're signed out/);
+  expect(screen.getByText("Pullabel Annotate")).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledWith("/api/session", expect.objectContaining({ method: "DELETE" }));
   expect(sessionStorage.getItem("pullabel.gitlab_token")).toBeNull();
   expect(startLogin).not.toHaveBeenCalled();
+});
+
+test("a tab with a session but no GitLab token goes straight to sign-in", async () => {
+  sessionStorage.removeItem("pullabel.gitlab_token");
+  vi.stubGlobal("fetch", vi.fn(async () => json({ user: { id: 1, username: "alice", admin: false } })));
+  render(
+    <MemoryRouter initialEntries={["/datasets/abc"]}>
+      <SignedIn>
+        <p>page</p>
+      </SignedIn>
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(startLogin).toHaveBeenCalled());
+  expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc");
+  expect(screen.queryByText("page")).toBeNull();
 });

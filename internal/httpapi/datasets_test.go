@@ -266,3 +266,19 @@ func TestDatasetHasNoAuthorSetting(t *testing.T) {
 		t.Fatalf("patch with exclude_authors: %d", code)
 	}
 }
+
+func TestDatasetRejectsDotKeys(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	for _, k := range []string{".", ".."} {
+		in := validInput()
+		in["keys"] = []string{"low", k}
+		if code := owner.json("POST", "/api/datasets", in, nil); code != 400 {
+			t.Errorf("create with key %q: %d", k, code)
+		}
+	}
+	d := createDataset(t, owner)
+	if code := owner.json("POST", "/api/datasets/"+d.ID+"/keys", map[string]string{"key": ".."}, nil); code != 400 {
+		t.Errorf("add key \"..\": %d", code)
+	}
+}

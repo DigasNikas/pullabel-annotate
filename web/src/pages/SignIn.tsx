@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ApiError, Unauthenticated } from "../api";
 import { getConfig, type Config } from "../config";
 import { loginWithToken, returnToAfterSignIn, startOAuth } from "../oauth";
+import { explainSignInError } from "../signinErrors";
 
 // SignIn is shown when the server allows personal access token sign-in. It
 // also offers OAuth when an OAuth app is configured.
@@ -24,7 +24,7 @@ export default function SignIn() {
     try {
       navigate(await loginWithToken(token), { replace: true });
     } catch (err) {
-      setError(explain(err));
+      setError(explainSignInError(err));
       setToken("");
       setBusy(false);
     }
@@ -72,20 +72,4 @@ export default function SignIn() {
       </form>
     </main>
   );
-}
-
-function explain(err: unknown): string {
-  if (err instanceof Unauthenticated) return "GitLab didn't accept that token. Check it hasn't expired or been revoked.";
-  if (err instanceof ApiError && err.status === 403) {
-    switch (err.code) {
-      case "token_scope":
-        return "That token can do more than read. Create one with only the read_api scope.";
-      case "token_login_disabled":
-        return "Token sign-in is turned off on this server.";
-      case "not_allowed":
-        return "Your GitLab account isn't in a group allowed to use this Pullabel.";
-    }
-  }
-  if (err instanceof ApiError && err.code === "forge_unavailable") return "Couldn't reach GitLab. Try again in a moment.";
-  return String(err);
 }

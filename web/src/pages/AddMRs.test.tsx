@@ -112,3 +112,18 @@ test("AddMRs only queries the selected projects", async () => {
   expect(listMergedMRs).toHaveBeenCalledTimes(1);
   expect(vi.mocked(listMergedMRs).mock.calls[0][0]).toBe(42);
 });
+
+test("AddMRs leaves out MRs without a commit SHA and says so", async () => {
+  const list = mrs(3);
+  list[1] = { ...list[1], merge_sha: "" };
+  vi.mocked(listMergedMRs).mockResolvedValue(list);
+  renderPage();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/2 merged MRs found/);
+  expect(screen.getByText(/1 MR has no commit SHA/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /Add 2 MRs/ }));
+  await screen.findByText(/Added 2/);
+  const body = vi.mocked(api.send).mock.calls[0][2] as { items: ItemRef[] };
+  expect(body.items.map((i) => i.mr_iid)).toEqual([1, 3]);
+});

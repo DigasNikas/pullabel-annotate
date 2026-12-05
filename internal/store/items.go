@@ -45,20 +45,19 @@ func (s *Store) AddItems(ctx context.Context, datasetID string, items []Item) (a
 	}
 	now := formatTime(time.Now())
 	for _, it := range items {
-		var n int
-		if err := tx.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM items WHERE dataset_id = ? AND project_id = ? AND mr_iid = ?"),
-			datasetID, it.ProjectID, it.MRIID).Scan(&n); err != nil {
+		// ON CONFLICT lets two owners add overlapping MRs at the same time.
+		// Concurrent batches may share seq values; order ties break on the key.
+		res, err := tx.ExecContext(ctx, s.q(`INSERT INTO items (dataset_id, project_id, mr_iid, merge_sha, sampled_by, added_at, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (dataset_id, project_id, mr_iid) DO NOTHING`), datasetID, it.ProjectID, it.MRIID, it.MergeSHA, it.SampledBy, now, seq+1)
+		if err != nil {
 			return 0, 0, err
 		}
-		if n > 0 {
+		if n, _ := res.RowsAffected(); n == 0 {
 			skipped++
 			continue
 		}
 		seq++
-		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO items (dataset_id, project_id, mr_iid, merge_sha, sampled_by, added_at, seq)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`), datasetID, it.ProjectID, it.MRIID, it.MergeSHA, it.SampledBy, now, seq); err != nil {
-			return 0, 0, err
-		}
 		added++
 	}
 	return added, skipped, tx.Commit()
@@ -114,9 +113,7 @@ func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID
 	}
 	defer tx.Rollback()
 
-	var target int
-	err = tx.QueryRowContext(ctx, s.q(`SELECT d.raters_per_mr FROM items i JOIN datasets d ON d.id = i.dataset_id
-		WHERE i.dataset_id = ? AND i.project_id = ? AND i.mr_iid = ?`+s.lockSuffix()), datasetID, projectID, mrIID).Scan(&target)
+	target, err := s.lockItem(ctx, tx, datasetID, projectID, mrIID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -152,6 +149,15 @@ func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID
 		return err
 	}
 	return tx.Commit()
+}
+
+// lockItem locks one item row for the rest of tx (Postgres) and returns its
+// dataset's raters_per_mr target.
+func (s *Store) lockItem(ctx context.Context, tx *sql.Tx, datasetID string, projectID, mrIID int64) (int, error) {
+	var target int
+	err := tx.QueryRowContext(ctx, s.q(`SELECT d.raters_per_mr FROM items i JOIN datasets d ON d.id = i.dataset_id
+		WHERE i.dataset_id = ? AND i.project_id = ? AND i.mr_iid = ?`+s.lockSuffix()), datasetID, projectID, mrIID).Scan(&target)
+	return target, err
 }
 
 // Skip hides an item from one rater's queue. Skipping twice is fine.

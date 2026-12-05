@@ -98,6 +98,7 @@ const PER_PAGE = 100;
 // (an MR is updated when it merges) and the exact range is applied here.
 export async function listMergedMRs(projectId: number, f: MRFilter): Promise<MergedMR[]> {
   const out: MergedMR[] = [];
+  const seen = new Set<number>();
   const after = f.mergedAfter ? new Date(f.mergedAfter).getTime() : -Infinity;
   const before = f.mergedBefore ? new Date(f.mergedBefore).getTime() : Infinity;
   for (let page = 1; ; page++) {
@@ -105,14 +106,19 @@ export async function listMergedMRs(projectId: number, f: MRFilter): Promise<Mer
       state: "merged",
       per_page: String(PER_PAGE),
       page: String(page),
-      order_by: "updated_at",
+      // created_at never changes, so pages don't shift while we read them.
+      order_by: "created_at",
+      sort: "asc",
     };
     if (f.mergedAfter) params.updated_after = f.mergedAfter;
     if (f.targetBranch) params.target_branch = f.targetBranch;
     const batch = await gl<RawMR[]>(`/projects/${projectId}/merge_requests`, params);
     for (const raw of batch) {
       const t = new Date(raw.merged_at).getTime();
-      if (t >= after && t < before) out.push(toMergedMR(raw));
+      if (t >= after && t < before && !seen.has(raw.iid)) {
+        seen.add(raw.iid);
+        out.push(toMergedMR(raw));
+      }
     }
     if (batch.length < PER_PAGE) return out;
   }

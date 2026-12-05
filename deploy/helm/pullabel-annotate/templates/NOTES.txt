@@ -4,3 +4,8 @@ Open {{ .Values.config.publicUrl }} and sign in with GitLab.
 
 The GitLab OAuth application must be non-confidential, use scope read_api,
 and have redirect URI {{ .Values.config.publicUrl }}/callback.
+{{- if and .Values.database.existingSecret (gt (int .Values.replicaCount) 1) }}
+
+The database URL comes from Secret {{ .Values.database.existingSecret }}. If it
+is a sqlite:// URL, run a single replica: SQLite can't be shared between pods.
+{{- end }}

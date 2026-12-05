@@ -116,3 +116,15 @@ test("missing token is treated as unauthorized without calling GitLab", async ()
   expect(handler).toHaveBeenCalledOnce();
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+test("listMergedMRs pages in creation order and drops duplicates across pages", async () => {
+  const page1 = Array.from({ length: 100 }, (_, i) => mr(i + 1, "2026-06-01T00:00:00Z"));
+  const page2 = [mr(100, "2026-06-01T00:00:00Z"), mr(101, "2026-06-01T00:00:00Z")];
+  const fetchMock = vi.fn(async (url: string) => json(new URL(url).searchParams.get("page") === "1" ? page1 : page2));
+  vi.stubGlobal("fetch", fetchMock);
+  const out = await listMergedMRs(42, {});
+  expect(out).toHaveLength(101);
+  const u = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(u.searchParams.get("order_by")).toBe("created_at");
+  expect(u.searchParams.get("sort")).toBe("asc");
+});

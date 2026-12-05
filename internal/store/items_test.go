@@ -1,9 +1,11 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
+	"time"
 )
 
 func iids(items []Item) []int64 {
@@ -238,4 +240,68 @@ func must(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Labeling one item must not wait for another item's label in the same
+// dataset (Postgres row locks).
+func TestSetLabelLocksOnlyItsItem(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		if s.d != postgres {
+			t.Skip("row locks are a Postgres concern; SQLite serializes writers")
+		}
+		d := seedDataset(t, s, 2)
+		s.AddItems(ctx, d.ID, []Item{item(1), item(2)})
+		tx, err := s.db.BeginTx(ctx, nil)
+		must(t, err)
+		defer tx.Rollback()
+		_, err = s.lockItem(ctx, tx, d.ID, 42, 1)
+		must(t, err)
+		c, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if err := s.SetLabel(c, d.ID, 42, 2, 9, "low", t0); err != nil {
+			t.Fatalf("label on another item blocked or failed: %v", err)
+		}
+	})
+}
+
+// Two owners adding overlapping MRs at once must both succeed.
+func TestAddItemsConcurrent(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		d := seedDataset(t, s, 1)
+		var items []Item
+		for i := int64(1); i <= 20; i++ {
+			items = append(items, item(i))
+		}
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		added := 0
+		errs := make(chan error, 8)
+		for g := 0; g < 8; g++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				a, _, err := s.AddItems(ctx, d.ID, items)
+				if err != nil {
+					errs <- err
+					return
+				}
+				mu.Lock()
+				added += a
+				mu.Unlock()
+			}()
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Errorf("AddItems: %v", err)
+		}
+		if added != 20 {
+			t.Errorf("added %d in total, want 20", added)
+		}
+		p, err := s.Progress(ctx, d.ID, 1)
+		must(t, err)
+		if p.Items != 20 {
+			t.Errorf("items = %d", p.Items)
+		}
+	})
 }
