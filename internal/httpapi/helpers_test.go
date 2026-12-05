@@ -112,3 +112,11 @@ func readBody(t *testing.T, res *http.Response) string {
 }
 
 var _ = auth.CookieName
+
+func itemsFor(projectID int64, iids ...int64) []store.Item {
+	var out []store.Item
+	for _, iid := range iids {
+		out = append(out, store.Item{ProjectID: projectID, MRIID: iid, MergeSHA: "abcdef1", SampledBy: "random"})
+	}
+	return out
+}

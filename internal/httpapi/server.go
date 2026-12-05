@@ -44,7 +44,9 @@ func NewServer(cfg config.Config, st *store.Store, idp forge.IdentityProvider, u
 }
 
 // routes registers the dataset and labeling endpoints (datasets.go, labeling.go, export.go).
-func (s *server) routes(mux *http.ServeMux, req func(http.Handler) http.Handler) {}
+func (s *server) routes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
+	s.datasetRoutes(mux, req)
+}
 
 func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.Ping(r.Context()); err != nil {
