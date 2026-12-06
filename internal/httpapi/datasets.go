@@ -48,8 +48,9 @@ func isMember(u auth.User, d store.Dataset) bool {
 	return false
 }
 
-// canRate: only the owner and members label. Admins manage but don't rate unless they're members.
-func canRate(u auth.User, d store.Dataset) bool { return d.OwnerID == u.ID || isMember(u, d) }
+// canRate: only listed raters (by group or by name) label. Owners and admins
+// manage; they label only when they're listed too.
+func canRate(u auth.User, d store.Dataset) bool { return isMember(u, d) }
 
 // canManage: owners and instance admins, including admins who are also members.
 func canManage(u auth.User, d store.Dataset) bool { return d.OwnerID == u.ID || u.Admin }
@@ -63,6 +64,7 @@ type datasetResponse struct {
 	Members          []store.Member `json:"members"`
 	Role             string         `json:"role"`
 	CanManage        bool           `json:"can_manage"`
+	CanRate          bool           `json:"can_rate"`
 	Progress         store.Progress `json:"progress"`
 }
 
@@ -82,7 +84,7 @@ func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status i
 	httpx.WriteJSON(w, status, datasetResponse{
 		ID: d.ID, Name: d.Name,
 		SourceProjectIDs: d.SourceProjectIDs, OwnerID: d.OwnerID, Keys: keys, Members: members,
-		Role: roleFor(u, d), CanManage: canManage(u, d), Progress: p,
+		Role: roleFor(u, d), CanManage: canManage(u, d), CanRate: canRate(u, d), Progress: p,
 	})
 }
 
@@ -119,6 +121,7 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 		Name      string         `json:"name"`
 		Role      string         `json:"role"`
 		CanManage bool           `json:"can_manage"`
+		CanRate   bool           `json:"can_rate"`
 		Progress  store.Progress `json:"progress"`
 	}
 	out := []entry{}
@@ -132,7 +135,7 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 			internalError(w, err)
 			return
 		}
-		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), p})
+		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), canRate(u, d), p})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

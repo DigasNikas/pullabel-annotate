@@ -5,7 +5,6 @@ import { Picker, type Option } from "./Picker";
 type Props = {
   // Projects picked for the dataset: their members are offered as people.
   projectIds: string[];
-  owner: { id: number; username: string | null };
   groups: Option[]; // value: group full path
   users: Option[]; // value: user ID, label: @username
   onGroups: (g: Option[]) => void;
@@ -17,7 +16,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 // Raters is the dataset's member list: one "+ Add" for groups and people,
 // groups expandable to show who's in them, and a count of distinct people.
-export function Raters({ projectIds, owner, groups, users, onGroups, onUsers }: Props) {
+export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) {
   const [adding, setAdding] = useState(false);
   const [members, setMembers] = useState<Record<string, UserRef[] | "error">>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -39,7 +38,7 @@ export function Raters({ projectIds, owner, groups, users, onGroups, onUsers }: 
       return Array.isArray(m) && m.some((u) => u.id === userId);
     });
 
-  const everyone = new Set<number>([owner.id, ...users.map((u) => Number(u.value))]);
+  const everyone = new Set<number>(users.map((u) => Number(u.value)));
   for (const g of groups) {
     const m = members[g.value];
     if (Array.isArray(m)) m.forEach((u) => everyone.add(u.id));
@@ -58,7 +57,7 @@ export function Raters({ projectIds, owner, groups, users, onGroups, onUsers }: 
     const seen = new Set<number>();
     const userOpts: Option[] = [];
     for (const u of projectMembers.flat()) {
-      if (seen.has(u.id) || u.id === owner.id || added.has(String(u.id))) continue;
+      if (seen.has(u.id) || added.has(String(u.id))) continue;
       seen.add(u.id);
       userOpts.push({ value: `u:${u.id}`, label: `@${u.username}`, hint: u.name });
     }
@@ -99,11 +98,10 @@ export function Raters({ projectIds, owner, groups, users, onGroups, onUsers }: 
         </div>
       )}
 
-      <ul className="rater-list">
-        <li aria-label={owner.username ? `@${owner.username}` : "owner"}>
-          <span>{owner.username ? `@${owner.username}` : `user #${owner.id}`}</span>
-          <span className="muted">owner · always included</span>
-        </li>
+      {groups.length + users.length === 0 && (
+        <p className="muted">No raters yet. Add the groups and people who should label, including yourself if you will.</p>
+      )}
+      <ul className="rater-list" hidden={groups.length + users.length === 0}>
 
         {groups.map((g) => {
           const m = members[g.value];

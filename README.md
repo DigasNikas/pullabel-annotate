@@ -55,8 +55,8 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 | Role | Can |
 | --- | --- |
 | Instance admin | See and manage every dataset (set in configuration) |
-| Dataset owner | Edit keys, sources and members; export |
-| Rater | Label MRs in their queue, see only their own labels |
+| Dataset owner | Edit labels, sources and raters; export. Labels MRs only if listed as a rater |
+| Rater | Anyone listed on a dataset, by group or by name. Labels every MR once, sees only their own labels |
 
 Blindness keeps raters from seeing each other's labels. Owners and admins can export at any time, so an owner who also rates their own dataset can see other labels first; if that matters, have someone else own the dataset.
 

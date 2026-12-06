@@ -276,3 +276,61 @@ button.link {
 .add-rater .picker {
   flex: 1;
 }
+
+.labels {
+  margin-top: 20px;
+}
+
+.labels h2 {
+  font-size: 1.1em;
+  margin: 0;
+}
+
+.keylist ol,
+.keylist-rows {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+
+.keylist li,
+.keylist-rows li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.keylist li input {
+  flex: 1;
+  max-width: 320px;
+}
+
+.keylist kbd,
+.keylist-rows kbd {
+  min-width: 1.4em;
+  text-align: center;
+}
+
+.keylist-rows .key-name {
+  flex: 1;
+}
+
+.keylist-rows li.retired .key-name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.preview-key {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+}

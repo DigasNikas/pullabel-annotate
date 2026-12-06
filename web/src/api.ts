@@ -65,7 +65,8 @@ export type Dataset = {
   members: Member[];
   role: Role;
   can_manage: boolean;
+  can_rate: boolean;
   progress: Progress;
 };
-export type DatasetSummary = { id: string; name: string; role: Role; can_manage: boolean; progress: Progress };
+export type DatasetSummary = { id: string; name: string; role: Role; can_manage: boolean; can_rate: boolean; progress: Progress };
 export type ItemRef = { project_id: number; mr_iid: number; merge_sha: string; sampled_by?: "all" | "random" | "manual" };

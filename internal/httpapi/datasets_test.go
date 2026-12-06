@@ -279,3 +279,29 @@ func TestDatasetRejectsDotKeys(t *testing.T) {
 		t.Errorf("add key \"..\": %d", code)
 	}
 }
+
+// can_rate tells the UI whether to offer labeling: listed raters only.
+func TestDatasetCanRate(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	var got struct {
+		CanRate   bool `json:"can_rate"`
+		CanManage bool `json:"can_manage"`
+	}
+	owner.json("GET", "/api/datasets/"+d.ID, nil, &got)
+	if got.CanRate || !got.CanManage {
+		t.Fatalf("unlisted owner: %+v", got)
+	}
+	login(200, "uma", nil, false).json("GET", "/api/datasets/"+d.ID, nil, &got)
+	if !got.CanRate || got.CanManage {
+		t.Fatalf("listed rater: %+v", got)
+	}
+	var list []struct {
+		CanRate bool `json:"can_rate"`
+	}
+	owner.json("GET", "/api/datasets", nil, &list)
+	if len(list) != 1 || list[0].CanRate {
+		t.Fatalf("list for unlisted owner: %+v", list)
+	}
+}

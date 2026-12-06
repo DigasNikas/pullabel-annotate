@@ -118,9 +118,16 @@ func TestLabelFlow(t *testing.T) {
 	if got.Progress.Mine != 1 || got.Progress.Items != 2 {
 		t.Fatalf("progress = %+v", got.Progress)
 	}
-	// Owners rate too.
+	// Owners manage; they label only when they're listed as raters.
+	if code := owner.json("PUT", labelPath(d.ID, 1), map[string]string{"key": "low"}, nil); code != 403 {
+		t.Fatalf("unlisted owner label %d", code)
+	}
+	members := []map[string]string{{"kind": "user", "ref": "200"}, {"kind": "user", "ref": "100"}}
+	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"members": members}, nil); code != 200 {
+		t.Fatalf("add owner as rater %d", code)
+	}
 	if code := owner.json("PUT", labelPath(d.ID, 1), map[string]string{"key": "low"}, nil); code != 204 {
-		t.Fatalf("owner label %d", code)
+		t.Fatalf("listed owner label %d", code)
 	}
 }
 
@@ -164,7 +171,8 @@ func TestSkip(t *testing.T) {
 	if got := queueIIDs(t, r, d.ID); len(got) != 1 || got[0] != 2 {
 		t.Fatalf("skipper queue = %v", got)
 	}
-	if got := queueIIDs(t, owner, d.ID); len(got) != 2 {
+	other := login(300, "pat", []string{"acme/platform"}, false)
+	if got := queueIIDs(t, other, d.ID); len(got) != 2 {
 		t.Fatalf("other rater queue = %v", got)
 	}
 }
@@ -174,12 +182,13 @@ func TestQueueLimit(t *testing.T) {
 	owner := login(100, "olivia", nil, false)
 	d := createDataset(t, owner)
 	addItems(t, owner, d.ID, ref(1), ref(2), ref(3))
+	r := login(200, "uma", nil, false)
 	var q queueJSON
-	owner.json("GET", "/api/datasets/"+d.ID+"/queue?limit=2", nil, &q)
+	r.json("GET", "/api/datasets/"+d.ID+"/queue?limit=2", nil, &q)
 	if len(q.Items) != 2 {
 		t.Fatalf("limit ignored: %d", len(q.Items))
 	}
-	if code := owner.json("GET", "/api/datasets/"+d.ID+"/queue?limit=101", nil, nil); code != 400 {
+	if code := r.json("GET", "/api/datasets/"+d.ID+"/queue?limit=101", nil, nil); code != 400 {
 		t.Fatalf("limit 101 %d", code)
 	}
 }

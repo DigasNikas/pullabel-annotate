@@ -79,7 +79,7 @@ test("DatasetEdit picks projects, groups and users from lists and sends IDs", as
   await user.click(screen.getByRole("button", { name: "+ Add" }));
   await pick(user, "Add a group or person", "", /^acme\/platform/);
   await pick(user, "Add a group or person", "", /^@bo/);
-  await user.type(screen.getByLabelText("Label keys (one per line)"), "low{enter}high");
+  await user.type(screen.getByLabelText("Label 1"), "low{Enter}high");
   await user.click(screen.getByRole("button", { name: "Create dataset" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
   const [method, path, body] = vi.mocked(api.send).mock.calls[0];
@@ -101,7 +101,7 @@ test("DatasetEdit needs at least one project", async () => {
   renderAt("/datasets/new");
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "risk");
-  await user.type(screen.getByLabelText("Label keys (one per line)"), "low");
+  await user.type(screen.getByLabelText("Label 1"), "low");
   await user.click(screen.getByRole("button", { name: "Create dataset" }));
   expect(await screen.findByText(/Pick at least one project/)).toBeTruthy();
   expect(api.send).not.toHaveBeenCalled();
@@ -117,6 +117,7 @@ test("DatasetEdit edit mode shows picked projects and people and patches without
     members: [{ kind: "user", ref: "200" }],
     role: "owner",
     can_manage: true,
+    can_rate: false,
     progress: { items: 0, mine: 0, raters: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
@@ -133,8 +134,41 @@ test("DatasetEdit edit mode shows picked projects and people and patches without
   expect(body).toMatchObject({ source_project_ids: [42], members: [{ kind: "user", ref: "200" }] });
 });
 
-test("DatasetEdit label-keys placeholder is one line", async () => {
+test("DatasetEdit needs at least one label, all different", async () => {
   renderAt("/datasets/new");
-  const box = await screen.findByLabelText(/Label keys/);
-  expect(box.getAttribute("placeholder")).not.toContain("\n");
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "risk");
+  await pick(user, "Projects", "", "acme/api");
+  await user.click(screen.getByRole("button", { name: "Create dataset" }));
+  expect(await screen.findByText(/Add at least one label/)).toBeTruthy();
+  await user.type(screen.getByLabelText("Label 1"), "low{Enter}low");
+  await user.click(screen.getByRole("button", { name: "Create dataset" }));
+  expect(await screen.findByText(/Labels must all be different/)).toBeTruthy();
+  expect(api.send).not.toHaveBeenCalled();
+});
+
+test("DatasetEdit edit mode adds a label with Enter and retires one", async () => {
+  const d: Dataset = {
+    id: "d1",
+    name: "risk",
+    source_project_ids: [42],
+    owner_id: 1,
+    keys: [
+      { key: "low", retired: false },
+      { key: "high", retired: false },
+    ],
+    members: [],
+    role: "owner",
+    can_manage: true,
+    can_rate: false,
+    progress: { items: 0, mine: 0, raters: 0 },
+  };
+  vi.mocked(api.get).mockResolvedValue(d);
+  vi.mocked(api.send).mockResolvedValue(undefined);
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("New label"), "medium{Enter}");
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/keys", { key: "medium" }));
+  await user.click(screen.getByRole("button", { name: "Retire low" }));
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PATCH", "/api/datasets/d1/keys/low", { retired: true }));
 });

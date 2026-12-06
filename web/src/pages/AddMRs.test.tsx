@@ -22,6 +22,7 @@ const dataset: Dataset = {
   members: [],
   role: "owner",
   can_manage: true,
+  can_rate: false,
   progress: { items: 0, mine: 0, raters: 0 },
 };
 

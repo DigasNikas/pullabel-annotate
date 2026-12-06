@@ -2,15 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type Member } from "../api";
 import { Picker, type Option } from "../components/Picker";
+import { KeyList } from "../components/KeyList";
 import { Raters } from "../components/Raters";
 import { getProject, getUser, listMyProjects } from "../gitlab";
-import { useSession } from "../session";
-
-const lines = (s: string) =>
-  s
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
 
 // DatasetEdit creates a dataset (/datasets/new) or edits one (/datasets/:id/edit).
 // Projects, groups and people are picked from GitLab in the browser; only
@@ -18,16 +12,13 @@ const lines = (s: string) =>
 export default function DatasetEdit() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useSession();
   const editing = Boolean(id);
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [name, setName] = useState("");
   const [projects, setProjects] = useState<Option[]>([]);
   const [groups, setGroups] = useState<Option[]>([]);
   const [users, setUsers] = useState<Option[]>([]);
-  // The owner always labels. A new dataset is owned by whoever creates it.
-  const [owner, setOwner] = useState<{ id: number; username: string | null }>({ id: user.id, username: user.username });
-  const [keys, setKeys] = useState("");
+  const [keys, setKeys] = useState<string[]>([""]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -60,10 +51,6 @@ export default function DatasetEdit() {
       setProjects(projectOpts);
       setGroups(d.members.filter((m) => m.kind === "group").map((m) => ({ value: m.ref, label: m.ref })));
       setUsers(userOpts);
-      if (d.owner_id !== user.id) {
-        setOwner({ id: d.owner_id, username: null });
-        getUser(d.owner_id).then((u) => !cancelled && setOwner({ id: d.owner_id, username: u.username }), () => {});
-      }
     })().catch((e) => setError(String(e)));
     return () => {
       cancelled = true;
@@ -75,6 +62,15 @@ export default function DatasetEdit() {
     setError(null);
     if (projects.length === 0) {
       setError("Pick at least one project to take MRs from.");
+      return;
+    }
+    const labels = keys.map((k) => k.trim()).filter(Boolean);
+    if (!editing && labels.length === 0) {
+      setError("Add at least one label.");
+      return;
+    }
+    if (!editing && new Set(labels).size !== labels.length) {
+      setError("Labels must all be different.");
       return;
     }
     setBusy(true);
@@ -92,7 +88,7 @@ export default function DatasetEdit() {
         await api.send("PATCH", `/api/datasets/${id}`, body);
         navigate(`/`);
       } else {
-        await api.send("POST", "/api/datasets", { ...body, keys: lines(keys) });
+        await api.send("POST", "/api/datasets", { ...body, keys: labels });
         navigate("/");
       }
     } catch (err) {
@@ -124,7 +120,6 @@ export default function DatasetEdit() {
 
         <Raters
           projectIds={projects.map((p) => p.value)}
-          owner={owner}
           groups={groups}
           users={users}
           onGroups={setGroups}
@@ -132,10 +127,11 @@ export default function DatasetEdit() {
         />
 
         {!editing && (
-          <>
-            <label htmlFor="keys">Label keys (one per line)</label>
-            <textarea id="keys" rows={4} value={keys} onChange={(e) => setKeys(e.target.value)} placeholder="One key per line, e.g. low" />
-          </>
+          <section className="labels">
+            <h2>Labels</h2>
+            <p className="muted">Raters pick one label per MR. The order sets their keyboard shortcuts.</p>
+            <KeyList value={keys} onChange={setKeys} />
+          </section>
         )}
 
         {error && <p className="error">{error}</p>}
@@ -161,42 +157,70 @@ function KeyEditor({ dataset, onChange }: { dataset: Dataset; onChange: (d: Data
       await op();
       onChange(await api.get<Dataset>(`/api/datasets/${dataset.id}`));
     } catch (e) {
-      if (e instanceof ApiError && e.code === "conflict") setError("That key is already used (it can be retired instead) or already exists.");
+      if (e instanceof ApiError && e.code === "conflict") setError("That label is already used (retire it instead) or already exists.");
       else setError(String(e));
     }
   }
 
+  function add() {
+    const key = newKey.trim();
+    if (!key) return;
+    run(async () => {
+      await api.send("POST", base, { key });
+      setNewKey("");
+    });
+  }
+
+  // Shortcuts follow the order of the labels raters can still use.
+  let shortcut = 0;
   return (
-    <section className="card">
-      <h2>Label keys</h2>
-      <p className="muted">Keys can't be renamed once used. Retired keys are hidden from raters and kept in the data.</p>
-      <table>
-        <tbody>
-          {dataset.keys.map((k) => (
-            <tr key={k.key}>
-              <td>{k.retired ? <s>{k.key}</s> : k.key}</td>
-              <td className="row">
-                <button onClick={() => run(() => api.send("PATCH", `${base}/${encodeURIComponent(k.key)}`, { retired: !k.retired }))}>
-                  {k.retired ? "Restore" : "Retire"}
-                </button>
-                <button onClick={() => run(() => api.send("DELETE", `${base}/${encodeURIComponent(k.key)}`))}>Delete</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <section className="labels">
+      <h2>Labels</h2>
+      <p className="muted">
+        Labels can't be renamed once used. Retired labels are hidden from raters and kept in the data; unused labels can be deleted.
+      </p>
+      <ol className="keylist-rows">
+        {dataset.keys.map((k) => {
+          const n = k.retired ? null : ++shortcut;
+          return (
+            <li key={k.key} className={k.retired ? "retired" : undefined}>
+              <kbd aria-hidden="true">{n && n <= 9 ? n : " "}</kbd>
+              <span className="key-name">{k.key}</span>
+              {k.retired && <span className="muted">retired</span>}
+              <button
+                type="button"
+                aria-label={`${k.retired ? "Restore" : "Retire"} ${k.key}`}
+                onClick={() => run(() => api.send("PATCH", `${base}/${encodeURIComponent(k.key)}`, { retired: !k.retired }))}
+              >
+                {k.retired ? "Restore" : "Retire"}
+              </button>
+              <button
+                type="button"
+                aria-label={`Delete ${k.key}`}
+                onClick={() => run(() => api.send("DELETE", `${base}/${encodeURIComponent(k.key)}`))}
+              >
+                Delete
+              </button>
+            </li>
+          );
+        })}
+      </ol>
       <div className="row">
-        <input aria-label="New key" value={newKey} onChange={(e) => setNewKey(e.target.value)} />
-        <button
-          onClick={() =>
-            run(async () => {
-              await api.send("POST", base, { key: newKey });
-              setNewKey("");
-            })
-          }
-          disabled={!newKey.trim()}
-        >
-          Add key
+        <input
+          aria-label="New label"
+          placeholder="New label"
+          maxLength={64}
+          value={newKey}
+          onChange={(e) => setNewKey(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button type="button" onClick={add} disabled={!newKey.trim()}>
+          + Add label
         </button>
       </div>
       {error && <p className="error">{error}</p>}
