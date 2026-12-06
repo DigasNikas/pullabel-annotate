@@ -1,27 +1,31 @@
 /* Pullabel Annotate: one stylesheet, CSS variables for tokens, light and dark
    from the system setting.
-   Shape rule: controls (buttons, inputs) 8px, containers (cards, lists,
-   menus) 12px, chips fully rounded. One accent (green), used for primary
-   actions, focus and selection only. */
+   Identity: label-maker tape. Labels (the values raters pick) look like
+   embossed tape everywhere they appear; everything else stays quiet.
+   Type: Archivo (its width axis widens headings), JetBrains Mono only for
+   MR numbers, shortcuts and code.
+   Shape: controls 4px, containers 6px, tape 3px. One accent, tape blue,
+   for tape, primary actions and focus. */
 
 :root {
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --fg: #18181b;
-  --muted: #5f5f68;
-  --line: #e4e4e7;
-  --line-strong: #d0d0d6;
-  --accent: #13795b;
-  --accent-hover: #0f6a4f;
+  --bg: #eef0f2;
+  --surface: #f8f9fa;
+  --fg: #16181b;
+  --muted: #565b63;
+  --line: #d5d9de;
+  --line-strong: #bcc2ca;
+  --accent: #2347c5;
+  --accent-hover: #1c3ba8;
   --accent-fg: #ffffff;
-  --accent-soft: #e8f4ef;
+  --accent-soft: #e1e7f8;
   --error: #b42318;
-  --error-soft: #fdf0ee;
-  --shadow: 0 1px 2px rgb(24 24 27 / 0.05), 0 4px 16px rgb(24 24 27 / 0.06);
-  --r-control: 8px;
-  --r-container: 12px;
-  --font: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --error-soft: #fbeceb;
+  --backing: #dde1e6;
+  --shadow: 0 1px 2px rgb(22 24 27 / 0.06), 0 10px 28px rgb(22 24 27 / 0.12);
+  --r-control: 4px;
+  --r-container: 6px;
+  --font: "Archivo Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
 
   font-family: var(--font);
   font-size: 15px;
@@ -34,19 +38,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0c0c0e;
-    --surface: #141417;
-    --fg: #ececef;
-    --muted: #a1a1aa;
-    --line: #27272c;
-    --line-strong: #3a3a41;
-    --accent: #4fc59a;
-    --accent-hover: #6bd3ad;
-    --accent-fg: #06180f;
-    --accent-soft: #11261d;
+    --bg: #14171c;
+    --surface: #1a1e24;
+    --fg: #e7eaee;
+    --muted: #9ca3ad;
+    --line: #2a3038;
+    --line-strong: #3a424d;
+    --accent: #3f5fe0;
+    --accent-hover: #5574ea;
+    --accent-fg: #ffffff;
+    --accent-soft: #1e2742;
     --error: #f08b7f;
-    --error-soft: #2a1513;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
+    --error-soft: #2a1715;
+    --backing: #2b313a;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.4);
   }
 }
 
@@ -67,10 +72,11 @@ main {
 }
 
 h1 {
-  font-size: 1.75rem;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-weight: 600;
+  font-size: 1.8rem;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+  font-stretch: 112%;
   margin: 0 0 16px;
 }
 
@@ -151,7 +157,8 @@ main > .row.spread:first-child {
 }
 
 .brand {
-  font-weight: 600;
+  font-weight: 700;
+  font-stretch: 112%;
   letter-spacing: -0.01em;
   color: var(--fg);
   text-decoration: none;
@@ -432,13 +439,79 @@ td.num {
 .keys button {
   justify-content: flex-start;
   min-height: 52px;
-  padding: 10px 14px;
-  font-size: 1rem;
+  padding: 10px 16px;
+  font-size: 1.05rem;
+}
+
+/* The tape: what a label looks like wherever a rater's label value appears. */
+.tape,
+.keys button {
+  border: none;
+  border-radius: 3px;
+  color: #ffffff;
+  font-weight: 650;
+  font-stretch: 115%;
+  letter-spacing: 0.04em;
+  background:
+    repeating-linear-gradient(180deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 3px),
+    var(--accent);
+  text-shadow:
+    0 1px 0 rgb(0 0 0 / 0.38),
+    0 -1px 0 rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -2px 0 rgb(0 0 0 / 0.2),
+    0 1px 1px rgb(0 0 0 / 0.16),
+    0 4px 10px rgb(22 24 27 / 0.14);
 }
 
 .keys button:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  background:
+    repeating-linear-gradient(180deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 3px),
+    var(--accent-hover);
+  border-color: transparent;
+}
+
+.keys button kbd {
+  color: rgb(255 255 255 / 0.85);
+  background: rgb(0 0 0 / 0.18);
+  border-color: rgb(255 255 255 / 0.3);
+  text-shadow: none;
+}
+
+.tape {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* Another rater's label: you only ever see the backing paper. */
+.tape.face-down {
+  width: 68px;
+  color: transparent;
+  text-shadow: none;
+  background:
+    repeating-linear-gradient(135deg, rgb(22 24 27 / 0.11) 0 2px, transparent 2px 7px),
+    var(--backing);
+  box-shadow:
+    inset 0 0 0 1px rgb(22 24 27 / 0.1),
+    0 1px 1px rgb(0 0 0 / 0.14),
+    0 3px 8px rgb(22 24 27 / 0.08);
+}
+
+/* Where your own label will go. */
+.tape.slot {
+  color: var(--muted);
+  font-weight: 500;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  text-shadow: none;
+  background: transparent;
+  box-shadow: none;
+  border: 1.5px dashed var(--line-strong);
 }
 
 /* ---------- picker (combobox) ---------- */
@@ -615,11 +688,11 @@ button.link {
   border-radius: var(--r-container);
 }
 
-.preview-key {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-control);
-  padding: 4px 10px;
-  background: var(--surface);
+.preview-key kbd {
+  color: rgb(255 255 255 / 0.85);
+  background: rgb(0 0 0 / 0.18);
+  border-color: rgb(255 255 255 / 0.3);
+  text-shadow: none;
 }
 
 /* ---------- access page ---------- */
@@ -653,36 +726,123 @@ button.link {
 }
 
 .home-hero {
-  padding: 40px 0 88px;
+  padding: 48px 0 96px;
 }
 
 .home-hero h1 {
-  font-size: clamp(2.1rem, 1.2rem + 3vw, 3.5rem);
-  line-height: 1.06;
-  letter-spacing: -0.035em;
-  margin-bottom: 24px;
+  font-size: clamp(2.3rem, 1.2rem + 3.6vw, 4.1rem);
+  line-height: 1.02;
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: -0.025em;
+  margin-bottom: 28px;
 }
 
 .home-hero-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 24px 32px;
+  gap: 24px 40px;
   flex-wrap: wrap;
-  margin-bottom: 40px;
 }
 
 .lede {
-  font-size: 1.12rem;
+  font-size: 1.15rem;
   color: var(--muted);
-  max-width: 46ch;
+  max-width: 44ch;
   margin: 0;
 }
 
 button.big {
-  min-height: 44px;
-  padding: 10px 20px;
+  min-height: 46px;
+  padding: 10px 22px;
   font-size: 1rem;
+}
+
+/* The merge log: merged MRs with labels stuck on them. */
+.log {
+  list-style: none;
+  padding: 0;
+  margin: 56px 0 14px;
+  border-top: 2px solid var(--fg);
+}
+
+.log li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 150px 250px;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.log .iid {
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.log .title {
+  font-weight: 500;
+  font-size: 1.02rem;
+}
+
+.log .who {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.log .tapes {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+.log-note {
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin: 0;
+}
+
+.tilt-a {
+  --t: -2.5deg;
+}
+.tilt-b {
+  --t: 1.5deg;
+}
+.tilt-c {
+  --t: -1deg;
+}
+.tilt-d {
+  --t: 2.5deg;
+}
+
+.log .tape {
+  transform: rotate(var(--t, 0deg));
+}
+
+/* One moment on load: the tapes press onto the log, one after another. */
+@media (prefers-reduced-motion: no-preference) {
+  .log .tape {
+    animation: press 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .log li:nth-child(1) .tape { animation-delay: 0.15s; }
+  .log li:nth-child(2) .tape { animation-delay: 0.3s; }
+  .log li:nth-child(3) .tape { animation-delay: 0.45s; }
+  .log li:nth-child(4) .tape { animation-delay: 0.6s; }
+  .log .tape + .tape { animation-delay: inherit; }
+}
+
+@keyframes press {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) rotate(var(--t, 0deg)) scale(1.08);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(var(--t, 0deg));
+  }
 }
 
 .shot {
@@ -691,7 +851,6 @@ button.big {
   border-radius: var(--r-container);
   overflow: hidden;
   background: var(--surface);
-  box-shadow: var(--shadow);
 }
 
 .shot img {
@@ -702,15 +861,18 @@ button.big {
 
 .home-how {
   display: grid;
-  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
   gap: 56px;
   align-items: start;
-  padding-bottom: 88px;
+  padding: 72px 0 88px;
+  border-top: 1px solid var(--line);
 }
 
 .home h2 {
   font-size: clamp(1.4rem, 1.1rem + 1vw, 1.9rem);
-  margin-bottom: 16px;
+  font-weight: 700;
+  font-stretch: 112%;
+  margin-bottom: 18px;
 }
 
 .steps {
@@ -733,42 +895,41 @@ button.big {
 
 .home-privacy {
   border-top: 1px solid var(--line);
-  padding-top: 64px;
+  padding-top: 72px;
 }
 
 .home-privacy > .muted {
   max-width: 60ch;
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 
 .ledger {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--line);
-  border-radius: var(--r-container);
-  background: var(--surface);
-}
-
-.ledger > div {
-  padding: 22px 26px;
-}
-
-.ledger > div + div {
-  border-left: 1px solid var(--line);
+  gap: 48px;
 }
 
 .ledger h3 {
   font-size: 1rem;
-  margin: 0 0 8px;
+  font-weight: 650;
+  margin: 0 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--fg);
+}
+
+.ledger > div + div h3 {
+  border-bottom-color: var(--line-strong);
 }
 
 .ledger ul {
+  list-style: none;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
 }
 
 .ledger li {
-  padding: 3px 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .ledger > div + div li {
@@ -777,7 +938,7 @@ button.big {
 
 .small {
   font-size: 0.9rem;
-  margin-top: 16px;
+  margin-top: 20px;
 }
 
 .home-footer {
@@ -794,20 +955,31 @@ button.big {
     gap: 28px;
   }
 
-  .home-how .shot {
-    order: 2;
-  }
-
   .home-hero h1 br {
     display: none;
   }
 
-  .ledger {
-    grid-template-columns: 1fr;
+  .home-hero h1 {
+    font-size: 2.1rem;
+    font-stretch: 106%;
   }
 
-  .ledger > div + div {
-    border-left: none;
-    border-top: 1px solid var(--line);
+  .log li {
+    grid-template-columns: 56px minmax(0, 1fr);
+    row-gap: 10px;
+  }
+
+  .log .who {
+    display: none;
+  }
+
+  .log .tapes {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .ledger {
+    grid-template-columns: 1fr;
+    gap: 28px;
   }
 }

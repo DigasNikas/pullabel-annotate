@@ -1,5 +1,16 @@
 // Home is the front page for people who aren't signed in: what this Pullabel
 // is for, what it does and doesn't keep, and the way in.
+
+// A sample merge log for the hero. Your own label is shown as tape; other
+// raters' labels stay face down, as they do in the app.
+const log = [
+  { iid: 1482, title: "Retry settlement webhooks with exponential backoff", who: "tomas.okafor", mine: "high", others: 2 },
+  { iid: 1479, title: "Move ledger reconciliation to the read replica", who: "mei.lindqvist", mine: "medium", others: 1 },
+  { iid: 1476, title: "Drop the legacy payout flag", who: "rita.alves", mine: null, others: 2 },
+  { iid: 1471, title: "Bump the Postgres driver to 5.13", who: "jonas.brandt", mine: "low", others: 2 },
+];
+const tilts = ["tilt-a", "tilt-b", "tilt-c", "tilt-d"];
+
 export default function Home({ onSignIn }: { onSignIn: () => void }) {
   return (
     <>
@@ -27,32 +38,32 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
               Sign in with GitLab
             </button>
           </div>
-          <figure className="shot">
-            <picture>
-              <source srcSet="/home/label-dark.png" media="(prefers-color-scheme: dark)" />
-              <img
-                src="/home/label-light.png"
-                width={1000}
-                height={430}
-                alt="The labeling page: one merged MR at a time, with its title, author and a link to GitLab, and buttons for the labels low, medium and high."
-              />
-            </picture>
-          </figure>
+
+          <ol className="log" aria-label="Example: merged MRs with your labels and your teammates' hidden ones">
+            {log.map((mr, i) => (
+              <li key={mr.iid}>
+                <span className="iid">!{mr.iid}</span>
+                <span className="title">{mr.title}</span>
+                <span className="who">{mr.who}</span>
+                <span className="tapes">
+                  {Array.from({ length: mr.others }, (_, j) => (
+                    <span key={j} className={`tape face-down ${tilts[(i + j + 1) % 4]}`} role="img" aria-label="a teammate's label, hidden">
+                      {"\u00a0"}
+                    </span>
+                  ))}
+                  {mr.mine ? (
+                    <span className={`tape ${tilts[i % 4]}`}>{mr.mine}</span>
+                  ) : (
+                    <span className="tape slot">your label</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="log-note">You see your own labels. Your teammates' stay face down.</p>
         </section>
 
         <section className="home-how">
-          <figure className="shot">
-            <picture>
-              <source srcSet="/home/raters-dark.png" media="(prefers-color-scheme: dark)" />
-              <img
-                src="/home/raters-light.png"
-                width={928}
-                height={388}
-                loading="lazy"
-                alt="The raters of a dataset: the GitLab group payments/backend expanded to show its five members, plus one person added individually."
-              />
-            </picture>
-          </figure>
           <div>
             <h2>How it works</h2>
             <dl className="steps">
@@ -64,6 +75,18 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
               <dd>One line per person per MR, ready for a model or a spreadsheet.</dd>
             </dl>
           </div>
+          <figure className="shot">
+            <picture>
+              <source srcSet="/home/label-dark.png" media="(prefers-color-scheme: dark)" />
+              <img
+                src="/home/label-light.png"
+                width={1000}
+                height={430}
+                loading="lazy"
+                alt="The labeling page: one merged MR at a time, with its title, author and a link to GitLab, and the labels low, medium and high to choose from."
+              />
+            </picture>
+          </figure>
         </section>
 
         <section className="home-privacy">

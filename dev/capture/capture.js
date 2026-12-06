@@ -31,17 +31,6 @@ async (page) => {
       await p.goto(`${APP}/datasets/d1/label`);
       await p.getByRole("heading", { name: /Retry settlement webhooks/ }).waitFor();
       await p.screenshot({ path: `${OUT}/label-${scheme}.png`, clip });
-
-      await p.goto(`${APP}/datasets/d1/edit`);
-      await p.getByRole("button", { name: "Show members of payments/backend" }).click();
-      await p.getByText("@tomas.okafor").first().waitFor();
-      const raters = p.locator("section.raters");
-      await raters.scrollIntoViewIfNeeded();
-      const box = await raters.boundingBox();
-      await p.screenshot({
-        path: `${OUT}/raters-${scheme}.png`,
-        clip: { x: box.x - 24, y: box.y - 20, width: box.width + 48, height: box.height + 32 },
-      });
     }
   }
 

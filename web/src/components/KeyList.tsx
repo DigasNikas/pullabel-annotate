@@ -90,7 +90,7 @@ export function KeyList({ value, onChange }: Props) {
         <div role="group" aria-label="Raters will see" className="preview">
           <span className="muted">Raters will see:</span>
           {filled.map((k, i) => (
-            <span key={k} className="preview-key">
+            <span key={k} className="tape preview-key">
               {i < 9 && <kbd>{i + 1}</kbd>}
               {k}
             </span>
