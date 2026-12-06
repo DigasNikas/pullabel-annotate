@@ -89,6 +89,21 @@ describe("oauth", () => {
     expect(localStorage.length).toBe(0);
   });
 
+  test("completeLogin keeps no token when the server refuses the session", async () => {
+    await startLogin(cfg, "/", () => {});
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/oauth/token")
+          ? jsonResponse({ access_token: "oauth-x" })
+          : jsonResponse({ error: "forge_unavailable" }, 502),
+      ),
+    );
+    await expect(completeLogin(cfg, `?code=c&state=${state}`)).rejects.toMatchObject({ code: "forge_unavailable" });
+    expect(gitlabToken()).toBeNull();
+  });
+
   test("completeLogin surfaces a GitLab error param", async () => {
     await startLogin(cfg, "/", () => {});
     await expect(completeLogin(cfg, "?error=access_denied&error_description=nope")).rejects.toThrow(/nope/);

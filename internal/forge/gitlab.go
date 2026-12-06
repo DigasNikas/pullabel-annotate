@@ -28,7 +28,8 @@ type IdentityProvider interface {
 	Identity(ctx context.Context, token string) (Identity, error)
 	// PersonalToken reports whether token is a personal access token, and if
 	// so its scopes. Tokens GitLab won't describe (OAuth tokens, invalid
-	// tokens) report false with no error.
+	// tokens) report false with no error. GitLab.com answers 400 for an OAuth
+	// token, other versions 401, 403 or 404.
 	PersonalToken(ctx context.Context, token string) (scopes []string, personal bool, err error)
 }
 
@@ -83,7 +84,7 @@ func (g *gitlab) PersonalToken(ctx context.Context, token string) ([]string, boo
 	switch status {
 	case http.StatusOK:
 		return t.Scopes, true, nil
-	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		return nil, false, nil
 	}
 	return nil, false, fmt.Errorf("forge %s: status %d", path, status)

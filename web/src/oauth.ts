@@ -88,8 +88,9 @@ export async function completeLogin(cfg: Config, search: string): Promise<string
   });
   if (!res.ok) throw new Error(`GitLab token exchange failed (${res.status})`);
   const { access_token } = (await res.json()) as { access_token: string };
-  sessionStorage.setItem(TOKEN, access_token);
+  // Keep the token only once the server has accepted it, as loginWithToken does.
   await api.send("POST", "/api/session", { access_token });
+  sessionStorage.setItem(TOKEN, access_token);
 
   const returnTo = sessionStorage.getItem(RETURN_TO) || "/";
   for (const k of [VERIFIER, STATE, RETURN_TO]) sessionStorage.removeItem(k);

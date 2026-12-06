@@ -74,6 +74,9 @@ func TestGitLabPersonalToken(t *testing.T) {
 			w.WriteHeader(404)
 		case "Bearer oauth-403":
 			w.WriteHeader(403)
+		case "Bearer oauth-400":
+			// What GitLab.com returns for an OAuth token.
+			w.WriteHeader(400)
 		case "Bearer down":
 			w.WriteHeader(500)
 		default:
@@ -90,7 +93,7 @@ func TestGitLabPersonalToken(t *testing.T) {
 	}
 	// Anything GitLab won't describe as a personal token is treated as not one;
 	// /user then decides whether it's valid at all.
-	for _, tok := range []string{"oauth-404", "oauth-403", "unknown"} {
+	for _, tok := range []string{"oauth-400", "oauth-404", "oauth-403", "unknown"} {
 		if _, personal, err := g.PersonalToken(ctx, tok); personal || err != nil {
 			t.Errorf("%s: personal=%v err=%v", tok, personal, err)
 		}
