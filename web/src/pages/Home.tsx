@@ -1,5 +1,7 @@
-// Home is the front page for people who aren't signed in: what this Pullabel
-// is for, what it does and doesn't keep, and the way in.
+// Home is the front page for people who aren't signed in. Pullabel is a tool
+// you run yourself, so the page explains what it does, what it needs (a
+// read-only GitLab token, nothing more), how to run it, and offers sign-in to
+// this instance.
 
 // A sample merge log for the hero. Your own label is shown as tape; other
 // raters' labels stay face down, as they do in the app.
@@ -10,6 +12,7 @@ const log = [
   { iid: 1471, title: "Bump the Postgres driver to 5.13", who: "jonas.brandt", mine: "low", others: 2 },
 ];
 const tilts = ["tilt-a", "tilt-b", "tilt-c", "tilt-d"];
+const REPO = "https://github.com/DigasNikas/pullabel-annotate";
 
 export default function Home({ onSignIn }: { onSignIn: () => void }) {
   return (
@@ -18,25 +21,35 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
         <a href="/" className="brand">
           Pullabel Annotate
         </a>
-        <button type="button" onClick={onSignIn}>
-          Sign in
-        </button>
+        <span className="row">
+          <a className="header-link" href={REPO} target="_blank" rel="noreferrer">
+            Source
+          </a>
+          <button type="button" onClick={onSignIn}>
+            Sign in
+          </button>
+        </span>
       </header>
 
       <main className="home">
         <section className="home-hero">
           <h1>
-            Label merged MRs as a team. <br />
-            Keep your code at home.
+            Label merged MRs as a team, <br />
+            on your own servers.
           </h1>
           <div className="home-hero-row">
             <p className="lede">
-              Pick a label for each merged merge request, without seeing anyone else's. Your team's answers become a
-              dataset. The code stays in GitLab.
+              Pullabel Annotate is open source and self-hosted. Your team labels merged merge requests blind, and you get
+              a dataset. It only needs read-only access to GitLab, and it never copies your code.
             </p>
-            <button type="button" className="primary big" onClick={onSignIn}>
-              Sign in with GitLab
-            </button>
+            <div className="row">
+              <a className="button primary big" href="#self-host">
+                Run it yourself
+              </a>
+              <button type="button" className="big" onClick={onSignIn}>
+                Sign in with GitLab
+              </button>
+            </div>
           </div>
 
           <ol className="log" aria-label="Example: merged MRs with your labels and your teammates' hidden ones">
@@ -47,8 +60,13 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
                 <span className="who">{mr.who}</span>
                 <span className="tapes">
                   {Array.from({ length: mr.others }, (_, j) => (
-                    <span key={j} className={`tape face-down ${tilts[(i + j + 1) % 4]}`} role="img" aria-label="a teammate's label, hidden">
-                      {"\u00a0"}
+                    <span
+                      key={j}
+                      className={`tape face-down ${tilts[(i + j + 1) % 4]}`}
+                      role="img"
+                      aria-label="a teammate's label, hidden"
+                    >
+                      {" "}
                     </span>
                   ))}
                   {mr.mine ? (
@@ -90,18 +108,19 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
         </section>
 
         <section className="home-privacy">
-          <h2>The server never sees your code</h2>
+          <h2>A read-only token, nothing else</h2>
           <p className="muted">
-            MR details go from GitLab straight to your browser, with your own access. This server keeps only references
-            and labels.
+            Pullabel reads GitLab with each person's own read-only token (<code>read_api</code>), through an OAuth app or
+            a personal access token. No write access, no webhooks, no admin rights, no bot account. MR details go from
+            GitLab straight to the browser; the server keeps only references and labels.
           </p>
           <div className="ledger">
             <div>
-              <h3>Kept here</h3>
+              <h3>Kept in your database</h3>
               <ul>
                 <li>Dataset settings and labels</li>
                 <li>Project ID, MR number, merge commit</li>
-                <li>Your GitLab user ID and the label you chose</li>
+                <li>Each person's GitLab user ID and the label they chose</li>
               </ul>
             </div>
             <div>
@@ -109,18 +128,44 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
               <ul>
                 <li>Code, diffs, file contents</li>
                 <li>MR titles, descriptions, comments</li>
-                <li>Your GitLab password or token</li>
+                <li>GitLab passwords or tokens</li>
               </ul>
             </div>
           </div>
-          <p className="muted small">Sign-in asks GitLab for read-only access. You only see MRs you can already open on GitLab.</p>
+        </section>
+
+        <section id="self-host" className="home-self-host">
+          <div>
+            <h2>Run it yourself</h2>
+            <p className="muted">
+              One small container serves the API and this web app. Point it at your GitLab and a Postgres you already run,
+              or use the bundled one. A Helm chart covers Kubernetes.
+            </p>
+            <p className="muted">
+              From GitLab it needs one thing: a non-confidential OAuth app with the <code>read_api</code> scope. To try it
+              first, skip the app and sign in with a read-only personal access token.
+            </p>
+            <a href={`${REPO}#run-it`} target="_blank" rel="noreferrer">
+              Setup guide
+            </a>
+          </div>
+          <pre className="code" tabIndex={0}>
+            <code>
+              <span className="c"># Docker Compose, with its own Postgres</span>
+              {"\n"}cp .env.example .env{"\n"}docker compose up -d{"\n\n"}
+              <span className="c"># Kubernetes</span>
+              {"\n"}helm install pullabel deploy/helm/pullabel-annotate \{"\n"}
+              {"  "}--set config.forgeUrl=https://gitlab.example.com \{"\n"}
+              {"  "}--set database.existingSecret=pullabel-db
+            </code>
+          </pre>
         </section>
       </main>
 
       <footer className="home-footer">
         <span>
-          Pullabel Annotate is open source.{" "}
-          <a href="https://github.com/DigasNikas/pullabel-annotate" target="_blank" rel="noreferrer">
+          Pullabel Annotate is open source under the Apache 2.0 license.{" "}
+          <a href={REPO} target="_blank" rel="noreferrer">
             Source code
           </a>
         </span>

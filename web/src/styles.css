@@ -941,6 +941,52 @@ button.big {
   margin-top: 20px;
 }
 
+.header-link {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 4px 8px;
+}
+
+.header-link:hover {
+  color: var(--fg);
+}
+
+a.button.big {
+  min-height: 46px;
+  padding: 10px 22px;
+  font-size: 1rem;
+}
+
+.home-self-host {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 56px;
+  align-items: start;
+  margin-top: 72px;
+  padding-top: 72px;
+  border-top: 1px solid var(--line);
+}
+
+.home-self-host p {
+  max-width: 52ch;
+}
+
+.code {
+  margin: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-container);
+  background: var(--surface);
+  font-size: 0.85rem;
+  line-height: 1.7;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.code .c {
+  color: var(--muted);
+}
+
 .home-footer {
   max-width: 1080px;
   margin: 0 auto;
@@ -950,6 +996,11 @@ button.big {
 }
 
 @media (max-width: 860px) {
+  .home-self-host {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
   .home-how {
     grid-template-columns: 1fr;
     gap: 28px;

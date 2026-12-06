@@ -188,6 +188,10 @@ test("a signed-out visitor at / sees the home page instead of being sent to GitL
   );
   const button = await screen.findByRole("button", { name: "Sign in with GitLab" });
   expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+  // It pitches running Pullabel yourself, and that all it needs is read-only GitLab access.
+  expect(screen.getByRole("link", { name: "Run it yourself" }).getAttribute("href")).toBe("#self-host");
+  expect(screen.getByRole("heading", { name: /Run it yourself/ })).toBeTruthy();
+  expect(screen.getAllByText(/read-only/i).length).toBeGreaterThan(0);
   expect(screen.queryByText("page")).toBeNull();
   expect(startLogin).not.toHaveBeenCalled();
   await userEvent.setup().click(button);
