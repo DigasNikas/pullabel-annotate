@@ -168,11 +168,21 @@ export default function Label() {
 
   return (
     <>
-      <p className="muted">
-        {dataset.name} · you've labeled {dataset.progress.mine}
-      </p>
-      <section className="card">
-        {view.state === "loading" && <p className="muted">Loading MR from GitLab…</p>}
+      <div className="label-head">
+        <h1>{dataset.name}</h1>
+        <span className="muted count">
+          you've labeled {dataset.progress.mine} of {dataset.progress.items}
+        </span>
+      </div>
+      <section className="card mr" aria-busy={view.state === "loading"}>
+        {view.state === "loading" && (
+          <>
+            <span className="sr-only">Loading MR from GitLab…</span>
+            <span className="skeleton w-65 tall" />
+            <span className="skeleton w-40" />
+            <span className="skeleton w-25" />
+          </>
+        )}
         {view.state === "error" && <p className="error">{view.message}</p>}
         {view.state === "noaccess" && <p>You don't have access to this MR on GitLab.</p>}
         {view.state === "ready" && (

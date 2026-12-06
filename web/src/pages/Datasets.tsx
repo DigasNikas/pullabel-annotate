@@ -14,16 +14,38 @@ export default function Datasets() {
   }, []);
 
   if (error) return <p className="error">{error}</p>;
-  if (!list) return <p className="muted">Loading…</p>;
+  if (!list)
+    return (
+      <>
+        <h1>Datasets</h1>
+        <div className="card" aria-busy="true">
+          <span className="sr-only">Loading…</span>
+          <span className="skeleton w-40" />
+          <span className="skeleton w-70" />
+          <span className="skeleton w-55" />
+        </div>
+      </>
+    );
 
   return (
     <>
       <div className="row spread">
         <h1>Datasets</h1>
-        <Link to="/datasets/new">New dataset</Link>
+        <Link to="/datasets/new" className="button primary">
+          New dataset
+        </Link>
       </div>
       {list.length === 0 ? (
-        <p className="muted">No datasets yet. Create one, or ask a dataset owner to add you.</p>
+        <div className="card empty">
+          <h2>No datasets yet</h2>
+          <p className="muted">
+            A dataset is a set of merged MRs, the labels to choose from, and the people who label. Create one, or ask a
+            dataset owner to add you as a rater.
+          </p>
+          <Link to="/datasets/new" className="button primary">
+            New dataset
+          </Link>
+        </div>
       ) : (
         <table>
           <thead>
@@ -40,9 +62,9 @@ export default function Datasets() {
               <tr key={d.id}>
                 <td>{d.name}</td>
                 <td className="muted">{d.role}</td>
-                <td>{`${d.progress.mine} of ${d.progress.items}`}</td>
-                <td>{d.progress.raters}</td>
-                <td className="row">
+                <td className="num">{`${d.progress.mine} of ${d.progress.items}`}</td>
+                <td className="num">{d.progress.raters}</td>
+                <td className="row actions">
                   {d.can_rate && <Link to={`/datasets/${d.id}/label`}>Label</Link>}
                   {d.can_manage && (
                     <>

@@ -14,8 +14,8 @@ Pullabel Annotate never stores MR content. It stores which MR was labeled, by wh
 
 ## How it works
 
-1. A dataset owner picks the source repos, an MR filter (merge date range, target branch), the label keys, and how many raters each MR needs.
-2. Raters open their queue. Each item shows the MR's metadata and links to the diff on GitLab or GitHub. They pick a key and move to the next one.
+1. A dataset owner picks the source repos, an MR filter (merge date range, target branch), the label keys, and the raters: GitLab groups and individual people.
+2. Every rater labels every MR once. Raters open their queue. Each item shows the MR's metadata and links to the diff on GitLab or GitHub. They pick a key and move to the next one.
 3. Labeling is blind. Raters never see each other's labels, so nobody anchors on a colleague's answer.
 4. The owner exports the raw labels, one row per rater per MR.
 
