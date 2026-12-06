@@ -241,11 +241,6 @@ kbd {
   border-bottom: none;
 }
 
-.rater-list > li:first-child {
-  display: flex;
-  justify-content: space-between;
-}
-
 .rater-list .spread > :first-child {
   flex: 1;
 }

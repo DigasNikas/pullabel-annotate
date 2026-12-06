@@ -11,11 +11,14 @@ type Props = {
   load: (query: string) => Promise<Option[]>;
   placeholder?: string;
   emptyText?: string;
+  // chips: show picks as removable chips above the input (default). Off when
+  // the caller shows picks itself, e.g. as rows in a list.
+  chips?: boolean;
 };
 
 // Picker is a multi-select combobox: type to search, pick from the list,
 // remove picks with their × button.
-export function Picker({ id, label, selected, onChange, load, placeholder, emptyText = "No matches." }: Props) {
+export function Picker({ id, label, selected, onChange, load, placeholder, emptyText = "No matches.", chips = true }: Props) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Option[] | null>(null);
@@ -71,7 +74,7 @@ export function Picker({ id, label, selected, onChange, load, placeholder, empty
       choose(shown[active]);
     } else if (e.key === "Escape") {
       setOpen(false);
-    } else if (e.key === "Backspace" && !query && selected.length > 0) {
+    } else if (e.key === "Backspace" && chips && !query && selected.length > 0) {
       onChange(selected.slice(0, -1));
     }
   }
@@ -79,7 +82,7 @@ export function Picker({ id, label, selected, onChange, load, placeholder, empty
   return (
     <div className="picker">
       <label htmlFor={id}>{label}</label>
-      {selected.length > 0 && (
+      {chips && selected.length > 0 && (
         <ul className="chips">
           {selected.map((o) => (
             <li key={o.value} className="chip">

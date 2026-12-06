@@ -66,8 +66,12 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
   }
 
   function add(o: Option) {
-    if (o.value.startsWith("g:")) onGroups([...groups, { value: o.value.slice(2), label: o.label }]);
-    else onUsers([...users, { value: o.value.slice(2), label: o.label, hint: o.hint }]);
+    const value = o.value.slice(2);
+    if (o.value.startsWith("g:")) {
+      if (!groups.some((g) => g.value === value)) onGroups([...groups, { value, label: o.label }]);
+    } else if (!users.some((u) => u.value === value)) {
+      onUsers([...users, { value, label: o.label, hint: o.hint }]);
+    }
   }
 
   return (
@@ -86,7 +90,12 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
         <Picker
           id="add-rater"
           label="Add a group or person"
-          selected={[]}
+          // Everything already in the list counts as picked, so it isn't offered again.
+          selected={[
+            ...groups.map((g) => ({ ...g, value: `g:${g.value}` })),
+            ...users.map((u) => ({ ...u, value: `u:${u.value}` })),
+          ]}
+          chips={false}
           onChange={(sel) => sel.length && add(sel[sel.length - 1])}
           load={candidates}
           placeholder="Your groups, and members of the projects above"

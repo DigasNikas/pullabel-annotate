@@ -103,3 +103,13 @@ test("Raters removes a group or a person", async () => {
   expect(state()).toEqual({ g: [], u: [] });
   expect(heading().textContent).toContain("0 people");
 });
+
+test("Raters stops offering a group once it's added, so it can't be added twice", async () => {
+  render(<Harness />);
+  const user = userEvent.setup();
+  await add(user, /^acme\/eng/);
+  // The search box stays open for more picks; acme/eng must be gone from it.
+  expect(screen.queryByRole("option", { name: /^acme\/eng/ })).toBeNull();
+  expect(screen.getAllByRole("listitem", { name: "acme/eng" })).toHaveLength(1);
+  expect(state().g).toEqual(["acme/eng"]);
+});
