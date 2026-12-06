@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type Member } from "../api";
 import { Picker, type Option } from "../components/Picker";
-import { getProject, getUser, listMembers, listMyGroups, listMyProjects } from "../gitlab";
+import { Raters } from "../components/Raters";
+import { getProject, getUser, listMyProjects } from "../gitlab";
+import { useSession } from "../session";
 
 const lines = (s: string) =>
   s
@@ -16,12 +18,15 @@ const lines = (s: string) =>
 export default function DatasetEdit() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useSession();
   const editing = Boolean(id);
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [name, setName] = useState("");
   const [projects, setProjects] = useState<Option[]>([]);
   const [groups, setGroups] = useState<Option[]>([]);
   const [users, setUsers] = useState<Option[]>([]);
+  // The owner always labels. A new dataset is owned by whoever creates it.
+  const [owner, setOwner] = useState<{ id: number; username: string | null }>({ id: user.id, username: user.username });
   const [keys, setKeys] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,28 +60,15 @@ export default function DatasetEdit() {
       setProjects(projectOpts);
       setGroups(d.members.filter((m) => m.kind === "group").map((m) => ({ value: m.ref, label: m.ref })));
       setUsers(userOpts);
+      if (d.owner_id !== user.id) {
+        setOwner({ id: d.owner_id, username: null });
+        getUser(d.owner_id).then((u) => !cancelled && setOwner({ id: d.owner_id, username: u.username }), () => {});
+      }
     })().catch((e) => setError(String(e)));
     return () => {
       cancelled = true;
     };
   }, [id]);
-
-  // People to offer: members of the picked projects and groups, each listed once.
-  async function loadPeople(q: string): Promise<Option[]> {
-    const sources = [
-      ...projects.map((p) => ({ kind: "project" as const, ref: p.value })),
-      ...groups.map((g) => ({ kind: "group" as const, ref: g.value })),
-    ];
-    const lists = await Promise.all(sources.map((s) => listMembers(s, q)));
-    const seen = new Set<number>();
-    const out: Option[] = [];
-    for (const u of lists.flat()) {
-      if (seen.has(u.id)) continue;
-      seen.add(u.id);
-      out.push({ value: String(u.id), label: `@${u.username}`, hint: u.name });
-    }
-    return out.sort((a, b) => a.label.localeCompare(b.label));
-  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -128,31 +120,16 @@ export default function DatasetEdit() {
           placeholder="Search projects you're a member of"
           emptyText="No matching projects you're a member of."
         />
-        <p className="muted">MRs are taken from these projects.</p>
+        <p className="muted">MRs are taken from these projects. Their members can be added as raters below.</p>
 
-        <Picker
-          id="groups"
-          label="Groups"
-          selected={groups}
-          onChange={setGroups}
-          load={async (q) => (await listMyGroups(q)).map((g) => ({ value: g.full_path, label: g.full_path }))}
-          placeholder="Search your groups"
-          emptyText="No matching groups you belong to."
+        <Raters
+          projectIds={projects.map((p) => p.value)}
+          owner={owner}
+          groups={groups}
+          users={users}
+          onGroups={setGroups}
+          onUsers={setUsers}
         />
-        <Picker
-          id="people"
-          label="People"
-          selected={users}
-          onChange={setUsers}
-          load={loadPeople}
-          placeholder="Members of the projects and groups above"
-          emptyText={
-            projects.length + groups.length === 0
-              ? "Pick a project or group first: people come from their members."
-              : "No matching members."
-          }
-        />
-        <p className="muted">Everyone in these groups (and their subgroups) and these people labels every MR once. You can always label datasets you own.</p>
 
         {!editing && (
           <>

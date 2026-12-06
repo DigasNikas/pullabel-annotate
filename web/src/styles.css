@@ -214,3 +214,65 @@ kbd {
   columns: 2;
   padding-left: 18px;
 }
+
+.raters {
+  margin-top: 20px;
+}
+
+.raters h2 {
+  font-size: 1.1em;
+  margin: 0;
+}
+
+.rater-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.rater-list > li {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rater-list > li:last-child {
+  border-bottom: none;
+}
+
+.rater-list > li:first-child {
+  display: flex;
+  justify-content: space-between;
+}
+
+.rater-list .spread > :first-child {
+  flex: 1;
+}
+
+.rater-list .nested {
+  list-style: none;
+  margin: 6px 0 0;
+  padding-left: 22px;
+}
+
+.rater-list .nested li {
+  padding: 2px 0;
+}
+
+button.link {
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: var(--fg);
+}
+
+.add-rater {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.add-rater .picker {
+  flex: 1;
+}

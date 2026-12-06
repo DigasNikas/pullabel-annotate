@@ -1,0 +1,174 @@
+import { useEffect, useState } from "react";
+import { listMembers, listMyGroups, type UserRef } from "../gitlab";
+import { Picker, type Option } from "./Picker";
+
+type Props = {
+  // Projects picked for the dataset: their members are offered as people.
+  projectIds: string[];
+  owner: { id: number; username: string | null };
+  groups: Option[]; // value: group full path
+  users: Option[]; // value: user ID, label: @username
+  onGroups: (g: Option[]) => void;
+  onUsers: (u: Option[]) => void;
+};
+
+const MEMBER_LIMIT = 100;
+const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+
+// Raters is the dataset's member list: one "+ Add" for groups and people,
+// groups expandable to show who's in them, and a count of distinct people.
+export function Raters({ projectIds, owner, groups, users, onGroups, onUsers }: Props) {
+  const [adding, setAdding] = useState(false);
+  const [members, setMembers] = useState<Record<string, UserRef[] | "error">>({});
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+
+  // Load each group's members once, to show and count them.
+  useEffect(() => {
+    for (const g of groups) {
+      if (g.value in members) continue;
+      listMembers({ kind: "group", ref: g.value }, "").then(
+        (m) => setMembers((prev) => ({ ...prev, [g.value]: m })),
+        () => setMembers((prev) => ({ ...prev, [g.value]: "error" })),
+      );
+    }
+  }, [groups, members]);
+
+  const groupsOf = (userId: number) =>
+    groups.filter((g) => {
+      const m = members[g.value];
+      return Array.isArray(m) && m.some((u) => u.id === userId);
+    });
+
+  const everyone = new Set<number>([owner.id, ...users.map((u) => Number(u.value))]);
+  for (const g of groups) {
+    const m = members[g.value];
+    if (Array.isArray(m)) m.forEach((u) => everyone.add(u.id));
+  }
+
+  async function candidates(q: string): Promise<Option[]> {
+    const added = new Set(users.map((u) => u.value));
+    const picked = new Set(groups.map((g) => g.value));
+    const [myGroups, ...projectMembers] = await Promise.all([
+      listMyGroups(q),
+      ...projectIds.map((id) => listMembers({ kind: "project", ref: id }, q)),
+    ]);
+    const groupOpts = myGroups
+      .filter((g) => !picked.has(g.full_path))
+      .map((g) => ({ value: `g:${g.full_path}`, label: g.full_path, hint: "group" }));
+    const seen = new Set<number>();
+    const userOpts: Option[] = [];
+    for (const u of projectMembers.flat()) {
+      if (seen.has(u.id) || u.id === owner.id || added.has(String(u.id))) continue;
+      seen.add(u.id);
+      userOpts.push({ value: `u:${u.id}`, label: `@${u.username}`, hint: u.name });
+    }
+    userOpts.sort((a, b) => a.label.localeCompare(b.label));
+    return [...groupOpts, ...userOpts];
+  }
+
+  function add(o: Option) {
+    if (o.value.startsWith("g:")) onGroups([...groups, { value: o.value.slice(2), label: o.label }]);
+    else onUsers([...users, { value: o.value.slice(2), label: o.label, hint: o.hint }]);
+  }
+
+  return (
+    <section className="raters">
+      <div className="row spread">
+        <h2>
+          Raters <span className="muted">· {people(everyone.size)}</span>
+        </h2>
+        <button type="button" onClick={() => setAdding(true)} aria-expanded={adding}>
+          + Add
+        </button>
+      </div>
+
+      {adding && (
+        <div className="add-rater">
+        <Picker
+          id="add-rater"
+          label="Add a group or person"
+          selected={[]}
+          onChange={(sel) => sel.length && add(sel[sel.length - 1])}
+          load={candidates}
+          placeholder="Your groups, and members of the projects above"
+          emptyText={projectIds.length ? "Nothing left to add." : "No matching groups. Pick a project to see its members too."}
+        />
+          <button type="button" onClick={() => setAdding(false)}>
+            Done
+          </button>
+        </div>
+      )}
+
+      <ul className="rater-list">
+        <li aria-label={owner.username ? `@${owner.username}` : "owner"}>
+          <span>{owner.username ? `@${owner.username}` : `user #${owner.id}`}</span>
+          <span className="muted">owner · always included</span>
+        </li>
+
+        {groups.map((g) => {
+          const m = members[g.value];
+          const isOpen = open[g.value];
+          return (
+            <li key={`g:${g.value}`} aria-label={g.value} className="group">
+              <div className="row spread">
+                <button
+                  type="button"
+                  className="link"
+                  aria-expanded={!!isOpen}
+                  aria-label={`${isOpen ? "Hide" : "Show"} members of ${g.value}`}
+                  onClick={() => setOpen((o) => ({ ...o, [g.value]: !o[g.value] }))}
+                >
+                  {isOpen ? "▾" : "▸"} {g.label}
+                </button>
+                <span className="muted">
+                  {m === undefined
+                    ? "loading…"
+                    : m === "error"
+                      ? "couldn't load members"
+                      : m.length >= MEMBER_LIMIT
+                        ? `${MEMBER_LIMIT}+ people`
+                        : people(m.length)}
+                </span>
+                <button type="button" aria-label={`Remove ${g.value}`} onClick={() => onGroups(groups.filter((x) => x.value !== g.value))}>
+                  Remove
+                </button>
+              </div>
+              {isOpen && Array.isArray(m) && (
+                <ul className="nested">
+                  {m.map((u) => (
+                    <li key={u.id}>
+                      <span>@{u.username}</span> <span className="muted">{u.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+
+        {users.map((u) => {
+          const via = groupsOf(Number(u.value));
+          return (
+            <li key={`u:${u.value}`} aria-label={u.label}>
+              <div className="row spread">
+                <span>
+                  {u.label} {u.hint && <span className="muted">{u.hint}</span>}
+                </span>
+                <span className="muted">
+                  added individually{via.length > 0 && ` · also in ${via.map((g) => g.value).join(", ")}`}
+                </span>
+                <button type="button" aria-label={`Remove ${u.label}`} onClick={() => onUsers(users.filter((x) => x.value !== u.value))}>
+                  Remove
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted">
+        Everyone listed labels every MR once. Groups follow GitLab: people who join or leave a group later are added or removed
+        automatically.
+      </p>
+    </section>
+  );
+}

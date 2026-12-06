@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset } from "../api";
 import { getProject, getUser, GitLabError, listMembers, listMyGroups, listMyProjects } from "../gitlab";
+import { SessionContext } from "../session";
 import DatasetEdit from "./DatasetEdit";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
@@ -44,13 +45,20 @@ afterEach(() => {
 
 function renderAt(path: string) {
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/datasets/new" element={<DatasetEdit />} />
-        <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
-        <Route path="/" element={<p>home</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <SessionContext.Provider
+      value={{
+        user: { id: 1, username: "olivia", admin: false },
+        cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false },
+      }}
+    >
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/datasets/new" element={<DatasetEdit />} />
+          <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
+          <Route path="/" element={<p>home</p>} />
+        </Routes>
+      </MemoryRouter>
+    </SessionContext.Provider>,
   );
 }
 
@@ -67,12 +75,10 @@ test("DatasetEdit picks projects, groups and users from lists and sends IDs", as
   await user.type(screen.getByLabelText("Name"), "risk");
   expect(screen.queryByLabelText(/Raters per MR/)).toBeNull();
   await pick(user, "Projects", "", "acme/api");
-  await pick(user, "Groups", "", "acme/platform");
-  // People come from the picked project's and group's members, without typing.
-  await user.click(screen.getByRole("combobox", { name: "People" }));
-  expect(await screen.findByRole("option", { name: /^@bo/ })).toBeTruthy();
-  expect(screen.getAllByRole("option", { name: /^@uma/ })).toHaveLength(1);
-  await user.click(screen.getByRole("option", { name: /^@uma/ }));
+  // Raters: one "+ Add" for groups and people.
+  await user.click(screen.getByRole("button", { name: "+ Add" }));
+  await pick(user, "Add a group or person", "", /^acme\/platform/);
+  await pick(user, "Add a group or person", "", /^@bo/);
   await user.type(screen.getByLabelText("Label keys (one per line)"), "low{enter}high");
   await user.click(screen.getByRole("button", { name: "Create dataset" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
@@ -85,7 +91,7 @@ test("DatasetEdit picks projects, groups and users from lists and sends IDs", as
     keys: ["low", "high"],
     members: [
       { kind: "group", ref: "acme/platform" },
-      { kind: "user", ref: "200" },
+      { kind: "user", ref: "201" },
     ],
   });
   await screen.findByText("home");
@@ -117,7 +123,7 @@ test("DatasetEdit edit mode shows picked projects and people and patches without
   vi.mocked(api.send).mockResolvedValue(d);
   renderAt("/datasets/d1/edit");
   expect(await screen.findByRole("button", { name: "Remove acme/api" })).toBeTruthy();
-  expect(await screen.findByRole("button", { name: "Remove @uma" })).toBeTruthy();
+  expect(await screen.findByRole("listitem", { name: "@uma" })).toBeTruthy();
   await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
   const [method, path, body] = vi.mocked(api.send).mock.calls[0];
@@ -131,11 +137,4 @@ test("DatasetEdit label-keys placeholder is one line", async () => {
   renderAt("/datasets/new");
   const box = await screen.findByLabelText(/Label keys/);
   expect(box.getAttribute("placeholder")).not.toContain("\n");
-});
-
-test("DatasetEdit asks for a project or group before listing people", async () => {
-  renderAt("/datasets/new");
-  await userEvent.setup().click(screen.getByRole("combobox", { name: "People" }));
-  expect(await screen.findByText(/Pick a project or group first/)).toBeTruthy();
-  expect(listMembers).not.toHaveBeenCalled();
 });
