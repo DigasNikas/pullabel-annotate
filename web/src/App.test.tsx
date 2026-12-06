@@ -171,3 +171,20 @@ test("the header says which forge you're signed in to and links to your access",
   expect(link.getAttribute("href")).toBe("/access");
   expect(link.textContent).toContain("gitlab.example.com");
 });
+
+test("a signed-out visitor at / sees the home page instead of being sent to GitLab", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => json({ error: "unauthenticated" }, 401)));
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <SignedIn>
+        <p>page</p>
+      </SignedIn>
+    </MemoryRouter>,
+  );
+  const button = await screen.findByRole("button", { name: "Sign in with GitLab" });
+  expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+  expect(screen.queryByText("page")).toBeNull();
+  expect(startLogin).not.toHaveBeenCalled();
+  await userEvent.setup().click(button);
+  expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/");
+});

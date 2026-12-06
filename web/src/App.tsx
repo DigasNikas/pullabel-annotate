@@ -9,6 +9,7 @@ import AddMRs from "./pages/AddMRs";
 import Callback from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
 import Datasets from "./pages/Datasets";
+import Home from "./pages/Home";
 import Label from "./pages/Label";
 import SignIn from "./pages/SignIn";
 import { SessionContext, type SessionValue } from "./session";
@@ -46,6 +47,8 @@ export function SignedIn({ children }: { children: ReactNode }) {
   here.current = location;
   const [session, setSession] = useState<SessionValue | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Signed-out visitors at "/" get the home page instead of a redirect.
+  const [home, setHome] = useState<(() => void) | null>(null);
   const redirecting = useRef(false);
 
   useEffect(() => {
@@ -65,9 +68,12 @@ export function SignedIn({ children }: { children: ReactNode }) {
         clearGitlabToken();
         signIn();
       });
-      setUnauthenticatedHandler(signIn);
+      // Not yet: a 401 from the first /api/me decides between the home page
+      // and sign-in below.
+      setUnauthenticatedHandler(() => {});
       try {
         const { user } = await api.get<{ user: User }>("/api/me");
+        setUnauthenticatedHandler(signIn);
         // The session cookie is shared across tabs but the GitLab token is kept
         // per tab: a new tab needs to sign in before it can read GitLab. On
         // GitLab.com that shows GitLab's "Authorize" screen each time, because
@@ -78,7 +84,10 @@ export function SignedIn({ children }: { children: ReactNode }) {
         }
         if (!cancelled) setSession({ user, cfg });
       } catch (e) {
-        if (!(e instanceof Unauthenticated) && !cancelled) setError(String(e));
+        if (cancelled) return;
+        if (!(e instanceof Unauthenticated)) setError(String(e));
+        else if (here.current.pathname === "/") setHome(() => () => startLogin(cfg, "/"));
+        else signIn();
       }
     })().catch((e) => setError(String(e)));
     return () => {
@@ -97,6 +106,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
   }
 
   if (error) return <p className="error">Couldn't load Pullabel: {error}</p>;
+  if (home) return <Home onSignIn={home} />;
   if (!session) return <p className="muted">Signing in…</p>;
   return (
     <SessionContext.Provider value={session}>

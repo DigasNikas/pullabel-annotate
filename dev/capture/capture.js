@@ -1,4 +1,4 @@
-// Takes the website's screenshots of the real Pullabel web app, with sample
+// Takes the home page's screenshots of the real Pullabel web app, with sample
 // data, in light and dark mode, at 2x. Every API call, Pullabel's and
 // GitLab's, is answered here with made-up data, so no GitLab account is
 // needed and nothing leaves the browser. See README.md for how to run it.
@@ -8,7 +8,7 @@ async (page) => {
   const FORGE = "https://gitlab.com";
   const APP = "http://localhost:8080";
   // Relative to the Playwright server's working directory.
-  const OUT = "site/assets/screens";
+  const OUT = "web/public/home";
 
   const context = await page.context().browser().newContext({
     viewport: { width: 1000, height: 760 },
