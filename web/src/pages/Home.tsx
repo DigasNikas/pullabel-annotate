@@ -182,7 +182,9 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
       </main>
 
       <footer className="home-footer">
-        <span>Pullabel Annotate is open source under the Apache 2.0 license.</span>
+        <span>
+          © 2026 Diogo Nicolau. All rights reserved. Pullabel Annotate is open source under the Apache 2.0 license.
+        </span>
         <a className="footer-icon" href={REPO} target="_blank" rel="noreferrer" aria-label="Pullabel Annotate source code">
           <GithubLogo size={22} aria-hidden="true" />
           GitHub
