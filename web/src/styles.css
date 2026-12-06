@@ -941,16 +941,6 @@ button.big {
   margin-top: 20px;
 }
 
-.header-link {
-  color: var(--muted);
-  text-decoration: none;
-  padding: 4px 8px;
-}
-
-.header-link:hover {
-  color: var(--fg);
-}
-
 a.button.big {
   min-height: 46px;
   padding: 10px 22px;
@@ -988,14 +978,67 @@ a.button.big {
 }
 
 .home-footer {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 24px 20px 40px;
+  width: calc(100% - 40px);
+  max-width: 1040px;
+  margin: 72px auto 0;
+  padding: 24px 0 40px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
   color: var(--muted);
   font-size: 0.9rem;
 }
 
+.footer-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.footer-icon:hover {
+  color: var(--accent);
+}
+
+.home-forges {
+  padding: 0 0 72px;
+}
+
+.home-forges ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.home-forges li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.home-forges li > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-forges li.planned {
+  opacity: 0.7;
+}
+
 @media (max-width: 860px) {
+  .home-forges ul {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
   .home-self-host {
     grid-template-columns: 1fr;
     gap: 28px;

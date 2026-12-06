@@ -1,7 +1,9 @@
-// Home is the front page for people who aren't signed in. Pullabel is a tool
-// you run yourself, so the page explains what it does, what it needs (a
-// read-only GitLab token, nothing more), how to run it, and offers sign-in to
-// this instance.
+import { GithubLogo, GitlabLogo } from "@phosphor-icons/react";
+
+// Home advertises Pullabel, a tool you run yourself: what it does, which
+// forges it works with, what it needs (a read-only token, nothing more) and how
+// to run it. When a Pullabel server is behind the page, the header also offers
+// sign-in to it.
 
 // A sample merge log for the hero. Your own label is shown as tape; other
 // raters' labels stay face down, as they do in the app.
@@ -14,21 +16,18 @@ const log = [
 const tilts = ["tilt-a", "tilt-b", "tilt-c", "tilt-d"];
 const REPO = "https://github.com/DigasNikas/pullabel-annotate";
 
-export default function Home({ onSignIn }: { onSignIn: () => void }) {
+export default function Home({ onSignIn }: { onSignIn?: () => void }) {
   return (
     <>
       <header className="top">
         <a href="/" className="brand">
           Pullabel Annotate
         </a>
-        <span className="row">
-          <a className="header-link" href={REPO} target="_blank" rel="noreferrer">
-            Source
-          </a>
+        {onSignIn && (
           <button type="button" onClick={onSignIn}>
             Sign in
           </button>
-        </span>
+        )}
       </header>
 
       <main className="home">
@@ -42,14 +41,9 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
               Pullabel Annotate is open source and self-hosted. Your team labels merged merge requests blind, and you get
               a dataset. It only needs read-only access to GitLab, and it never copies your code.
             </p>
-            <div className="row">
-              <a className="button primary big" href="#self-host">
-                Run it yourself
-              </a>
-              <button type="button" className="big" onClick={onSignIn}>
-                Sign in with GitLab
-              </button>
-            </div>
+            <a className="button primary big" href="#self-host">
+              Run it yourself
+            </a>
           </div>
 
           <ol className="log" aria-label="Example: merged MRs with your labels and your teammates' hidden ones">
@@ -79,6 +73,33 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
             ))}
           </ol>
           <p className="log-note">You see your own labels. Your teammates' stay face down.</p>
+        </section>
+
+        <section className="home-forges">
+          <h2>Works with your GitLab</h2>
+          <ul aria-label="Forges">
+            <li>
+              <GitlabLogo size={28} weight="fill" aria-hidden="true" />
+              <span>
+                <strong>GitLab.com</strong>
+                <span className="muted">Supported</span>
+              </span>
+            </li>
+            <li>
+              <GitlabLogo size={28} weight="regular" aria-hidden="true" />
+              <span>
+                <strong>Self-managed GitLab</strong>
+                <span className="muted">Supported, on your own instance</span>
+              </span>
+            </li>
+            <li className="planned">
+              <GithubLogo size={28} aria-hidden="true" />
+              <span>
+                <strong>GitHub</strong>
+                <span className="muted">Support is planned</span>
+              </span>
+            </li>
+          </ul>
         </section>
 
         <section className="home-how">
@@ -143,11 +164,9 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
             </p>
             <p className="muted">
               From GitLab it needs one thing: a non-confidential OAuth app with the <code>read_api</code> scope. To try it
-              first, skip the app and sign in with a read-only personal access token.
+              first, skip the app and sign in with a read-only personal access token. The full setup guide is in the
+              project's README.
             </p>
-            <a href={`${REPO}#run-it`} target="_blank" rel="noreferrer">
-              Setup guide
-            </a>
           </div>
           <pre className="code" tabIndex={0}>
             <code>
@@ -163,12 +182,11 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
       </main>
 
       <footer className="home-footer">
-        <span>
-          Pullabel Annotate is open source under the Apache 2.0 license.{" "}
-          <a href={REPO} target="_blank" rel="noreferrer">
-            Source code
-          </a>
-        </span>
+        <span>Pullabel Annotate is open source under the Apache 2.0 license.</span>
+        <a className="footer-icon" href={REPO} target="_blank" rel="noreferrer" aria-label="Pullabel Annotate source code">
+          <GithubLogo size={22} aria-hidden="true" />
+          GitHub
+        </a>
       </footer>
     </>
   );

@@ -9,13 +9,20 @@ import { getProject } from "./gitlab";
 
 const startLogin = vi.fn(async () => {});
 vi.mock("./oauth", async (orig) => ({ ...(await orig<typeof import("./oauth")>()), startLogin: (...a: unknown[]) => startLogin(...(a as [])) }));
+const sampleConfig = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "c", token_login: false };
+// null: no Pullabel server behind the page (the home page served as a plain website).
+let config: typeof sampleConfig | null = sampleConfig;
 vi.mock("./config", () => ({
-  getConfig: async () => ({ forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false }),
+  getConfig: async () => {
+    if (!config) throw new Error("no server");
+    return config;
+  },
 }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
+  config = sampleConfig;
   startLogin.mockClear();
   sessionStorage.setItem("pullabel.gitlab_token", "tok");
 });
@@ -138,7 +145,7 @@ test("sign out ends the session, forgets the GitLab token and lands on the home 
     </MemoryRouter>,
   );
   await userEvent.setup().click(await screen.findByRole("button", { name: "Sign out" }));
-  await screen.findByRole("button", { name: "Sign in with GitLab" });
+  await screen.findByRole("link", { name: "Run it yourself" });
   expect(screen.getByTestId("where").textContent).toBe("/");
   expect(fetchMock).toHaveBeenCalledWith("/api/session", expect.objectContaining({ method: "DELETE" }));
   expect(sessionStorage.getItem("pullabel.gitlab_token")).toBeNull();
@@ -186,8 +193,20 @@ test("a signed-out visitor at / sees the home page instead of being sent to GitL
       </SignedIn>
     </MemoryRouter>,
   );
-  const button = await screen.findByRole("button", { name: "Sign in with GitLab" });
+  // On a running instance, the only sign-in is the header's.
+  const button = await screen.findByRole("button", { name: "Sign in" });
+  expect(screen.queryByRole("button", { name: "Sign in with GitLab" })).toBeNull();
   expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+  // Which forges it works with.
+  const forges = screen.getByRole("list", { name: "Forges" });
+  expect(forges.textContent).toMatch(/GitLab\.com/);
+  expect(forges.textContent).toMatch(/Self-managed GitLab/);
+  expect(forges.textContent).toMatch(/GitHub.*planned/);
+  // Links to the source live in the footer only.
+  const repoLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.includes("DigasNikas/pullabel-annotate"));
+  expect(repoLinks).toHaveLength(1);
+  expect(repoLinks[0].closest("footer")).toBeTruthy();
+  expect(repoLinks[0].getAttribute("aria-label")).toBe("Pullabel Annotate source code");
   // It pitches running Pullabel yourself, and that all it needs is read-only GitLab access.
   expect(screen.getByRole("link", { name: "Run it yourself" }).getAttribute("href")).toBe("#self-host");
   expect(screen.getByRole("heading", { name: /Run it yourself/ })).toBeTruthy();
@@ -196,4 +215,18 @@ test("a signed-out visitor at / sees the home page instead of being sent to GitL
   expect(startLogin).not.toHaveBeenCalled();
   await userEvent.setup().click(button);
   expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/");
+});
+
+test("without a Pullabel server behind it, the home page is a plain website with no sign-in", async () => {
+  config = null;
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <SignedIn>
+        <p>page</p>
+      </SignedIn>
+    </MemoryRouter>,
+  );
+  await screen.findByRole("link", { name: "Run it yourself" });
+  expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
+  expect(screen.queryByText(/Couldn't load Pullabel/)).toBeNull();
 });

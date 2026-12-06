@@ -46,15 +46,26 @@ export function SignedIn({ children }: { children: ReactNode }) {
   here.current = location;
   const [session, setSession] = useState<SessionValue | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Signed-out visitors at "/" get the home page instead of a redirect.
-  const [home, setHome] = useState<(() => void) | null>(null);
+  // Signed-out visitors at "/" get the home page instead of a redirect. It
+  // offers sign-in only when a Pullabel server is behind it.
+  const [home, setHome] = useState<{ signIn?: () => void } | null>(null);
   const redirecting = useRef(false);
   const cfgRef = useRef<Config | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const cfg = await getConfig();
+      let cfg: Config;
+      try {
+        cfg = await getConfig();
+      } catch (e) {
+        // No Pullabel server answering: the home page is a plain website.
+        if (here.current.pathname === "/") {
+          if (!cancelled) setHome({});
+          return;
+        }
+        throw e;
+      }
       cfgRef.current = cfg;
       // Several requests can fail at once (a page and its prefetch); start sign-in
       // only once, or the second start overwrites the first one's PKCE state.
@@ -87,7 +98,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
       } catch (e) {
         if (cancelled) return;
         if (!(e instanceof Unauthenticated)) setError(String(e));
-        else if (here.current.pathname === "/") setHome(() => () => startLogin(cfg, "/"));
+        else if (here.current.pathname === "/") setHome({ signIn: () => startLogin(cfg, "/") });
         else signIn();
       }
     })().catch((e) => setError(String(e)));
@@ -106,12 +117,12 @@ export function SignedIn({ children }: { children: ReactNode }) {
     // Land on the home page, which doesn't start sign-in by itself.
     const cfg = cfgRef.current;
     setSession(null);
-    if (cfg) setHome(() => () => startLogin(cfg, "/"));
+    if (cfg) setHome({ signIn: () => startLogin(cfg, "/") });
     navigate("/", { replace: true });
   }
 
   if (error) return <p className="error">Couldn't load Pullabel: {error}</p>;
-  if (home) return <Home onSignIn={home} />;
+  if (home) return <Home onSignIn={home.signIn} />;
   if (!session) return <p className="muted">Signing in…</p>;
   return (
     <SessionContext.Provider value={session}>
