@@ -66,4 +66,5 @@ test("offers the OAuth button only when an OAuth app is configured", async () =>
   cfg = { ...cfg, client_id: "client-1" };
   show();
   await screen.findByRole("button", { name: "Sign in with GitLab" });
+  expect(screen.getByText(/or paste a personal access token/i)).toBeTruthy();
 });

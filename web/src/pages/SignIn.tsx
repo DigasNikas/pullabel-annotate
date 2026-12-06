@@ -47,6 +47,7 @@ export default function SignIn() {
           </button>
         </p>
       )}
+      {cfg.client_id && <p className="muted">or paste a personal access token:</p>}
       <form onSubmit={submit}>
         <label>
           Personal access token

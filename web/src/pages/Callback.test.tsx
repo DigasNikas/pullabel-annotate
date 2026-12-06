@@ -28,3 +28,14 @@ test("Callback explains a sign-in refused for group membership", async () => {
   await screen.findByText(/isn't in a group allowed to use this Pullabel/);
   expect(screen.queryByText(/403/)).toBeNull();
 });
+
+test("Callback doesn't blame the network when GitLab answered with an error", async () => {
+  completeLogin.mockRejectedValue(new ApiError(502, "forge_unavailable"));
+  render(
+    <MemoryRouter>
+      <Callback />
+    </MemoryRouter>,
+  );
+  await screen.findByText(/GitLab didn't answer as expected/);
+  expect(screen.queryByText(/Couldn't reach GitLab/)).toBeNull();
+});

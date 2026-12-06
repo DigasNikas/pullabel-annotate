@@ -84,6 +84,8 @@ One image, `ghcr.io/digasnikas/pullabel-annotate`, serves both the API and the w
 - Confidential: **unchecked**. Sign-in uses PKCE in the browser, so there's no client secret.
 - Scope: `read_api`
 
+GitLab asks people to approve the app each time they sign in, including in each new tab and after the two-hour token runs out, because it only skips that screen for confidential apps or apps an instance admin marked as trusted. On self-managed GitLab, an admin can create the application at instance level (Admin → Applications) and tick **Trusted** to skip it. GitLab.com doesn't offer that.
+
 Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` and leave `FORGE_CLIENT_ID` empty. People then sign in by pasting a personal access token, and the server refuses any token whose scopes go beyond `read_api` (plus `read_user`). Personal tokens live much longer than OAuth tokens (up to a year, against two hours), so for a team, prefer the OAuth app. You can turn on both, and the sign-in page then offers both.
 
 **2. Configure** with environment variables:

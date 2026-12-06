@@ -67,7 +67,9 @@ export function SignedIn({ children }: { children: ReactNode }) {
       try {
         const { user } = await api.get<{ user: User }>("/api/me");
         // The session cookie is shared across tabs but the GitLab token is kept
-        // per tab: a new tab needs to sign in before it can read GitLab.
+        // per tab: a new tab needs to sign in before it can read GitLab. On
+        // GitLab.com that shows GitLab's "Authorize" screen each time, because
+        // GitLab only skips it for confidential or instance-trusted apps.
         if (!gitlabToken()) {
           signIn();
           return;
@@ -112,8 +114,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
   );
 }
 
-// SignedOut stops here instead of signing straight back in, which OAuth would
-// otherwise do silently while the GitLab session lasts.
+// SignedOut stops here instead of starting sign-in again straight away.
 function SignedOut() {
   return (
     <>

@@ -13,6 +13,6 @@ export function explainSignInError(err: unknown): string {
         return "Your GitLab account isn't in a group allowed to use this Pullabel.";
     }
   }
-  if (err instanceof ApiError && err.code === "forge_unavailable") return "Couldn't reach GitLab. Try again in a moment.";
+  if (err instanceof ApiError && err.code === "forge_unavailable") return "GitLab didn't answer as expected. Try again in a moment; if it keeps failing, the Pullabel server log says why.";
   return err instanceof Error ? err.message : String(err);
 }
