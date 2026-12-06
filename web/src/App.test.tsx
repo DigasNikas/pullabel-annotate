@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import App, { SignedIn } from "./App";
@@ -24,6 +24,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
+
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
+}
 
 function CallsGitLab() {
   useEffect(() => {
@@ -120,7 +124,7 @@ test("an expired Pullabel session mid-page restarts sign-in", async () => {
   expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc");
 });
 
-test("sign out ends the session, forgets the GitLab token and doesn't sign straight back in", async () => {
+test("sign out ends the session, forgets the GitLab token and lands on the home page", async () => {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === "/api/me") return json({ user: { id: 1, username: "alice", admin: false } });
     if (url === "/api/session" && init?.method === "DELETE") return new Response(null, { status: 204 });
@@ -128,13 +132,14 @@ test("sign out ends the session, forgets the GitLab token and doesn't sign strai
   });
   vi.stubGlobal("fetch", fetchMock);
   render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={["/access"]}>
       <App />
+      <Where />
     </MemoryRouter>,
   );
   await userEvent.setup().click(await screen.findByRole("button", { name: "Sign out" }));
-  await screen.findByText(/You're signed out/);
-  expect(screen.getByText("Pullabel Annotate")).toBeTruthy();
+  await screen.findByRole("button", { name: "Sign in with GitLab" });
+  expect(screen.getByTestId("where").textContent).toBe("/");
   expect(fetchMock).toHaveBeenCalledWith("/api/session", expect.objectContaining({ method: "DELETE" }));
   expect(sessionStorage.getItem("pullabel.gitlab_token")).toBeNull();
   expect(startLogin).not.toHaveBeenCalled();

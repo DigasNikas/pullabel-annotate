@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, setUnauthenticatedHandler, Unauthenticated, type User } from "./api";
-import { getConfig } from "./config";
+import { getConfig, type Config } from "./config";
 import { setUnauthorizedHandler } from "./gitlab";
 import { clearGitlabToken, gitlabToken, startLogin } from "./oauth";
 import Access from "./pages/Access";
@@ -19,7 +19,6 @@ export default function App() {
     <Routes>
       <Route path="/callback" element={<Callback />} />
       <Route path="/signin" element={<SignIn />} />
-      <Route path="/signedout" element={<SignedOut />} />
       <Route path="*" element={<SignedIn>{<Pages />}</SignedIn>} />
     </Routes>
   );
@@ -50,11 +49,13 @@ export function SignedIn({ children }: { children: ReactNode }) {
   // Signed-out visitors at "/" get the home page instead of a redirect.
   const [home, setHome] = useState<(() => void) | null>(null);
   const redirecting = useRef(false);
+  const cfgRef = useRef<Config | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const cfg = await getConfig();
+      cfgRef.current = cfg;
       // Several requests can fail at once (a page and its prefetch); start sign-in
       // only once, or the second start overwrites the first one's PKCE state.
       const signIn = () => {
@@ -102,7 +103,11 @@ export function SignedIn({ children }: { children: ReactNode }) {
     redirecting.current = true;
     await api.send("DELETE", "/api/session").catch(() => {});
     clearGitlabToken();
-    navigate("/signedout", { replace: true });
+    // Land on the home page, which doesn't start sign-in by itself.
+    const cfg = cfgRef.current;
+    setSession(null);
+    if (cfg) setHome(() => () => startLogin(cfg, "/"));
+    navigate("/", { replace: true });
   }
 
   if (error) return <p className="error">Couldn't load Pullabel: {error}</p>;
@@ -125,24 +130,5 @@ export function SignedIn({ children }: { children: ReactNode }) {
       </header>
       <main>{children}</main>
     </SessionContext.Provider>
-  );
-}
-
-// SignedOut stops here instead of starting sign-in again straight away.
-function SignedOut() {
-  return (
-    <>
-      <header className="top">
-        <a href="/" className="brand">
-          Pullabel Annotate
-        </a>
-      </header>
-      <main>
-        <p>You're signed out of Pullabel.</p>
-        <p>
-          <a href="/">Sign in again</a>
-        </p>
-      </main>
-    </>
   );
 }
