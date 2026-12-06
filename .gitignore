@@ -7,3 +7,4 @@
 !/internal/webui/dist/.gitkeep
 /.cache/
 /web/*.tsbuildinfo
+/dev/cloudflare.env
