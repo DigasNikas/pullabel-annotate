@@ -11,7 +11,6 @@ func TestCreateGetDataset(t *testing.T) {
 		in := Dataset{
 			Name:             "risk",
 			OwnerID:          7,
-			RatersPerMR:      3,
 			SourceProjectIDs: []int64{42, 43},
 			Keys:             []Key{{Key: "zeta"}, {Key: "alpha"}, {Key: "mid"}},
 			Members:          []Member{{Kind: "group", Ref: "acme/eng"}, {Kind: "user", Ref: "1234"}},
@@ -27,7 +26,7 @@ func TestCreateGetDataset(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Name != "risk" || got.OwnerID != 7 || got.RatersPerMR != 3 {
+		if got.Name != "risk" || got.OwnerID != 7 {
 			t.Errorf("scalar fields: %+v", got)
 		}
 		if !reflect.DeepEqual(got.SourceProjectIDs, []int64{42, 43}) {
@@ -50,9 +49,8 @@ func TestCreateGetDataset(t *testing.T) {
 
 func TestListAndUpdateDataset(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 2)
+		d := seedDataset(t, s)
 		d.Name = "renamed"
-		d.RatersPerMR = 4
 		d.SourceProjectIDs = []int64{1}
 		d.Members = []Member{{Kind: "user", Ref: "9"}}
 		if err := s.UpdateDataset(ctx, d); err != nil {
@@ -62,7 +60,7 @@ func TestListAndUpdateDataset(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(all) != 1 || all[0].Name != "renamed" || all[0].RatersPerMR != 4 ||
+		if len(all) != 1 || all[0].Name != "renamed" ||
 			!reflect.DeepEqual(all[0].Members, d.Members) || len(all[0].Keys) != 3 {
 			t.Fatalf("list = %+v", all)
 		}
@@ -71,7 +69,7 @@ func TestListAndUpdateDataset(t *testing.T) {
 
 func TestAddKeyDuplicate(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		if err := s.AddKey(ctx, d.ID, "critical"); err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +85,7 @@ func TestAddKeyDuplicate(t *testing.T) {
 
 func TestRetireKey(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		if err := s.SetKeyRetired(ctx, d.ID, "low", true); err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +101,7 @@ func TestRetireKey(t *testing.T) {
 
 func TestDeleteKeyUsed(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		s.AddItems(ctx, d.ID, []Item{item(1)})
 		if err := s.SetLabel(ctx, d.ID, 42, 1, 100, "low", t0); err != nil {
 			t.Fatal(err)

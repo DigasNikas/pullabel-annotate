@@ -185,11 +185,3 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// lockSuffix locks the item row (alias i) on Postgres; SQLite transactions
-// already hold the write lock.
-func (s *Store) lockSuffix() string {
-	if s.d == postgres {
-		return " FOR UPDATE OF i"
-	}
-	return ""
-}

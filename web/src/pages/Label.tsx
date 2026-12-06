@@ -77,9 +77,8 @@ export default function Label() {
           busy.current = false;
           return;
         }
-        // 409: other raters filled this MR first, or the key was retired. Say so,
-        // reload the keys, and move on.
-        setNotice("That label wasn't saved: the MR already had enough labels, or the key was retired.");
+        // 409: the key was retired meanwhile. Say so, reload the keys, move on.
+        setNotice("That label wasn't saved: the key was retired. The keys have been reloaded.");
         api.get<Dataset>(`/api/datasets/${id}`).then(setDataset, () => {});
       }
       try {
@@ -158,9 +157,10 @@ export default function Label() {
     return (
       <>
         <h1>{dataset.name}</h1>
-        <p>Nothing left to label.</p>
-        <p className="muted">
-          You labeled {dataset.progress.mine}. {dataset.progress.complete} of {dataset.progress.items} MRs have all their labels.
+        <p>
+          {dataset.progress.mine === dataset.progress.items
+            ? `You've labeled all ${dataset.progress.items} MRs.`
+            : `Nothing left to label. You labeled ${dataset.progress.mine} of ${dataset.progress.items} MRs and skipped the rest.`}
         </p>
         <Link to="/">Back to datasets</Link>
       </>

@@ -58,8 +58,7 @@ test("DatasetEdit picks projects, groups and users from lists and sends IDs", as
   renderAt("/datasets/new");
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "risk");
-  await user.clear(screen.getByLabelText("Raters per MR"));
-  await user.type(screen.getByLabelText("Raters per MR"), "2");
+  expect(screen.queryByLabelText(/Raters per MR/)).toBeNull();
   await pick(user, "Projects", "", "acme/api");
   await pick(user, "Groups", "", "acme/platform");
   await pick(user, "People", "um", /^@uma/);
@@ -71,7 +70,6 @@ test("DatasetEdit picks projects, groups and users from lists and sends IDs", as
   expect(path).toBe("/api/datasets");
   expect(body).toEqual({
     name: "risk",
-    raters_per_mr: 2,
     source_project_ids: [42],
     keys: ["low", "high"],
     members: [
@@ -96,14 +94,13 @@ test("DatasetEdit edit mode shows picked projects and people and patches without
   const d: Dataset = {
     id: "d1",
     name: "risk",
-    raters_per_mr: 2,
     source_project_ids: [42],
     owner_id: 1,
     keys: [{ key: "low", retired: false }],
     members: [{ kind: "user", ref: "200" }],
     role: "owner",
     can_manage: true,
-    progress: { items: 0, complete: 0, mine: 0 },
+    progress: { items: 0, mine: 0, raters: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
   vi.mocked(api.send).mockResolvedValue(d);

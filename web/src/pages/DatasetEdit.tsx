@@ -19,7 +19,6 @@ export default function DatasetEdit() {
   const editing = Boolean(id);
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [name, setName] = useState("");
-  const [raters, setRaters] = useState("1");
   const [projects, setProjects] = useState<Option[]>([]);
   const [groups, setGroups] = useState<Option[]>([]);
   const [users, setUsers] = useState<Option[]>([]);
@@ -53,7 +52,6 @@ export default function DatasetEdit() {
       if (cancelled) return;
       setDataset(d);
       setName(d.name);
-      setRaters(String(d.raters_per_mr));
       setProjects(projectOpts);
       setGroups(d.members.filter((m) => m.kind === "group").map((m) => ({ value: m.ref, label: m.ref })));
       setUsers(userOpts);
@@ -78,7 +76,6 @@ export default function DatasetEdit() {
       ];
       const body = {
         name: name.trim(),
-        raters_per_mr: Number(raters),
         source_project_ids: projects.map((p) => Number(p.value)),
         members,
       };
@@ -103,8 +100,6 @@ export default function DatasetEdit() {
         <label htmlFor="name">Name</label>
         <input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
 
-        <label htmlFor="raters">Raters per MR</label>
-        <input id="raters" type="number" min={1} max={50} value={raters} onChange={(e) => setRaters(e.target.value)} />
 
 
         <Picker
@@ -136,7 +131,7 @@ export default function DatasetEdit() {
           placeholder="Type a name or username"
           emptyText="Type to search people on GitLab."
         />
-        <p className="muted">Members of these groups (and their subgroups) and these people can label. You can always label datasets you own.</p>
+        <p className="muted">Everyone in these groups (and their subgroups) and these people labels every MR once. You can always label datasets you own.</p>
 
         {!editing && (
           <>

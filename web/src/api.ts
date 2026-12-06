@@ -53,12 +53,12 @@ export const api = {
 // Shapes from the API contract.
 export type User = { id: number; username: string; admin: boolean };
 export type Role = "owner" | "rater" | "admin";
-export type Progress = { items: number; complete: number; mine: number };
+// raters: people who have labeled at least one MR in the dataset.
+export type Progress = { items: number; mine: number; raters: number };
 export type Member = { kind: "group" | "user"; ref: string };
 export type Dataset = {
   id: string;
   name: string;
-  raters_per_mr: number;
   source_project_ids: number[];
   owner_id: number;
   keys: { key: string; retired: boolean }[];

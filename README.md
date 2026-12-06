@@ -46,7 +46,7 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 
 **Teams.** Pullabel doesn't define teams. It uses your GitLab groups or GitHub teams, resolved from the forge when you sign in.
 
-**Dataset.** The core entity, named after what it produces. A dataset has its own label keys, source repos, MR filter, raters-per-MR target, and members (forge groups or teams, plus individuals). Any signed-in user can create one, limited to repos they can read. Several datasets can cover the same repos, for example one labeling risk and one labeling change type.
+**Dataset.** The core entity, named after what it produces. A dataset has its own label keys, source repos, MR filter, and members (forge groups or teams, plus individuals). Any signed-in user can create one, limited to repos they can read. Several datasets can cover the same repos, for example one labeling risk and one labeling change type.
 
 **Label keys.** Once a key has been used it can't be renamed, because a rename would change the meaning of earlier labels. Keys can be added, or retired: a retired key is hidden from raters and kept in the data.
 

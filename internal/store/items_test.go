@@ -1,11 +1,10 @@
 package store
 
 import (
-	"context"
 	"errors"
+	"os"
 	"sync"
 	"testing"
-	"time"
 )
 
 func iids(items []Item) []int64 {
@@ -30,7 +29,7 @@ func eq(a, b []int64) bool {
 
 func TestAddItemsSkipsDuplicates(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		if a, sk, err := s.AddItems(ctx, d.ID, []Item{item(1), item(2), item(3)}); err != nil || a != 3 || sk != 0 {
 			t.Fatalf("first add: %d %d %v", a, sk, err)
 		}
@@ -41,9 +40,11 @@ func TestAddItemsSkipsDuplicates(t *testing.T) {
 	})
 }
 
-func TestQueueExcludesLabeledSkippedAndComplete(t *testing.T) {
+// A rater's queue holds every item they haven't labeled or skipped, however
+// many others have labeled it: everyone selected labels every MR once.
+func TestQueueHasEveryItemTheRaterHasntDone(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 2)
+		d := seedDataset(t, s)
 		const A, B, C, D = 1, 2, 3, 4
 		s.AddItems(ctx, d.ID, []Item{item(A), item(B), item(C), item(D)})
 		must(t, s.SetLabel(ctx, d.ID, 42, A, 1, "low", t0))
@@ -53,15 +54,14 @@ func TestQueueExcludesLabeledSkippedAndComplete(t *testing.T) {
 
 		q1, err := s.Queue(ctx, d.ID, 1, 20)
 		must(t, err)
-		if !eq(iids(q1), []int64{D}) {
-			t.Errorf("rater 1 queue = %v, want [4]", iids(q1))
+		if !eq(iids(q1), []int64{D, C}) {
+			t.Errorf("rater 1 queue = %v, want [4 3] (fewest labels first)", iids(q1))
 		}
 		q4, err := s.Queue(ctx, d.ID, 4, 20)
 		must(t, err)
-		// B and D (no labels) come first in a per-rater order; A (one label) last.
 		got := iids(q4)
-		if len(got) != 3 || got[2] != A || !(eq(got[:2], []int64{B, D}) || eq(got[:2], []int64{D, B})) {
-			t.Errorf("rater 4 queue = %v, want B and D then A", got)
+		if len(got) != 4 || got[2] != A || got[3] != C {
+			t.Errorf("rater 4 queue = %v, want B and D, then A, then C", got)
 		}
 		q4, _ = s.Queue(ctx, d.ID, 4, 2)
 		if len(q4) != 2 {
@@ -77,7 +77,7 @@ func TestQueueExcludesLabeledSkippedAndComplete(t *testing.T) {
 // raters_per_mr=1 most of their work collides and is thrown away.
 func TestQueueOrderDiffersPerRater(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		var items []Item
 		for i := int64(1); i <= 20; i++ {
 			items = append(items, item(i))
@@ -102,7 +102,7 @@ func TestQueueOrderDiffersPerRater(t *testing.T) {
 
 func TestSetLabelUpdatesOwn(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		s.AddItems(ctx, d.ID, []Item{item(1)})
 		must(t, s.SetLabel(ctx, d.ID, 42, 1, 100, "low", t0))
 		must(t, s.SetLabel(ctx, d.ID, 42, 1, 100, "high", t0))
@@ -116,7 +116,7 @@ func TestSetLabelUpdatesOwn(t *testing.T) {
 
 func TestSetLabelRejectsRetiredAndUnknown(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		s.AddItems(ctx, d.ID, []Item{item(1)})
 		must(t, s.SetKeyRetired(ctx, d.ID, "low", true))
 		if err := s.SetLabel(ctx, d.ID, 42, 1, 100, "low", t0); !errors.Is(err, ErrConflict) {
@@ -131,48 +131,25 @@ func TestSetLabelRejectsRetiredAndUnknown(t *testing.T) {
 	})
 }
 
-func TestSetLabelRespectsTarget(t *testing.T) {
-	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
-		s.AddItems(ctx, d.ID, []Item{item(1)})
-		must(t, s.SetLabel(ctx, d.ID, 42, 1, 1, "low", t0))
-		if err := s.SetLabel(ctx, d.ID, 42, 1, 2, "low", t0); !errors.Is(err, ErrConflict) {
-			t.Fatalf("over-target err = %v", err)
-		}
-	})
-}
-
-func TestLabelRespectsTargetUnderRace(t *testing.T) {
+func TestEveryRaterLabelsAnItemConcurrently(t *testing.T) {
 	run := func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		s.AddItems(ctx, d.ID, []Item{item(1)})
 		var wg sync.WaitGroup
-		var mu sync.Mutex
-		ok := 0
 		for r := int64(1); r <= 10; r++ {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				err := s.SetLabel(ctx, d.ID, 42, 1, r, "low", t0)
-				if err == nil {
-					mu.Lock()
-					ok++
-					mu.Unlock()
-				} else if !errors.Is(err, ErrConflict) {
+				if err := s.SetLabel(ctx, d.ID, 42, 1, r, "low", t0); err != nil {
 					t.Errorf("rater %d: %v", r, err)
 				}
 			}()
 		}
 		wg.Wait()
-		p, err := s.Progress(ctx, d.ID, 0)
-		must(t, err)
-		if ok != 1 || p.Complete != 1 {
-			t.Fatalf("successes=%d complete=%d", ok, p.Complete)
-		}
 		var n int
 		s.ExportRows(ctx, d.ID, func(ExportRow) error { n++; return nil })
-		if n != 1 {
-			t.Fatalf("labels = %d, want 1", n)
+		if n != 10 {
+			t.Fatalf("labels = %d, want 10", n)
 		}
 	}
 	t.Run("sqlite-file", func(t *testing.T) {
@@ -181,12 +158,13 @@ func TestLabelRespectsTargetUnderRace(t *testing.T) {
 		defer s.Close()
 		run(t, s)
 	})
-	t.Run("postgres", func(t *testing.T) { run(t, openPostgres(t)) })
+	if os.Getenv("PULLABEL_TEST_POSTGRES_URL") != "" {
+		t.Run("postgres", func(t *testing.T) { run(t, openPostgres(t)) })
+	}
 }
-
 func TestSkipUnknownItem(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		if err := s.Skip(ctx, d.ID, 42, 9, 1); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("err = %v", err)
 		}
@@ -198,14 +176,14 @@ func TestSkipUnknownItem(t *testing.T) {
 
 func TestProgress(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 2)
+		d := seedDataset(t, s)
 		s.AddItems(ctx, d.ID, []Item{item(1), item(2), item(3)})
 		must(t, s.SetLabel(ctx, d.ID, 42, 1, 1, "low", t0))
 		must(t, s.SetLabel(ctx, d.ID, 42, 1, 2, "low", t0))
 		must(t, s.SetLabel(ctx, d.ID, 42, 2, 1, "low", t0))
 		p, err := s.Progress(ctx, d.ID, 1)
 		must(t, err)
-		if p != (Progress{Items: 3, Complete: 1, Mine: 2}) {
+		if p != (Progress{Items: 3, Mine: 2, Raters: 2}) {
 			t.Fatalf("progress = %+v", p)
 		}
 	})
@@ -213,7 +191,7 @@ func TestProgress(t *testing.T) {
 
 func TestExportRowsOrder(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 3)
+		d := seedDataset(t, s)
 		s.AddItems(ctx, d.ID, []Item{item(2), item(1)})
 		must(t, s.SetLabel(ctx, d.ID, 42, 2, 5, "low", t0))
 		must(t, s.SetLabel(ctx, d.ID, 42, 1, 9, "high", t0))
@@ -242,32 +220,10 @@ func must(t *testing.T, err error) {
 	}
 }
 
-// Labeling one item must not wait for another item's label in the same
-// dataset (Postgres row locks).
-func TestSetLabelLocksOnlyItsItem(t *testing.T) {
-	eachStore(t, func(t *testing.T, s *Store) {
-		if s.d != postgres {
-			t.Skip("row locks are a Postgres concern; SQLite serializes writers")
-		}
-		d := seedDataset(t, s, 2)
-		s.AddItems(ctx, d.ID, []Item{item(1), item(2)})
-		tx, err := s.db.BeginTx(ctx, nil)
-		must(t, err)
-		defer tx.Rollback()
-		_, err = s.lockItem(ctx, tx, d.ID, 42, 1)
-		must(t, err)
-		c, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		if err := s.SetLabel(c, d.ID, 42, 2, 9, "low", t0); err != nil {
-			t.Fatalf("label on another item blocked or failed: %v", err)
-		}
-	})
-}
-
 // Two owners adding overlapping MRs at once must both succeed.
 func TestAddItemsConcurrent(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s, 1)
+		d := seedDataset(t, s)
 		var items []Item
 		for i := int64(1); i <= 20; i++ {
 			items = append(items, item(i))

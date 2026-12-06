@@ -15,7 +15,6 @@ const ME = 1;
 const dataset = (over: Partial<Dataset> = {}): Dataset => ({
   id: "d1",
   name: "risk",
-  raters_per_mr: 1,
   source_project_ids: [42],
   owner_id: 9,
   keys: [
@@ -26,7 +25,7 @@ const dataset = (over: Partial<Dataset> = {}): Dataset => ({
   members: [],
   role: "rater",
   can_manage: false,
-  progress: { items: 2, complete: 0, mine: 0 },
+  progress: { items: 2, mine: 0, raters: 0 },
   ...over,
 });
 
@@ -201,4 +200,9 @@ test("Label ignores a second keypress while the queue refills", async () => {
   await screen.findByText("Title 2");
   expect(api.send).toHaveBeenCalledTimes(1);
   expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "low" });
+});
+
+test("Label says when you've labeled everything", async () => {
+  setup(dataset({ progress: { items: 2, mine: 2, raters: 1 } }), [[]], {});
+  await screen.findByText(/You've labeled all 2 MRs/);
 });

@@ -28,8 +28,8 @@ type ExportRow struct {
 
 type Progress struct {
 	Items    int `json:"items"`
-	Complete int `json:"complete"`
 	Mine     int `json:"mine"`
+	Raters   int `json:"raters"` // people who've labeled at least one MR
 }
 
 // AddItems inserts items that aren't in the dataset yet and counts the rest as skipped.
@@ -82,11 +82,10 @@ const labelCount = `(SELECT COUNT(*) FROM labels l WHERE l.dataset_id = i.datase
 func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limit int) ([]Item, error) {
 	mult := raterOrderMultiplier(raterID)
 	rows, err := s.db.QueryContext(ctx, s.q(`SELECT i.project_id, i.mr_iid, i.merge_sha, i.sampled_by
-		FROM items i JOIN datasets d ON d.id = i.dataset_id
+		FROM items i
 		WHERE i.dataset_id = ?
 		  AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.dataset_id = i.dataset_id AND l.project_id = i.project_id AND l.mr_iid = i.mr_iid AND l.rater_id = ?)
 		  AND NOT EXISTS (SELECT 1 FROM skips k WHERE k.dataset_id = i.dataset_id AND k.project_id = i.project_id AND k.mr_iid = i.mr_iid AND k.rater_id = ?)
-		  AND `+labelCount+` < d.raters_per_mr
 		ORDER BY `+labelCount+`, (i.seq * ?) % `+orderPrime+`, i.seq, i.project_id, i.mr_iid
 		LIMIT ?`), datasetID, raterID, raterID, mult, limit)
 	if err != nil {
@@ -104,8 +103,9 @@ func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limi
 	return out, rows.Err()
 }
 
-// SetLabel records or replaces a rater's label. ErrNotFound: no such item.
-// ErrConflict: key unknown or retired, or the item already has enough labels.
+// SetLabel records or replaces a rater's label. Every rater labels every
+// item once; there's no cap on how many raters label an item.
+// ErrNotFound: no such item. ErrConflict: key unknown or retired.
 func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, key string, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -113,12 +113,13 @@ func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID
 	}
 	defer tx.Rollback()
 
-	target, err := s.lockItem(ctx, tx, datasetID, projectID, mrIID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
+	var n int
+	if err := tx.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM items WHERE dataset_id = ? AND project_id = ? AND mr_iid = ?"),
+		datasetID, projectID, mrIID).Scan(&n); err != nil {
 		return err
+	}
+	if n == 0 {
+		return ErrNotFound
 	}
 
 	var retired int
@@ -130,34 +131,13 @@ func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID
 		return err
 	}
 
-	var mine, total int
-	if err := tx.QueryRowContext(ctx, s.q(`SELECT COALESCE(SUM(CASE WHEN rater_id = ? THEN 1 ELSE 0 END), 0), COUNT(*)
-		FROM labels WHERE dataset_id = ? AND project_id = ? AND mr_iid = ?`), raterID, datasetID, projectID, mrIID).Scan(&mine, &total); err != nil {
-		return err
-	}
-	if mine > 0 {
-		_, err = tx.ExecContext(ctx, s.q("UPDATE labels SET key = ?, labeled_at = ? WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
-			key, formatTime(now), datasetID, projectID, mrIID, raterID)
-	} else {
-		if total >= target {
-			return ErrConflict
-		}
-		_, err = tx.ExecContext(ctx, s.q("INSERT INTO labels (dataset_id, project_id, mr_iid, rater_id, key, labeled_at) VALUES (?, ?, ?, ?, ?, ?)"),
-			datasetID, projectID, mrIID, raterID, key, formatTime(now))
-	}
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO labels (dataset_id, project_id, mr_iid, rater_id, key, labeled_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (dataset_id, project_id, mr_iid, rater_id) DO UPDATE SET key = excluded.key, labeled_at = excluded.labeled_at`),
+		datasetID, projectID, mrIID, raterID, key, formatTime(now)); err != nil {
 		return err
 	}
 	return tx.Commit()
-}
-
-// lockItem locks one item row for the rest of tx (Postgres) and returns its
-// dataset's raters_per_mr target.
-func (s *Store) lockItem(ctx context.Context, tx *sql.Tx, datasetID string, projectID, mrIID int64) (int, error) {
-	var target int
-	err := tx.QueryRowContext(ctx, s.q(`SELECT d.raters_per_mr FROM items i JOIN datasets d ON d.id = i.dataset_id
-		WHERE i.dataset_id = ? AND i.project_id = ? AND i.mr_iid = ?`+s.lockSuffix()), datasetID, projectID, mrIID).Scan(&target)
-	return target, err
 }
 
 // Skip hides an item from one rater's queue. Skipping twice is fine.
@@ -190,9 +170,9 @@ func (s *Store) Progress(ctx context.Context, datasetID string, raterID int64) (
 	var p Progress
 	err := s.db.QueryRowContext(ctx, s.q(`SELECT
 		(SELECT COUNT(*) FROM items WHERE dataset_id = ?),
-		(SELECT COUNT(*) FROM items i JOIN datasets d ON d.id = i.dataset_id WHERE i.dataset_id = ? AND `+labelCount+` >= d.raters_per_mr),
-		(SELECT COUNT(*) FROM labels WHERE dataset_id = ? AND rater_id = ?)`),
-		datasetID, datasetID, datasetID, raterID).Scan(&p.Items, &p.Complete, &p.Mine)
+		(SELECT COUNT(*) FROM labels WHERE dataset_id = ? AND rater_id = ?),
+		(SELECT COUNT(DISTINCT rater_id) FROM labels WHERE dataset_id = ?)`),
+		datasetID, datasetID, raterID, datasetID).Scan(&p.Items, &p.Mine, &p.Raters)
 	return p, err
 }
 

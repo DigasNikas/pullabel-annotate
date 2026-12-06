@@ -16,7 +16,7 @@ const row = (over: Partial<DatasetSummary>): DatasetSummary => ({
   name: "risk",
   role: "rater",
   can_manage: false,
-  progress: { items: 4, complete: 1, mine: 2 },
+  progress: { items: 4, mine: 2, raters: 3 },
   ...over,
 });
 
@@ -45,4 +45,10 @@ test("a non-member admin manages but doesn't label", async () => {
   await show(row({ role: "admin", can_manage: true }));
   expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
   expect(screen.getByRole("link", { name: "Export" })).toBeTruthy();
+});
+
+test("the list shows your progress and how many people are labeling", async () => {
+  await show(row({}));
+  expect(screen.getByText("2 of 4")).toBeTruthy();
+  expect(screen.getByText("3")).toBeTruthy();
 });

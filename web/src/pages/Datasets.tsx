@@ -30,8 +30,8 @@ export default function Datasets() {
             <tr>
               <th>Name</th>
               <th>Role</th>
-              <th>Complete</th>
-              <th>Yours</th>
+              <th>You've labeled</th>
+              <th>People labeling</th>
               <th />
             </tr>
           </thead>
@@ -40,10 +40,8 @@ export default function Datasets() {
               <tr key={d.id}>
                 <td>{d.name}</td>
                 <td className="muted">{d.role}</td>
-                <td>
-                  {d.progress.complete}/{d.progress.items}
-                </td>
-                <td>{d.progress.mine}</td>
+                <td>{`${d.progress.mine} of ${d.progress.items}`}</td>
+                <td>{d.progress.raters}</td>
                 <td className="row">
                   {d.role !== "admin" && <Link to={`/datasets/${d.id}/label`}>Label</Link>}
                   {d.can_manage && (

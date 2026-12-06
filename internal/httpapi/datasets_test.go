@@ -10,7 +10,6 @@ import (
 type datasetJSON struct {
 	ID               string  `json:"id"`
 	Name             string  `json:"name"`
-	RatersPerMR      int     `json:"raters_per_mr"`
 	SourceProjectIDs []int64 `json:"source_project_ids"`
 	OwnerID          int64   `json:"owner_id"`
 	Keys             []struct {
@@ -23,14 +22,13 @@ type datasetJSON struct {
 	} `json:"members"`
 	Role     string `json:"role"`
 	Progress struct {
-		Items, Complete, Mine int
+		Items, Mine, Raters int
 	} `json:"progress"`
 }
 
 func validInput() map[string]any {
 	return map[string]any{
 		"name":               "risk",
-		"raters_per_mr":      2,
 		"source_project_ids": []int64{42},
 		"keys":               []string{"low", "medium", "high"},
 		"members": []map[string]string{
@@ -53,7 +51,7 @@ func TestCreateDataset(t *testing.T) {
 	_, _, login := newTestServer(t)
 	owner := login(100, "olivia", nil, false)
 	d := createDataset(t, owner)
-	if d.OwnerID != 100 || d.Role != "owner" || d.Name != "risk" || d.RatersPerMR != 2 {
+	if d.OwnerID != 100 || d.Role != "owner" || d.Name != "risk" {
 		t.Fatalf("dataset = %+v", d)
 	}
 	if len(d.Keys) != 3 || d.Keys[0].Key != "low" || d.Keys[2].Key != "high" || d.Keys[0].Retired {
@@ -70,8 +68,7 @@ func TestCreateDatasetValidation(t *testing.T) {
 	mut := func(f func(m map[string]any)) map[string]any { m := validInput(); f(m); return m }
 	cases := map[string]map[string]any{
 		"empty name":     mut(func(m map[string]any) { m["name"] = " " }),
-		"raters 0":       mut(func(m map[string]any) { m["raters_per_mr"] = 0 }),
-		"raters 51":      mut(func(m map[string]any) { m["raters_per_mr"] = 51 }),
+		"raters per MR":  mut(func(m map[string]any) { m["raters_per_mr"] = 2 }),
 		"no keys":        mut(func(m map[string]any) { m["keys"] = []string{} }),
 		"blank key":      mut(func(m map[string]any) { m["keys"] = []string{"ok", "  "} }),
 		"newline key":    mut(func(m map[string]any) { m["keys"] = []string{"a\nb"} }),
@@ -195,16 +192,16 @@ func TestPatchDatasetOwnerOnly(t *testing.T) {
 		t.Fatalf("rater patch %d", code)
 	}
 	var got datasetJSON
-	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"name": "renamed", "raters_per_mr": 3}, &got); code != 200 {
+	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"name": "renamed"}, &got); code != 200 {
 		t.Fatalf("owner patch %d", code)
 	}
-	if got.Name != "renamed" || got.RatersPerMR != 3 || len(got.Members) != 2 {
+	if got.Name != "renamed" || len(got.Members) != 2 {
 		t.Fatalf("patched = %+v (unspecified fields must stay)", got)
 	}
 	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"keys": []string{"x"}}, nil); code != 400 {
 		t.Fatalf("patching keys should be rejected, got %d", code)
 	}
-	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"raters_per_mr": 0}, nil); code != 400 {
+	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"raters_per_mr": 3}, nil); code != 400 {
 		t.Fatalf("invalid patch accepted: %d", code)
 	}
 }

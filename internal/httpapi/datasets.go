@@ -57,7 +57,6 @@ func canManage(u auth.User, d store.Dataset) bool { return d.OwnerID == u.ID || 
 type datasetResponse struct {
 	ID               string         `json:"id"`
 	Name             string         `json:"name"`
-	RatersPerMR      int            `json:"raters_per_mr"`
 	SourceProjectIDs []int64        `json:"source_project_ids"`
 	OwnerID          int64          `json:"owner_id"`
 	Keys             []store.Key    `json:"keys"`
@@ -81,7 +80,7 @@ func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status i
 		members = []store.Member{}
 	}
 	httpx.WriteJSON(w, status, datasetResponse{
-		ID: d.ID, Name: d.Name, RatersPerMR: d.RatersPerMR,
+		ID: d.ID, Name: d.Name,
 		SourceProjectIDs: d.SourceProjectIDs, OwnerID: d.OwnerID, Keys: keys, Members: members,
 		Role: roleFor(u, d), CanManage: canManage(u, d), Progress: p,
 	})
@@ -140,7 +139,6 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 
 type datasetInput struct {
 	Name             *string         `json:"name"`
-	RatersPerMR      *int            `json:"raters_per_mr"`
 	SourceProjectIDs *[]int64        `json:"source_project_ids"`
 	Members          *[]store.Member `json:"members"`
 }
@@ -153,7 +151,7 @@ type createInput struct {
 func (s *server) createDataset(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFrom(r.Context())
 	var in createInput
-	if err := httpx.ReadJSON(r, &in); err != nil || in.Name == nil || in.RatersPerMR == nil ||
+	if err := httpx.ReadJSON(r, &in); err != nil || in.Name == nil ||
 		in.SourceProjectIDs == nil || in.Keys == nil {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
@@ -221,12 +219,6 @@ func applyInput(d *store.Dataset, in datasetInput) bool {
 			return false
 		}
 		d.Name = name
-	}
-	if in.RatersPerMR != nil {
-		if *in.RatersPerMR < 1 || *in.RatersPerMR > 50 {
-			return false
-		}
-		d.RatersPerMR = *in.RatersPerMR
 	}
 	if in.SourceProjectIDs != nil {
 		ids := *in.SourceProjectIDs

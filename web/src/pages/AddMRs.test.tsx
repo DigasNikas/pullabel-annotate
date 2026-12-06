@@ -16,14 +16,13 @@ vi.mock("../gitlab", async (orig) => ({
 const dataset: Dataset = {
   id: "d1",
   name: "risk",
-  raters_per_mr: 1,
   source_project_ids: [42],
   owner_id: 1,
   keys: [{ key: "low", retired: false }],
   members: [],
   role: "owner",
   can_manage: true,
-  progress: { items: 0, complete: 0, mine: 0 },
+  progress: { items: 0, mine: 0, raters: 0 },
 };
 
 function mrs(n: number): MergedMR[] {

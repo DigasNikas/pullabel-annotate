@@ -6,7 +6,6 @@ CREATE TABLE datasets (
     id                 TEXT PRIMARY KEY,
     name               TEXT NOT NULL,
     owner_id           BIGINT NOT NULL,
-    raters_per_mr      INTEGER NOT NULL,
     source_project_ids TEXT NOT NULL,
     created_at         TEXT NOT NULL
 );

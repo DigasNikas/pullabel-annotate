@@ -78,7 +78,7 @@ func openPostgres(t *testing.T) *Store {
 
 var t0 = time.Date(2026, 11, 30, 14, 2, 11, 0, time.UTC)
 
-func seedDataset(t *testing.T, s *Store, ratersPerMR int, keys ...string) Dataset {
+func seedDataset(t *testing.T, s *Store, keys ...string) Dataset {
 	t.Helper()
 	if len(keys) == 0 {
 		keys = []string{"low", "medium", "high"}
@@ -90,7 +90,6 @@ func seedDataset(t *testing.T, s *Store, ratersPerMR int, keys ...string) Datase
 	d, err := s.CreateDataset(ctx, Dataset{
 		Name:             "risk",
 		OwnerID:          1,
-		RatersPerMR:      ratersPerMR,
 		SourceProjectIDs: []int64{42},
 		Keys:             ks,
 	})
