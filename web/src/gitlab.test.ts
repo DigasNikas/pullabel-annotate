@@ -8,7 +8,7 @@ import {
   listMyGroups,
   listMyProjects,
   pickMergeSha,
-  searchUsers,
+  listMembers,
   setUnauthorizedHandler,
 } from "./gitlab";
 
@@ -152,13 +152,20 @@ test("listMyGroups asks for groups you're a member of", async () => {
   expect(u.searchParams.has("search")).toBe(false);
 });
 
-test("searchUsers searches by name or username and skips empty queries", async () => {
-  const fetchMock = vi.fn(async () => json([{ id: 200, username: "uma", name: "Uma" }]));
+test("listMembers reads a project's or group's members, inherited ones included, active only", async () => {
+  const fetchMock = vi.fn(async () =>
+    json([
+      { id: 200, username: "uma", name: "Uma", state: "active" },
+      { id: 201, username: "old", name: "Old", state: "blocked" },
+    ]),
+  );
   vi.stubGlobal("fetch", fetchMock);
-  expect(await searchUsers("")).toEqual([]);
-  expect(fetchMock).not.toHaveBeenCalled();
-  expect(await searchUsers("um")).toEqual([{ id: 200, username: "uma", name: "Uma" }]);
-  const u = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
-  expect(u.pathname).toBe("/api/v4/users");
-  expect(u.searchParams.get("search")).toBe("um");
+  expect(await listMembers({ kind: "project", ref: "42" }, "u")).toEqual([{ id: 200, username: "uma", name: "Uma" }]);
+  const u1 = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(u1.pathname).toBe("/api/v4/projects/42/members/all");
+  expect(u1.searchParams.get("query")).toBe("u");
+  await listMembers({ kind: "group", ref: "acme/eng" }, "");
+  const u2 = new URL((fetchMock.mock.calls[1] as unknown as [string])[0]);
+  expect(u2.pathname).toBe("/api/v4/groups/acme%2Feng/members/all");
+  expect(u2.searchParams.has("query")).toBe(false);
 });

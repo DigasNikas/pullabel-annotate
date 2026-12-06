@@ -102,12 +102,14 @@ export async function listMyGroups(search: string): Promise<GroupRef[]> {
   return raw.map(({ id, full_path, web_url }) => ({ id, full_path, web_url }));
 }
 
-// searchUsers finds users by name or username. An empty query returns
-// nothing rather than listing everyone on the forge.
-export async function searchUsers(query: string): Promise<UserRef[]> {
-  if (!query) return [];
-  const raw = await gl<UserRef[]>("/users", { search: query, per_page: "20", active: "true" });
-  return raw.map(({ id, username, name }) => ({ id, username, name }));
+// listMembers returns the active members of a project (by ID) or group (by
+// full path), including members inherited from parent groups.
+export async function listMembers(source: { kind: "project" | "group"; ref: string }, query: string): Promise<UserRef[]> {
+  const base = source.kind === "project" ? "/projects" : "/groups";
+  const params: Record<string, string> = { per_page: LIST_LIMIT };
+  if (query) params.query = query;
+  const raw = await gl<(UserRef & { state: string })[]>(`${base}/${encodeURIComponent(source.ref)}/members/all`, params);
+  return raw.filter((m) => m.state === "active").map(({ id, username, name }) => ({ id, username, name }));
 }
 
 export async function getUser(id: number): Promise<{ id: number; username: string }> {

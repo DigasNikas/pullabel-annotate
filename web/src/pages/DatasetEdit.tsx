@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type Member } from "../api";
 import { Picker, type Option } from "../components/Picker";
-import { getProject, getUser, listMyGroups, listMyProjects, searchUsers } from "../gitlab";
+import { getProject, getUser, listMembers, listMyGroups, listMyProjects } from "../gitlab";
 
 const lines = (s: string) =>
   s
@@ -60,6 +60,23 @@ export default function DatasetEdit() {
       cancelled = true;
     };
   }, [id]);
+
+  // People to offer: members of the picked projects and groups, each listed once.
+  async function loadPeople(q: string): Promise<Option[]> {
+    const sources = [
+      ...projects.map((p) => ({ kind: "project" as const, ref: p.value })),
+      ...groups.map((g) => ({ kind: "group" as const, ref: g.value })),
+    ];
+    const lists = await Promise.all(sources.map((s) => listMembers(s, q)));
+    const seen = new Set<number>();
+    const out: Option[] = [];
+    for (const u of lists.flat()) {
+      if (seen.has(u.id)) continue;
+      seen.add(u.id);
+      out.push({ value: String(u.id), label: `@${u.username}`, hint: u.name });
+    }
+    return out.sort((a, b) => a.label.localeCompare(b.label));
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -127,9 +144,13 @@ export default function DatasetEdit() {
           label="People"
           selected={users}
           onChange={setUsers}
-          load={async (q) => (await searchUsers(q)).map((u) => ({ value: String(u.id), label: `@${u.username}`, hint: u.name }))}
-          placeholder="Type a name or username"
-          emptyText="Type to search people on GitLab."
+          load={loadPeople}
+          placeholder="Members of the projects and groups above"
+          emptyText={
+            projects.length + groups.length === 0
+              ? "Pick a project or group first: people come from their members."
+              : "No matching members."
+          }
         />
         <p className="muted">Everyone in these groups (and their subgroups) and these people labels every MR once. You can always label datasets you own.</p>
 

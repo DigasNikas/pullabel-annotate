@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset } from "../api";
-import { getProject, getUser, GitLabError, listMyGroups, listMyProjects, searchUsers } from "../gitlab";
+import { getProject, getUser, GitLabError, listMembers, listMyGroups, listMyProjects } from "../gitlab";
 import DatasetEdit from "./DatasetEdit";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
@@ -12,7 +12,7 @@ vi.mock("../gitlab", async (orig) => ({
   getProject: vi.fn(),
   listMyProjects: vi.fn(),
   listMyGroups: vi.fn(),
-  searchUsers: vi.fn(),
+  listMembers: vi.fn(),
   getUser: vi.fn(),
 }));
 
@@ -23,7 +23,14 @@ beforeEach(() => {
     ),
   );
   vi.mocked(listMyGroups).mockResolvedValue([{ id: 7, full_path: "acme/platform", web_url: "" }]);
-  vi.mocked(searchUsers).mockImplementation(async (q) => (q ? [{ id: 200, username: "uma", name: "Uma" }] : []));
+  vi.mocked(listMembers).mockImplementation(async (source) =>
+    source.kind === "project"
+      ? [
+          { id: 200, username: "uma", name: "Uma" },
+          { id: 201, username: "bo", name: "Bo" },
+        ]
+      : [{ id: 200, username: "uma", name: "Uma" }],
+  );
   vi.mocked(getProject).mockImplementation(async (p) => {
     if (p === 42) return { id: 42, path_with_namespace: "acme/api", web_url: "" };
     throw new GitLabError(404);
@@ -61,7 +68,11 @@ test("DatasetEdit picks projects, groups and users from lists and sends IDs", as
   expect(screen.queryByLabelText(/Raters per MR/)).toBeNull();
   await pick(user, "Projects", "", "acme/api");
   await pick(user, "Groups", "", "acme/platform");
-  await pick(user, "People", "um", /^@uma/);
+  // People come from the picked project's and group's members, without typing.
+  await user.click(screen.getByRole("combobox", { name: "People" }));
+  expect(await screen.findByRole("option", { name: /^@bo/ })).toBeTruthy();
+  expect(screen.getAllByRole("option", { name: /^@uma/ })).toHaveLength(1);
+  await user.click(screen.getByRole("option", { name: /^@uma/ }));
   await user.type(screen.getByLabelText("Label keys (one per line)"), "low{enter}high");
   await user.click(screen.getByRole("button", { name: "Create dataset" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
@@ -120,4 +131,11 @@ test("DatasetEdit label-keys placeholder is one line", async () => {
   renderAt("/datasets/new");
   const box = await screen.findByLabelText(/Label keys/);
   expect(box.getAttribute("placeholder")).not.toContain("\n");
+});
+
+test("DatasetEdit asks for a project or group before listing people", async () => {
+  renderAt("/datasets/new");
+  await userEvent.setup().click(screen.getByRole("combobox", { name: "People" }));
+  expect(await screen.findByText(/Pick a project or group first/)).toBeTruthy();
+  expect(listMembers).not.toHaveBeenCalled();
 });
