@@ -3,23 +3,31 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset } from "../api";
-import { findUser, getProject, getUser, GitLabError } from "../gitlab";
+import { getProject, getUser, GitLabError, listMyGroups, listMyProjects, searchUsers } from "../gitlab";
 import DatasetEdit from "./DatasetEdit";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
 vi.mock("../gitlab", async (orig) => ({
   ...(await orig<typeof import("../gitlab")>()),
   getProject: vi.fn(),
-  findUser: vi.fn(),
+  listMyProjects: vi.fn(),
+  listMyGroups: vi.fn(),
+  searchUsers: vi.fn(),
   getUser: vi.fn(),
 }));
 
 beforeEach(() => {
+  vi.mocked(listMyProjects).mockImplementation(async (q) =>
+    [{ id: 42, path_with_namespace: "acme/api", web_url: "" }, { id: 43, path_with_namespace: "acme/web", web_url: "" }].filter((p) =>
+      p.path_with_namespace.includes(q),
+    ),
+  );
+  vi.mocked(listMyGroups).mockResolvedValue([{ id: 7, full_path: "acme/platform", web_url: "" }]);
+  vi.mocked(searchUsers).mockImplementation(async (q) => (q ? [{ id: 200, username: "uma", name: "Uma" }] : []));
   vi.mocked(getProject).mockImplementation(async (p) => {
-    if (p === "acme/api" || p === 42) return { id: 42, path_with_namespace: "acme/api", web_url: "" };
+    if (p === 42) return { id: 42, path_with_namespace: "acme/api", web_url: "" };
     throw new GitLabError(404);
   });
-  vi.mocked(findUser).mockImplementation(async (u) => (u === "uma" ? { id: 200, username: "uma" } : null));
   vi.mocked(getUser).mockResolvedValue({ id: 200, username: "uma" });
 });
 afterEach(() => {
@@ -39,22 +47,24 @@ function renderAt(path: string) {
   );
 }
 
-async function fillCreateForm(projects: string) {
+async function pick(user: ReturnType<typeof userEvent.setup>, field: string, type: string, option: string | RegExp) {
+  await user.click(screen.getByRole("combobox", { name: field }));
+  if (type) await user.type(screen.getByRole("combobox", { name: field }), type);
+  await user.click(await screen.findByRole("option", { name: option }));
+}
+
+test("DatasetEdit picks projects, groups and users from lists and sends IDs", async () => {
+  vi.mocked(api.send).mockResolvedValue({ id: "d1" });
+  renderAt("/datasets/new");
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "risk");
   await user.clear(screen.getByLabelText("Raters per MR"));
   await user.type(screen.getByLabelText("Raters per MR"), "2");
-  await user.type(screen.getByLabelText("Projects (one path per line)"), projects);
-  await user.type(screen.getByLabelText("Groups (one full path per line)"), "acme/platform");
-  await user.type(screen.getByLabelText("Users (one username per line)"), "uma");
+  await pick(user, "Projects", "", "acme/api");
+  await pick(user, "Groups", "", "acme/platform");
+  await pick(user, "People", "um", /^@uma/);
   await user.type(screen.getByLabelText("Label keys (one per line)"), "low{enter}high");
   await user.click(screen.getByRole("button", { name: "Create dataset" }));
-}
-
-test("DatasetEdit sends project ids not paths", async () => {
-  vi.mocked(api.send).mockResolvedValue({ id: "d1" });
-  renderAt("/datasets/new");
-  await fillCreateForm("acme/api");
   await waitFor(() => expect(api.send).toHaveBeenCalled());
   const [method, path, body] = vi.mocked(api.send).mock.calls[0];
   expect(method).toBe("POST");
@@ -69,26 +79,20 @@ test("DatasetEdit sends project ids not paths", async () => {
       { kind: "user", ref: "200" },
     ],
   });
-  expect(JSON.stringify(body)).not.toContain("acme/api");
   await screen.findByText("home");
 });
 
-test("DatasetEdit shows error for unknown project", async () => {
+test("DatasetEdit needs at least one project", async () => {
   renderAt("/datasets/new");
-  await fillCreateForm("acme/nope");
-  expect(await screen.findByText(/find project "acme\/nope"/)).toBeTruthy();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "risk");
+  await user.type(screen.getByLabelText("Label keys (one per line)"), "low");
+  await user.click(screen.getByRole("button", { name: "Create dataset" }));
+  expect(await screen.findByText(/Pick at least one project/)).toBeTruthy();
   expect(api.send).not.toHaveBeenCalled();
 });
 
-test("DatasetEdit shows error for unknown user", async () => {
-  vi.mocked(findUser).mockResolvedValue(null);
-  renderAt("/datasets/new");
-  await fillCreateForm("acme/api");
-  expect(await screen.findByText(/find user "uma"/)).toBeTruthy();
-  expect(api.send).not.toHaveBeenCalled();
-});
-
-test("DatasetEdit edit mode shows paths and usernames and patches without keys", async () => {
+test("DatasetEdit edit mode shows picked projects and people and patches without keys", async () => {
   const d: Dataset = {
     id: "d1",
     name: "risk",
@@ -104,9 +108,8 @@ test("DatasetEdit edit mode shows paths and usernames and patches without keys",
   vi.mocked(api.get).mockResolvedValue(d);
   vi.mocked(api.send).mockResolvedValue(d);
   renderAt("/datasets/d1/edit");
-  const projects = (await screen.findByLabelText("Projects (one path per line)")) as HTMLTextAreaElement;
-  await waitFor(() => expect(projects.value).toBe("acme/api"));
-  await waitFor(() => expect((screen.getByLabelText("Users (one username per line)") as HTMLTextAreaElement).value).toBe("uma"));
+  expect(await screen.findByRole("button", { name: "Remove acme/api" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Remove @uma" })).toBeTruthy();
   await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
   const [method, path, body] = vi.mocked(api.send).mock.calls[0];

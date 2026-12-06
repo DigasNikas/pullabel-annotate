@@ -5,7 +5,10 @@ import {
   getUser,
   GitLabUnauthorized,
   listMergedMRs,
+  listMyGroups,
+  listMyProjects,
   pickMergeSha,
+  searchUsers,
   setUnauthorizedHandler,
 } from "./gitlab";
 
@@ -127,4 +130,35 @@ test("listMergedMRs pages in creation order and drops duplicates across pages", 
   const u = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
   expect(u.searchParams.get("order_by")).toBe("created_at");
   expect(u.searchParams.get("sort")).toBe("asc");
+});
+
+test("listMyProjects asks for projects you're a member of", async () => {
+  const fetchMock = vi.fn(async () => json([{ id: 42, path_with_namespace: "acme/api", web_url: "w", extra: 1 }]));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await listMyProjects("ap")).toEqual([{ id: 42, path_with_namespace: "acme/api", web_url: "w" }]);
+  const u = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(u.pathname).toBe("/api/v4/projects");
+  expect(u.searchParams.get("membership")).toBe("true");
+  expect(u.searchParams.get("search")).toBe("ap");
+});
+
+test("listMyGroups asks for groups you're a member of", async () => {
+  const fetchMock = vi.fn(async () => json([{ id: 1, full_path: "acme/eng", web_url: "w", name: "eng" }]));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await listMyGroups("")).toEqual([{ id: 1, full_path: "acme/eng", web_url: "w" }]);
+  const u = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(u.pathname).toBe("/api/v4/groups");
+  expect(u.searchParams.get("min_access_level")).toBe("10");
+  expect(u.searchParams.has("search")).toBe(false);
+});
+
+test("searchUsers searches by name or username and skips empty queries", async () => {
+  const fetchMock = vi.fn(async () => json([{ id: 200, username: "uma", name: "Uma" }]));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await searchUsers("")).toEqual([]);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(await searchUsers("um")).toEqual([{ id: 200, username: "uma", name: "Uma" }]);
+  const u = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(u.pathname).toBe("/api/v4/users");
+  expect(u.searchParams.get("search")).toBe("um");
 });

@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type Member } from "../api";
-import { findUser, getProject, getUser } from "../gitlab";
+import { Picker, type Option } from "../components/Picker";
+import { getProject, getUser, listMyGroups, listMyProjects, searchUsers } from "../gitlab";
 
 const lines = (s: string) =>
   s
@@ -10,8 +11,8 @@ const lines = (s: string) =>
     .filter(Boolean);
 
 // DatasetEdit creates a dataset (/datasets/new) or edits one (/datasets/:id/edit).
-// Project paths and usernames are resolved to numeric IDs in the browser; only
-// the IDs are sent to the server.
+// Projects, groups and people are picked from GitLab in the browser; only
+// project and user IDs and group paths are sent to the server.
 export default function DatasetEdit() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -19,9 +20,9 @@ export default function DatasetEdit() {
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [name, setName] = useState("");
   const [raters, setRaters] = useState("1");
-  const [projects, setProjects] = useState("");
-  const [groups, setGroups] = useState("");
-  const [users, setUsers] = useState("");
+  const [projects, setProjects] = useState<Option[]>([]);
+  const [groups, setGroups] = useState<Option[]>([]);
+  const [users, setUsers] = useState<Option[]>([]);
   const [keys, setKeys] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,64 +32,55 @@ export default function DatasetEdit() {
     let cancelled = false;
     (async () => {
       const d = await api.get<Dataset>(`/api/datasets/${id}`);
-      const paths = await Promise.all(
-        d.source_project_ids.map((pid) => getProject(pid).then((p) => p.path_with_namespace, () => `project #${pid}`)),
+      // Show names for the stored IDs; fall back to the ID if GitLab won't say.
+      const projectOpts = await Promise.all(
+        d.source_project_ids.map((pid) =>
+          getProject(pid).then(
+            (p): Option => ({ value: String(pid), label: p.path_with_namespace }),
+            (): Option => ({ value: String(pid), label: `project #${pid}` }),
+          ),
+        ),
       );
       const userRefs = d.members.filter((m) => m.kind === "user").map((m) => Number(m.ref));
-      const usernames = await Promise.all(userRefs.map((uid) => getUser(uid).then((u) => u.username, () => `#${uid}`)));
+      const userOpts = await Promise.all(
+        userRefs.map((uid) =>
+          getUser(uid).then(
+            (u): Option => ({ value: String(uid), label: `@${u.username}` }),
+            (): Option => ({ value: String(uid), label: `user #${uid}` }),
+          ),
+        ),
+      );
       if (cancelled) return;
       setDataset(d);
       setName(d.name);
       setRaters(String(d.raters_per_mr));
-      setProjects(paths.join("\n"));
-      setGroups(d.members.filter((m) => m.kind === "group").map((m) => m.ref).join("\n"));
-      setUsers(usernames.join("\n"));
+      setProjects(projectOpts);
+      setGroups(d.members.filter((m) => m.kind === "group").map((m) => ({ value: m.ref, label: m.ref })));
+      setUsers(userOpts);
     })().catch((e) => setError(String(e)));
     return () => {
       cancelled = true;
     };
   }, [id]);
 
-  async function resolve(): Promise<{ sources: number[]; members: Member[] } | null> {
-    const sources: number[] = [];
-    for (const p of lines(projects)) {
-      const known = p.match(/^project #(\d+)$/);
-      if (known) {
-        sources.push(Number(known[1]));
-        continue;
-      }
-      try {
-        sources.push((await getProject(p)).id);
-      } catch {
-        setError(`Can't find project "${p}" on GitLab, or you don't have access to it.`);
-        return null;
-      }
-    }
-    const members: Member[] = lines(groups).map((g) => ({ kind: "group", ref: g }));
-    for (const u of lines(users)) {
-      const known = u.match(/^#(\d+)$/);
-      const found = known ? { id: Number(known[1]) } : await findUser(u.replace(/^@/, ""));
-      if (!found) {
-        setError(`Can't find user "${u}" on GitLab.`);
-        return null;
-      }
-      members.push({ kind: "user", ref: String(found.id) });
-    }
-    return { sources, members };
-  }
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (projects.length === 0) {
+      setError("Pick at least one project to take MRs from.");
+      return;
+    }
     setBusy(true);
     try {
-      const r = await resolve();
-      if (!r) return;
+      const members: Member[] = [
+        ...groups.map((g): Member => ({ kind: "group", ref: g.value })),
+        ...users.map((u): Member => ({ kind: "user", ref: u.value })),
+      ];
       const body = {
         name: name.trim(),
         raters_per_mr: Number(raters),
-        source_project_ids: r.sources,
-        members: r.members,
+        source_project_ids: projects.map((p) => Number(p.value)),
+        members,
       };
       if (editing) {
         await api.send("PATCH", `/api/datasets/${id}`, body);
@@ -115,14 +107,36 @@ export default function DatasetEdit() {
         <input id="raters" type="number" min={1} max={50} value={raters} onChange={(e) => setRaters(e.target.value)} />
 
 
-        <label htmlFor="projects">Projects (one path per line)</label>
-        <textarea id="projects" rows={3} value={projects} onChange={(e) => setProjects(e.target.value)} placeholder="acme/api" />
+        <Picker
+          id="projects"
+          label="Projects"
+          selected={projects}
+          onChange={setProjects}
+          load={async (q) => (await listMyProjects(q)).map((p) => ({ value: String(p.id), label: p.path_with_namespace }))}
+          placeholder="Search projects you're a member of"
+          emptyText="No matching projects you're a member of."
+        />
+        <p className="muted">MRs are taken from these projects.</p>
 
-        <label htmlFor="groups">Groups (one full path per line)</label>
-        <textarea id="groups" rows={2} value={groups} onChange={(e) => setGroups(e.target.value)} placeholder="acme/platform" />
-
-        <label htmlFor="users">Users (one username per line)</label>
-        <textarea id="users" rows={2} value={users} onChange={(e) => setUsers(e.target.value)} />
+        <Picker
+          id="groups"
+          label="Groups"
+          selected={groups}
+          onChange={setGroups}
+          load={async (q) => (await listMyGroups(q)).map((g) => ({ value: g.full_path, label: g.full_path }))}
+          placeholder="Search your groups"
+          emptyText="No matching groups you belong to."
+        />
+        <Picker
+          id="people"
+          label="People"
+          selected={users}
+          onChange={setUsers}
+          load={async (q) => (await searchUsers(q)).map((u) => ({ value: String(u.id), label: `@${u.username}`, hint: u.name }))}
+          placeholder="Type a name or username"
+          emptyText="Type to search people on GitLab."
+        />
+        <p className="muted">Members of these groups (and their subgroups) and these people can label. You can always label datasets you own.</p>
 
         {!editing && (
           <>

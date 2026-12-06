@@ -154,3 +154,20 @@ test("a tab with a session but no GitLab token goes straight to sign-in", async 
   expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc");
   expect(screen.queryByText("page")).toBeNull();
 });
+
+test("the header says which forge you're signed in to and links to your access", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => (url === "/api/me" ? json({ user: { id: 1, username: "alice", admin: false } }) : json([]))),
+  );
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <SignedIn>
+        <p>page</p>
+      </SignedIn>
+    </MemoryRouter>,
+  );
+  const link = await screen.findByRole("link", { name: /alice/ });
+  expect(link.getAttribute("href")).toBe("/access");
+  expect(link.textContent).toContain("gitlab.example.com");
+});

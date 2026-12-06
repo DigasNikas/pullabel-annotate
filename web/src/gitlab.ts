@@ -79,9 +79,35 @@ export function getProject(idOrPath: number | string) {
   return gl<{ id: number; path_with_namespace: string; web_url: string }>(`/projects/${encodeURIComponent(String(idOrPath))}`);
 }
 
-export async function findUser(username: string): Promise<{ id: number; username: string } | null> {
-  const users = await gl<{ id: number; username: string }[]>("/users", { username });
-  return users[0] ?? null;
+export type ProjectRef = { id: number; path_with_namespace: string; web_url: string };
+export type GroupRef = { id: number; full_path: string; web_url: string };
+export type UserRef = { id: number; username: string; name: string };
+
+const LIST_LIMIT = "100";
+
+// listMyProjects returns projects the signed-in user is a member of, most
+// recently active first, optionally filtered by a search string.
+export async function listMyProjects(search: string): Promise<ProjectRef[]> {
+  const params: Record<string, string> = { membership: "true", simple: "true", per_page: LIST_LIMIT, order_by: "last_activity_at" };
+  if (search) params.search = search;
+  const raw = await gl<ProjectRef[]>("/projects", params);
+  return raw.map(({ id, path_with_namespace, web_url }) => ({ id, path_with_namespace, web_url }));
+}
+
+// listMyGroups returns groups the signed-in user belongs to (any role).
+export async function listMyGroups(search: string): Promise<GroupRef[]> {
+  const params: Record<string, string> = { min_access_level: "10", per_page: LIST_LIMIT, order_by: "name" };
+  if (search) params.search = search;
+  const raw = await gl<GroupRef[]>("/groups", params);
+  return raw.map(({ id, full_path, web_url }) => ({ id, full_path, web_url }));
+}
+
+// searchUsers finds users by name or username. An empty query returns
+// nothing rather than listing everyone on the forge.
+export async function searchUsers(query: string): Promise<UserRef[]> {
+  if (!query) return [];
+  const raw = await gl<UserRef[]>("/users", { search: query, per_page: "20", active: "true" });
+  return raw.map(({ id, username, name }) => ({ id, username, name }));
 }
 
 export async function getUser(id: number): Promise<{ id: number; username: string }> {

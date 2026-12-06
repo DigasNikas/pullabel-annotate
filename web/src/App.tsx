@@ -4,6 +4,7 @@ import { api, setUnauthenticatedHandler, Unauthenticated, type User } from "./ap
 import { getConfig } from "./config";
 import { setUnauthorizedHandler } from "./gitlab";
 import { clearGitlabToken, gitlabToken, startLogin } from "./oauth";
+import Access from "./pages/Access";
 import AddMRs from "./pages/AddMRs";
 import Callback from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
@@ -27,6 +28,7 @@ function Pages() {
   return (
     <Routes>
       <Route path="/" element={<Datasets />} />
+      <Route path="/access" element={<Access />} />
       <Route path="/datasets/new" element={<DatasetEdit />} />
       <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
       <Route path="/datasets/:id/add" element={<AddMRs />} />
@@ -102,8 +104,10 @@ export function SignedIn({ children }: { children: ReactNode }) {
         <Link to="/" className="brand">
           Pullabel Annotate
         </Link>
-        <span className="muted">
-          {session.user.username}{" "}
+        <span className="row">
+          <Link to="/access" className="who">
+            {session.user.username} <span className="muted">on {new URL(session.cfg.forge_url).host}</span>
+          </Link>
           <button type="button" onClick={signOut}>
             Sign out
           </button>
