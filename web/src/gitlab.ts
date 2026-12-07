@@ -31,13 +31,17 @@ export type MergedMR = {
   web_url: string;
   merge_sha: string;
   changes_count: string | null;
+  description?: string;
+  head_sha?: string; // the MR's last commit, which its diff shows
 };
 
-type RawMR = Omit<MergedMR, "merge_sha" | "changes_count"> & {
+type RawMR = Omit<MergedMR, "merge_sha" | "changes_count" | "head_sha"> & {
   merge_commit_sha: string | null;
   squash_commit_sha: string | null;
   sha: string;
   changes_count?: string | null;
+  description?: string | null;
+  diff_refs?: { head_sha: string; base_sha: string; start_sha: string } | null;
 };
 
 // Fast-forward merges have no merge commit; squash merges have a squash commit.
@@ -55,10 +59,16 @@ function toMergedMR(raw: RawMR): MergedMR {
     web_url: raw.web_url,
     merge_sha: pickMergeSha(raw),
     changes_count: raw.changes_count ?? null,
+    description: raw.description ?? "",
+    head_sha: raw.diff_refs?.head_sha ?? raw.sha,
   };
 }
 
 async function gl<T>(path: string, params?: Record<string, string>): Promise<T> {
+  return (await glFetch(path, params)).json() as Promise<T>;
+}
+
+async function glFetch(path: string, params?: Record<string, string>): Promise<Response> {
   const token = gitlabToken();
   if (!token) {
     onUnauthorized();
@@ -72,7 +82,7 @@ async function gl<T>(path: string, params?: Record<string, string>): Promise<T> 
     throw new GitLabUnauthorized();
   }
   if (!res.ok) throw new GitLabError(res.status);
-  return (await res.json()) as T;
+  return res;
 }
 
 export function getProject(idOrPath: number | string) {
@@ -154,4 +164,71 @@ export async function listMergedMRs(projectId: number, f: MRFilter): Promise<Mer
 
 export async function getMR(projectId: number, iid: number): Promise<MergedMR> {
   return toMergedMR(await gl<RawMR>(`/projects/${projectId}/merge_requests/${iid}`));
+}
+
+// One file's change in an MR, as GitLab reports it. diff is a unified diff
+// without the file headers; too_large or collapsed mean GitLab left it out.
+export type FileDiff = {
+  old_path: string;
+  new_path: string;
+  diff: string;
+  new_file?: boolean;
+  renamed_file?: boolean;
+  deleted_file?: boolean;
+  too_large?: boolean;
+  collapsed?: boolean;
+  generated_file?: boolean;
+};
+
+const DIFF_PAGE = 50;
+
+// getMRDiffs returns every file's diff in an MR. GitLab before 15.7 has no
+// /diffs endpoint; /changes has the same data in one response there.
+export async function getMRDiffs(projectId: number, iid: number): Promise<FileDiff[]> {
+  const out: FileDiff[] = [];
+  try {
+    for (let page = 1; ; page++) {
+      const batch = await gl<FileDiff[]>(`/projects/${projectId}/merge_requests/${iid}/diffs`, {
+        page: String(page),
+        per_page: String(DIFF_PAGE),
+      });
+      out.push(...batch);
+      if (batch.length < DIFF_PAGE) return out;
+    }
+  } catch (e) {
+    if (!(e instanceof GitLabError && e.status === 404) || out.length) throw e;
+    const r = await gl<{ changes: FileDiff[] }>(`/projects/${projectId}/merge_requests/${iid}/changes`);
+    return r.changes;
+  }
+}
+
+// getRawFile returns a file's text at a commit, for showing more context.
+export async function getRawFile(projectId: number, path: string, ref: string): Promise<string> {
+  return (await glFetch(`/projects/${projectId}/repository/files/${encodeURIComponent(path)}/raw`, { ref })).text();
+}
+
+export type Commit = { id: string; short_id: string; title: string; author_name: string; created_at: string; web_url: string };
+
+export function getMRCommits(projectId: number, iid: number): Promise<Commit[]> {
+  return gl<Commit[]>(`/projects/${projectId}/merge_requests/${iid}/commits`, { per_page: "100" });
+}
+
+export type Note = {
+  id: number;
+  body: string;
+  author: { username: string };
+  created_at: string;
+  system: boolean;
+  resolved?: boolean;
+  position?: { new_path?: string; new_line?: number | null; old_path?: string; old_line?: number | null } | null;
+};
+export type Discussion = { id: string; notes: Note[] };
+
+// getMRDiscussions returns the MR's comment threads, without GitLab's
+// automatic notes ("added 1 commit", "approved this merge request").
+export async function getMRDiscussions(projectId: number, iid: number): Promise<Discussion[]> {
+  const all = await gl<Discussion[]>(`/projects/${projectId}/merge_requests/${iid}/discussions`, { per_page: "100" });
+  return all
+    .map((d) => ({ ...d, notes: d.notes.filter((n) => !n.system) }))
+    .filter((d) => d.notes.length > 0);
 }

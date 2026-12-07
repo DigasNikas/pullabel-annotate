@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type ItemRef } from "../api";
 import { getMR, GitLabError, GitLabUnauthorized, type MergedMR } from "../gitlab";
@@ -11,6 +11,10 @@ type View =
   | { state: "error"; message: string };
 
 const refKey = (r: ItemRef) => `${r.project_id}/${r.mr_iid}`;
+
+// The MR viewer (Markdown, diffs, syntax colouring) loads on the labeling page
+// only, so the rest of the app stays small.
+const MRView = lazy(() => import("../components/MRView").then((m) => ({ default: m.MRView })));
 
 // The stored merge SHA is what a label refers to. Link to that commit on
 // GitLab (its project URL is the MR URL without the merge request part), and
@@ -222,6 +226,7 @@ export default function Label() {
           <Link to={`/datasets/${id}/mine`}>Your labels</Link>
         </span>
       </div>
+      {/* The MR: its header (with the link to GitLab) stays at the top while you read. */}
       <section className="card mr" aria-busy={view.state === "loading"}>
         {view.state === "loading" && (
           <>
@@ -235,25 +240,28 @@ export default function Label() {
         {view.state === "noaccess" && <p>You don't have access to this MR on GitLab.</p>}
         {view.state === "ready" && (
           <>
-            <h2>{view.mr.title}</h2>
-            <p className="muted">
-              !{view.mr.iid} by {view.mr.author.username} · merged {new Date(view.mr.merged_at).toLocaleDateString()}
-              {view.mr.changes_count &&
-                ` · ${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`}
-            </p>
-            <p className="row mr-links">
-              <a href={view.mr.web_url} target="_blank" rel="noopener noreferrer">
+            <div className="mr-head">
+              <div className="mr-title">
+                <h2>{view.mr.title}</h2>
+                <p className="muted">
+                  !{view.mr.iid} by {view.mr.author.username} · merged {new Date(view.mr.merged_at).toLocaleDateString()}
+                  {view.mr.changes_count &&
+                    ` · ${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`}
+                  {current && (
+                    <>
+                      {" "}
+                      · you're labeling commit{" "}
+                      <a href={commitURL(view.mr.web_url, current.merge_sha)} target="_blank" rel="noopener noreferrer">
+                        <code>{current.merge_sha.slice(0, 7)}</code>
+                      </a>
+                    </>
+                  )}
+                </p>
+              </div>
+              <a className="button primary open-mr" href={view.mr.web_url} target="_blank" rel="noopener noreferrer">
                 <kbd>o</kbd>Open in GitLab
               </a>
-              {current && (
-                <span className="muted">
-                  You're labeling commit{" "}
-                  <a href={commitURL(view.mr.web_url, current.merge_sha)} target="_blank" rel="noopener noreferrer">
-                    <code>{current.merge_sha.slice(0, 7)}</code>
-                  </a>
-                </span>
-              )}
-            </p>
+            </div>
             {current && !sameCommit(current.merge_sha, view.mr.merge_sha) && (
               <p role="alert" className="error">
                 GitLab now reports commit <code>{view.mr.merge_sha.slice(0, 7)}</code> for this MR, not{" "}
@@ -261,29 +269,35 @@ export default function Label() {
                 <code>{current.merge_sha.slice(0, 7)}</code>: check that commit before labeling, or skip the MR.
               </p>
             )}
+            <Suspense fallback={<p className="muted mr-loading">Loading the MR viewer…</p>}>
+              <MRView key={refKey(current!)} mr={view.mr} />
+            </Suspense>
           </>
         )}
       </section>
-      {view.state === "ready" && (
-        <div className="row keys">
-          {activeKeys.map((k, i) => (
-            <button key={k.key} onClick={() => label(k.key)}>
-              {shortcutFor(i) && <kbd>{shortcutFor(i)}</kbd>}
-              {k.key}
-            </button>
-          ))}
-        </div>
-      )}
-      <p>
-        <button onClick={skip}>
-          {view.state === "ready" && <kbd>s</kbd>}Skip
-        </button>
-        {last && (
-          <button type="button" className="link" onClick={undo}>
-            <kbd>u</kbd>Undo your last answer
-          </button>
+      {/* The labels stay at the bottom of the screen, so you can label from anywhere in a long diff. */}
+      <div className="label-bar">
+        {view.state === "ready" && (
+          <div className="row keys">
+            {activeKeys.map((k, i) => (
+              <button key={k.key} onClick={() => label(k.key)}>
+                {shortcutFor(i) && <kbd>{shortcutFor(i)}</kbd>}
+                {k.key}
+              </button>
+            ))}
+          </div>
         )}
-      </p>
+        <p className="row">
+          <button onClick={skip}>
+            {view.state === "ready" && <kbd>s</kbd>}Skip
+          </button>
+          {last && (
+            <button type="button" className="link" onClick={undo}>
+              <kbd>u</kbd>Undo your last answer
+            </button>
+          )}
+        </p>
+      </div>
       {notice && <p className="muted">{notice}</p>}
       {error && <p className="error">{error}</p>}
     </>

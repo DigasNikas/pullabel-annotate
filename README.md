@@ -35,6 +35,8 @@ Label keys are free-form strings. `low` / `medium` / `high`, `1` to `4`, `featur
 
 Each MR is stored with the SHA of the commit it merged as, and every exported label carries it. A merged MR's diff no longer changes, but its title and description can be edited. The labeling page shows the MR as GitLab has it now, together with the stored commit, linked to its diff on GitLab, and warns the rater if GitLab now reports a different commit for that MR. The label always refers to the stored commit.
 
+The labeling page shows the MR itself, read from GitLab in the rater's browser with their own access: its description, its changes (a file tree with counts and a filter, inline or side-by-side diffs with syntax colouring, more context on demand, files to mark as viewed or fold), its commits and its comment threads. The **Open in GitLab** button stays at the top of the screen and the labels stay at the bottom while the rater reads. Keys: `d` switches between description and changes, `n`/`p` move between files, `o` opens the MR on GitLab.
+
 ## Security model
 
 - MR data travels from your forge straight to the rater's browser. The Pullabel server never requests MR content, and the frontend's Content Security Policy only allows connections to your forge and the Pullabel API.

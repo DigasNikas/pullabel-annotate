@@ -1,0 +1,230 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getMRCommits, getMRDiffs, getMRDiscussions, type Commit, type Discussion, type FileDiff, type MergedMR } from "../gitlab";
+import { DiffFile, fileStats, fileTitle, startsFolded, type ViewMode } from "./DiffFile";
+import { Markdown } from "./Markdown";
+
+type Tab = "description" | "changes" | "commits" | "discussions";
+type Loaded<T> = T | "loading" | { error: string };
+
+const VIEW_KEY = "pullabel.diff_view";
+
+// MRView shows an MR inside the app, the way a reviewer reads it: its
+// description, its changes (file tree, unified or side by side, coloured,
+// with more context on demand), its commits and its comment threads. All of
+// it comes from GitLab in the browser, with the rater's own access.
+// Keys: d switches between description and changes, n and p move between files.
+export function MRView({ mr }: { mr: MergedMR }) {
+  const [tab, setTab] = useState<Tab>("description");
+  const [diffs, setDiffs] = useState<Loaded<FileDiff[]> | null>(null);
+  const [commits, setCommits] = useState<Loaded<Commit[]> | null>(null);
+  const [discussions, setDiscussions] = useState<Loaded<Discussion[]> | null>(null);
+  const [mode, setMode] = useState<ViewMode>(() => (localStorage.getItem(VIEW_KEY) === "split" ? "split" : "unified"));
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [viewed, setViewed] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState("");
+  const current = useRef(0);
+  const projectBase = mr.web_url.replace(/\/-\/merge_requests\/\d+$/, "");
+
+  // Load each tab's data the first time it's opened.
+  useEffect(() => {
+    const load = <T,>(set: (v: Loaded<T>) => void, f: () => Promise<T>) => {
+      set("loading");
+      f().then(set, (e) => set({ error: String(e) }));
+    };
+    if (tab === "changes" && diffs === null)
+      load<FileDiff[]>((v) => {
+        setDiffs(v);
+        if (Array.isArray(v)) setOpen(Object.fromEntries(v.map((f) => [fileTitle(f), !startsFolded(f)])));
+      }, () => getMRDiffs(mr.project_id, mr.iid));
+    if (tab === "commits" && commits === null) load(setCommits, () => getMRCommits(mr.project_id, mr.iid));
+    if (tab === "discussions" && discussions === null) load(setDiscussions, () => getMRDiscussions(mr.project_id, mr.iid));
+  }, [tab, diffs, commits, discussions, mr.project_id, mr.iid]);
+
+  const files = Array.isArray(diffs) ? diffs : [];
+  const counts = useMemo(() => new Map(files.map((f) => [fileTitle(f), fileStats(f)])), [files]);
+  const shownFiles = files.filter((f) => fileTitle(f).toLowerCase().includes(filter.toLowerCase()));
+
+  const goTo = (i: number) => {
+    const f = shownFiles[i];
+    if (!f) return;
+    current.current = i;
+    setOpen((o) => ({ ...o, [fileTitle(f)]: true }));
+    document.getElementById(`file-${fileTitle(f)}`)?.scrollIntoView({ block: "start" });
+  };
+
+  const keys = useRef({ tab, goTo, count: shownFiles.length });
+  keys.current = { tab, goTo, count: shownFiles.length };
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
+      const k = keys.current;
+      if (e.key === "d") setTab((t) => (t === "changes" ? "description" : "changes"));
+      else if (k.tab === "changes" && e.key === "n") k.goTo(Math.min(current.current + 1, k.count - 1));
+      else if (k.tab === "changes" && e.key === "p") k.goTo(Math.max(current.current - 1, 0));
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const setView = (m: ViewMode) => {
+    setMode(m);
+    localStorage.setItem(VIEW_KEY, m);
+  };
+  const viewedCount = files.filter((f) => viewed[fileTitle(f)]).length;
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "description", label: "Description" },
+    { id: "changes", label: files.length ? `Changes (${files.length})` : "Changes" },
+    { id: "commits", label: "Commits" },
+    { id: "discussions", label: "Discussions" },
+  ];
+
+  return (
+    <div className="mr-view">
+      <div role="tablist" className="tabs" aria-label="MR">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+        <span className="muted tab-hint">
+          <kbd>d</kbd>description / changes
+        </span>
+      </div>
+
+      {tab === "description" &&
+        (mr.description ? <Markdown text={mr.description} base={projectBase} /> : <p className="muted">This MR has no description.</p>)}
+
+      {tab === "changes" && (
+        <State value={diffs} empty="This MR has no file changes.">
+          <div className="changes">
+            <nav className="file-tree" aria-label="Files">
+              <input aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <p className="muted small">
+                {viewedCount} of {files.length} viewed
+              </p>
+              <ul>
+                {shownFiles.map((f, i) => {
+                  const c = counts.get(fileTitle(f));
+                  return (
+                    <li key={fileTitle(f)} className={viewed[fileTitle(f)] ? "viewed" : undefined}>
+                      <button type="button" className="link" onClick={() => goTo(i)} title={fileTitle(f)}>
+                        {fileTitle(f).split("/").pop()}
+                      </button>
+                      <span className="counts">
+                        <span className="plus">+{c?.added ?? 0}</span> <span className="minus">−{c?.removed ?? 0}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+            <div className="file-list">
+              <div className="row diff-tools">
+                <div className="row" role="group" aria-label="Layout">
+                  <button type="button" aria-pressed={mode === "unified"} onClick={() => setView("unified")}>
+                    Inline
+                  </button>
+                  <button type="button" aria-pressed={mode === "split"} onClick={() => setView("split")}>
+                    Side by side
+                  </button>
+                </div>
+                <button type="button" onClick={() => setOpen(Object.fromEntries(files.map((f) => [fileTitle(f), true])))}>
+                  Expand all
+                </button>
+                <button type="button" onClick={() => setOpen({})}>
+                  Collapse all
+                </button>
+                <span className="muted small">
+                  <kbd>n</kbd>
+                  <kbd>p</kbd>next / previous file
+                </span>
+              </div>
+              {shownFiles.map((f) => {
+                const t = fileTitle(f);
+                return (
+                  <DiffFile
+                    key={t}
+                    file={f}
+                    projectId={mr.project_id}
+                    headSha={mr.head_sha ?? mr.merge_sha}
+                    mode={mode}
+                    open={!!open[t]}
+                    viewed={!!viewed[t]}
+                    onToggle={() => setOpen((o) => ({ ...o, [t]: !o[t] }))}
+                    onViewed={(v) => {
+                      setViewed((s) => ({ ...s, [t]: v }));
+                      setOpen((o) => ({ ...o, [t]: !v }));
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </State>
+      )}
+
+      {tab === "commits" && (
+        <State value={commits} empty="No commits to show.">
+          <ul className="commits">
+            {(Array.isArray(commits) ? commits : []).map((c) => (
+              <li key={c.id}>
+                <a href={c.web_url} target="_blank" rel="noopener noreferrer">
+                  {c.title}
+                </a>
+                <span className="muted">
+                  <code>{c.short_id}</code> {c.author_name}, {new Date(c.created_at).toLocaleDateString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </State>
+      )}
+
+      {tab === "discussions" && (
+        <State value={discussions} empty="Nobody commented on this MR.">
+          <div className="discussions">
+            {(Array.isArray(discussions) ? discussions : []).map((d) => {
+              const first = d.notes[0];
+              const where = first.position?.new_path
+                ? `${first.position.new_path}${first.position.new_line ? `, line ${first.position.new_line}` : ""}`
+                : first.position?.old_path
+                  ? `${first.position.old_path}${first.position.old_line ? `, old line ${first.position.old_line}` : ""}`
+                  : null;
+              return (
+                <article key={d.id} className="thread">
+                  <header className="row">
+                    {where && <code>{where}</code>}
+                    {first.resolved && <span className="badge">Resolved</span>}
+                  </header>
+                  {d.notes.map((n) => (
+                    <div key={n.id} className="note">
+                      <p className="muted small">
+                        @{n.author.username}, {new Date(n.created_at).toLocaleString()}
+                      </p>
+                      <Markdown text={n.body} base={projectBase} />
+                    </div>
+                  ))}
+                </article>
+              );
+            })}
+          </div>
+        </State>
+      )}
+    </div>
+  );
+}
+
+function State<T>({ value, empty, children }: { value: Loaded<T[]> | null; empty: string; children: React.ReactNode }) {
+  if (value === null || value === "loading")
+    return (
+      <div aria-busy="true">
+        <span className="sr-only">Loading from GitLab…</span>
+        <span className="skeleton w-70" />
+        <span className="skeleton w-55" />
+        <span className="skeleton w-40" />
+      </div>
+    );
+  if (!Array.isArray(value)) return <p className="error">Couldn't load this from GitLab: {value.error}</p>;
+  if (value.length === 0) return <p className="muted">{empty}</p>;
+  return <>{children}</>;
+}

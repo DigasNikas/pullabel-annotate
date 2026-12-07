@@ -8,6 +8,10 @@ import {
   listMyGroups,
   listMyProjects,
   pickMergeSha,
+  getMRCommits,
+  getMRDiffs,
+  getMRDiscussions,
+  getRawFile,
   listMembers,
   setUnauthorizedHandler,
 } from "./gitlab";
@@ -168,4 +172,59 @@ test("listMembers reads a project's or group's members, inherited ones included,
   const u2 = new URL((fetchMock.mock.calls[1] as unknown as [string])[0]);
   expect(u2.pathname).toBe("/api/v4/groups/acme%2Feng/members/all");
   expect(u2.searchParams.has("query")).toBe(false);
+});
+
+test("getMR carries the description and the head commit", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json(mr(5, "2026-06-01T00:00:00Z", { description: "Why: retries", diff_refs: { head_sha: "h1", base_sha: "b1", start_sha: "s1" } }))),
+  );
+  const got = await getMR(42, 5);
+  expect(got.description).toBe("Why: retries");
+  expect(got.head_sha).toBe("h1");
+});
+
+test("getMRDiffs reads every page of an MR's file diffs", async () => {
+  const file = (i: number) => ({ old_path: `f${i}`, new_path: `f${i}`, diff: "@@ -1 +1 @@\n-a\n+b\n", new_file: false, renamed_file: false, deleted_file: false });
+  const fetchMock = vi.fn(async (url: string) => {
+    const page = new URL(url).searchParams.get("page");
+    return json(page === "1" ? Array.from({ length: 50 }, (_, i) => file(i)) : [file(50)]);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const files = await getMRDiffs(42, 5);
+  expect(files).toHaveLength(51);
+  expect(new URL((fetchMock.mock.calls[0] as unknown as [string])[0]).pathname).toBe("/api/v4/projects/42/merge_requests/5/diffs");
+});
+
+test("getMRDiffs falls back to /changes on GitLab versions without /diffs", async () => {
+  const fetchMock = vi.fn(async (url: string) =>
+    url.includes("/diffs") ? new Response("", { status: 404 }) : json({ changes: [{ old_path: "a", new_path: "a", diff: "" }] }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  expect((await getMRDiffs(42, 5)).map((f) => f.new_path)).toEqual(["a"]);
+});
+
+test("getRawFile reads a file's text at a commit", async () => {
+  const fetchMock = vi.fn(async () => new Response("line 1\nline 2\n"));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await getRawFile(42, "cmd/main go/x.go", "h1")).toBe("line 1\nline 2\n");
+  const u = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(u.pathname).toBe("/api/v4/projects/42/repository/files/cmd%2Fmain%20go%2Fx.go/raw");
+  expect(u.searchParams.get("ref")).toBe("h1");
+});
+
+test("getMRCommits and getMRDiscussions list an MR's commits and its human comments", async () => {
+  const fetchMock = vi.fn(async (url: string) =>
+    url.includes("/commits")
+      ? json([{ id: "abc", short_id: "abc", title: "Fix", author_name: "Bo", created_at: "2026-06-01T00:00:00Z", web_url: "w" }])
+      : json([
+          { id: "d1", notes: [{ id: 1, body: "Looks risky", author: { username: "uma" }, created_at: "2026-06-01T00:00:00Z", system: false }] },
+          { id: "d2", notes: [{ id: 2, body: "added 1 commit", author: { username: "bo" }, created_at: "2026-06-01T00:00:00Z", system: true }] },
+        ]),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  expect((await getMRCommits(42, 5)).map((c) => c.title)).toEqual(["Fix"]);
+  const discussions = await getMRDiscussions(42, 5);
+  expect(discussions).toHaveLength(1);
+  expect(discussions[0].notes[0].body).toBe("Looks risky");
 });

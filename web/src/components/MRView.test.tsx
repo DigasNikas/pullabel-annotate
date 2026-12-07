@@ -1,0 +1,153 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { getMRCommits, getMRDiffs, getMRDiscussions, getRawFile, type FileDiff, type MergedMR } from "../gitlab";
+import { MRView } from "./MRView";
+
+vi.mock("../gitlab", async (orig) => ({
+  ...(await orig<typeof import("../gitlab")>()),
+  getMRDiffs: vi.fn(),
+  getRawFile: vi.fn(),
+  getMRCommits: vi.fn(),
+  getMRDiscussions: vi.fn(),
+}));
+
+const mr: MergedMR = {
+  project_id: 42,
+  iid: 7,
+  title: "Retry webhooks",
+  author: { id: 3, username: "bo" },
+  merged_at: "2026-06-01T00:00:00Z",
+  web_url: "https://gitlab.example.com/acme/api/-/merge_requests/7",
+  merge_sha: "abcdef1",
+  changes_count: "3",
+  description: "**Why**: retries were lost.\n\n<img src=x onerror=alert(1)>",
+  head_sha: "head123",
+};
+
+const files: FileDiff[] = [
+  {
+    old_path: "retry.go",
+    new_path: "retry.go",
+    diff: "@@ -1,3 +1,3 @@\n package retry\n-const max = 3\n+const max = 5\n \n@@ -10,2 +10,2 @@ func Do() {\n-\treturn nil\n+\treturn err\n }\n",
+  },
+  { old_path: "old.txt", new_path: "new.txt", renamed_file: true, diff: "" },
+  { old_path: "gone.go", new_path: "gone.go", deleted_file: true, diff: "@@ -1 +0,0 @@\n-package gone\n" },
+  { old_path: "big.json", new_path: "big.json", too_large: true, diff: "" },
+];
+
+beforeEach(() => {
+  localStorage.clear();
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.mocked(getMRDiffs).mockResolvedValue(files);
+  vi.mocked(getRawFile).mockResolvedValue(Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
+  vi.mocked(getMRCommits).mockResolvedValue([
+    { id: "c1", short_id: "c1", title: "Raise retry limit", author_name: "Bo", created_at: "2026-06-01T00:00:00Z", web_url: "w" },
+  ]);
+  vi.mocked(getMRDiscussions).mockResolvedValue([
+    {
+      id: "d1",
+      notes: [
+        {
+          id: 1,
+          body: "Is 5 enough?",
+          author: { username: "uma" },
+          created_at: "2026-06-01T00:00:00Z",
+          system: false,
+          resolved: true,
+          position: { new_path: "retry.go", new_line: 2 },
+        },
+      ],
+    },
+  ]);
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const changes = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole("tab", { name: /Changes/ }));
+  return screen.findByRole("region", { name: "retry.go" });
+};
+
+test("MRView shows the description as Markdown, never raw HTML", async () => {
+  const { container } = render(<MRView mr={mr} />);
+  expect(await screen.findByText("Why", { selector: "strong" })).toBeTruthy();
+  expect(container.querySelector("img")).toBeNull();
+});
+
+test("MRView lists the changed files with their counts and kinds", async () => {
+  render(<MRView mr={mr} />);
+  const user = userEvent.setup();
+  await changes(user);
+  const tree = screen.getByRole("navigation", { name: "Files" });
+  expect(within(tree).getByText("retry.go").closest("li")?.textContent).toMatch(/\+2.*−2/);
+  expect(within(tree).getByText(/new\.txt/)).toBeTruthy();
+  expect(screen.getByText(/renamed from old\.txt/)).toBeTruthy();
+  expect(screen.getByRole("region", { name: "gone.go" }).textContent).toMatch(/deleted/i);
+  expect(screen.getByRole("region", { name: "big.json" }).textContent).toMatch(/too large to show here/);
+});
+
+test("MRView colours the code", async () => {
+  const { container } = render(<MRView mr={mr} />);
+  await changes(userEvent.setup());
+  await waitFor(() => expect(container.querySelector(".hljs-keyword")).toBeTruthy());
+});
+
+test("MRView switches to side by side and remembers it", async () => {
+  render(<MRView mr={mr} />);
+  const user = userEvent.setup();
+  const file = await changes(user);
+  expect(within(file).getByRole("table").className).toContain("unified");
+  await user.click(screen.getByRole("button", { name: "Side by side" }));
+  expect(within(file).getByRole("table").className).toContain("split");
+  expect(localStorage.getItem("pullabel.diff_view")).toBe("split");
+});
+
+test("MRView: marking a file viewed folds it, and collapse all folds the rest", async () => {
+  render(<MRView mr={mr} />);
+  const user = userEvent.setup();
+  const file = await changes(user);
+  await user.click(within(file).getByRole("checkbox", { name: "Viewed" }));
+  expect(within(file).queryByRole("table")).toBeNull();
+  expect(screen.getByRole("navigation", { name: "Files" }).textContent).toMatch(/1 of 4 viewed/);
+  await user.click(screen.getByRole("button", { name: "Expand all" }));
+  expect(within(file).getByRole("table")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Collapse all" }));
+  expect(within(file).queryByRole("table")).toBeNull();
+});
+
+test("MRView shows more context from the file at the MR's head commit", async () => {
+  render(<MRView mr={mr} />);
+  const user = userEvent.setup();
+  const file = await changes(user);
+  await user.click(within(file).getByRole("button", { name: /Show 6 hidden lines/ }));
+  await waitFor(() => expect(getRawFile).toHaveBeenCalledWith(42, "retry.go", "head123"));
+  // The shown lines are coloured too, so their text may be split across spans.
+  await waitFor(() => expect(file.textContent).toMatch(/line 4/));
+  expect(file.textContent).toMatch(/line 9/);
+  expect(file.textContent).not.toMatch(/line 10/);
+});
+
+test("MRView keys: d switches tabs, n and p move between files", async () => {
+  render(<MRView mr={mr} />);
+  const user = userEvent.setup();
+  await user.keyboard("d");
+  await screen.findByRole("region", { name: "retry.go" });
+  await user.keyboard("n");
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  await user.keyboard("d");
+  expect(screen.getByRole("tab", { name: /Description/ }).getAttribute("aria-selected")).toBe("true");
+});
+
+test("MRView lists commits and comment threads", async () => {
+  render(<MRView mr={mr} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("tab", { name: /Commits/ }));
+  expect(await screen.findByText("Raise retry limit")).toBeTruthy();
+  await user.click(screen.getByRole("tab", { name: /Discussions/ }));
+  const thread = await screen.findByText("Is 5 enough?");
+  expect(thread.closest("article")?.textContent).toMatch(/retry\.go, line 2/);
+  expect(thread.closest("article")?.textContent).toMatch(/Resolved/);
+});

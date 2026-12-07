@@ -74,7 +74,14 @@ async (page) => {
       102: { id: 102, path_with_namespace: "payments/settlement-worker", web_url: `${FORGE}/payments/settlement-worker` },
     };
     const mrs = {
-      1482: { title: "Retry settlement webhooks with exponential backoff", author: people[1], changes: "7", project: 102 },
+      1482: {
+        title: "Retry settlement webhooks with exponential backoff",
+        author: people[1],
+        changes: "7",
+        project: 102,
+        description:
+          "Settlement webhooks from the acquirer fail about 0.4% of the time and we currently drop them.\n\n- Retry up to 5 times with exponential backoff (1s, 2s, 4s, 8s, 16s)\n- Park the event in `settlement_dlq` after the last attempt\n- Add a `webhook_retries_total` metric\n\nRolled out behind `SETTLEMENT_RETRY_ENABLED`.",
+      },
       1479: { title: "Move ledger reconciliation to the read replica", author: people[2], changes: "12", project: 101 },
       1471: { title: "Bump pg driver to 5.13", author: people[3], changes: "2", project: 101 },
     };
@@ -91,6 +98,8 @@ async (page) => {
         squash_commit_sha: null,
         sha: "4b6d3f09c41e0b7a2d84f61c3e5b0a7d9f2e8c1a",
         changes_count: m.changes,
+        description: m.description ?? "",
+        diff_refs: { head_sha: "4b6d3f09c41e0b7a2d84f61c3e5b0a7d9f2e8c1a", base_sha: "b", start_sha: "s" },
       };
     };
 
