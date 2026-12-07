@@ -153,6 +153,11 @@ func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID
 		datasetID, projectID, mrIID, raterID, key, formatTime(now)); err != nil {
 		return err
 	}
+	// One answer per rater and MR: a label replaces an earlier skip.
+	if _, err := tx.ExecContext(ctx, s.q("DELETE FROM skips WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
+		datasetID, projectID, mrIID, raterID); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -179,6 +184,11 @@ func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, ra
 			datasetID, projectID, mrIID, raterID, formatTime(now)); err != nil {
 			return err
 		}
+	}
+	// One answer per rater and MR: a skip replaces an earlier label.
+	if _, err := tx.ExecContext(ctx, s.q("DELETE FROM labels WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
+		datasetID, projectID, mrIID, raterID); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

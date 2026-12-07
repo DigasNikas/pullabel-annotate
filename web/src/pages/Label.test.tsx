@@ -226,3 +226,36 @@ test("Label warns when GitLab reports a different commit than the one stored", a
     "https://gitlab.example.com/acme/api/-/commit/abcdef1",
   );
 });
+
+test("Label: u takes back the last label and brings that MR back", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  await user.keyboard("1");
+  await screen.findByText("Title 2");
+  expect(screen.getByText(/you've labeled 1 of/)).toBeTruthy();
+  await user.keyboard("u");
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("DELETE", "/api/datasets/d1/items/42/1/label"));
+  await screen.findByText("Title 1");
+  expect(screen.getByText(/you've labeled 0 of/)).toBeTruthy();
+  // Then label it again, differently.
+  await user.keyboard("3");
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "high" }));
+});
+
+test("Label: Undo works after the last MR too, and takes back a skip", async () => {
+  setup(dataset(), [[ref(1)], []], { 1: mr(1) });
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  await user.keyboard("s");
+  await screen.findByText(/Nothing left to label/);
+  await user.click(screen.getByRole("button", { name: /Undo/ }));
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("DELETE", "/api/datasets/d1/items/42/1/skip"));
+  await screen.findByText("Title 1");
+});
+
+test("Label links to the rater's own answers", async () => {
+  setup(dataset(), [[ref(1)]], { 1: mr(1) });
+  await screen.findByText("Title 1");
+  expect(screen.getByRole("link", { name: "Your labels" }).getAttribute("href")).toBe("/datasets/d1/mine");
+});

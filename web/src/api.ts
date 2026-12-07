@@ -78,3 +78,13 @@ export type HistoryEntry = {
   kind: string;
   detail: Record<string, unknown>;
 };
+
+// One of your own answers in a dataset: a label, or a skip.
+export type Answer = {
+  project_id: number;
+  mr_iid: number;
+  merge_sha: string;
+  label: string | null;
+  skipped: boolean;
+  at: string | null;
+};

@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/auth"
 	"github.com/DigasNikas/pullabel-annotate/internal/httpx"
@@ -26,6 +28,10 @@ func (s *server) labelingRoutes(mux *http.ServeMux, req func(http.Handler) http.
 	mux.Handle("GET /api/datasets/{id}/queue", h(s.queue))
 	mux.Handle("PUT /api/datasets/{id}/items/{project_id}/{mr_iid}/label", h(s.label))
 	mux.Handle("POST /api/datasets/{id}/items/{project_id}/{mr_iid}/skip", h(s.skip))
+	// Taking an answer back, and seeing your own answers again.
+	mux.Handle("DELETE /api/datasets/{id}/items/{project_id}/{mr_iid}/label", h(s.unlabel))
+	mux.Handle("DELETE /api/datasets/{id}/items/{project_id}/{mr_iid}/skip", h(s.unskip))
+	mux.Handle("GET /api/datasets/{id}/mine", h(s.mine))
 }
 
 type itemRef struct {
@@ -146,4 +152,60 @@ func (s *server) skip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeStoreResult(w, s.st.Skip(r.Context(), d.ID, projectID, mrIID, u.ID, s.now()), http.StatusNoContent)
+}
+
+func (s *server) unlabel(w http.ResponseWriter, r *http.Request) {
+	s.takeBack(w, r, s.st.DeleteLabel)
+}
+
+func (s *server) unskip(w http.ResponseWriter, r *http.Request) {
+	s.takeBack(w, r, s.st.DeleteSkip)
+}
+
+// takeBack removes the caller's own label or skip on an MR, so it returns to
+// their queue. Removing one that isn't there is fine.
+func (s *server) takeBack(w http.ResponseWriter, r *http.Request, del func(ctx context.Context, datasetID string, projectID, mrIID, raterID int64) error) {
+	u, d, ok := s.rater(w, r)
+	if !ok {
+		return
+	}
+	projectID, mrIID, ok := itemPath(r)
+	if !ok {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid")
+		return
+	}
+	writeStoreResult(w, del(r.Context(), d.ID, projectID, mrIID, u.ID), http.StatusNoContent)
+}
+
+type answerJSON struct {
+	ProjectID int64      `json:"project_id"`
+	MRIID     int64      `json:"mr_iid"`
+	MergeSHA  string     `json:"merge_sha"`
+	Label     *string    `json:"label"`
+	Skipped   bool       `json:"skipped"`
+	At        *time.Time `json:"at"`
+}
+
+// mine lists the caller's own labels and skips, newest first. Never anyone
+// else's: that would break blind labeling.
+func (s *server) mine(w http.ResponseWriter, r *http.Request) {
+	u, d, ok := s.rater(w, r)
+	if !ok {
+		return
+	}
+	answers, err := s.st.Answers(r.Context(), d.ID, u.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := make([]answerJSON, 0, len(answers))
+	for _, a := range answers {
+		j := answerJSON{ProjectID: a.ProjectID, MRIID: a.MRIID, MergeSHA: a.MergeSHA, Skipped: a.Skipped, At: a.At}
+		if !a.Skipped {
+			key := a.Key
+			j.Label = &key
+		}
+		out = append(out, j)
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 }

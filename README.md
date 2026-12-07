@@ -17,7 +17,7 @@ Pullabel Annotate never stores MR content. It stores which MR was labeled, by wh
 1. A dataset owner picks the source repos, the label keys, and the raters: GitLab groups and individual people.
 2. The owner adds merged MRs to the dataset, in as many rounds as they like. Each round searches the source repos by merge date range and target branch, then adds every match or a random sample.
 3. Every rater labels every MR once. Raters open their queue. Each item shows the MR's metadata and links to it on GitLab. They pick a key and move to the next one.
-4. Labeling is blind. Raters never see each other's labels, so nobody anchors on a colleague's answer.
+4. Labeling is blind. Raters never see each other's labels, so nobody anchors on a colleague's answer. They can change their own answers at any time.
 5. The owner exports the raw labels, one row per rater per MR.
 
 Label keys are free-form strings. `low` / `medium` / `high`, `1` to `4`, `feature` / `bugfix` / `refactor`: Pullabel Annotate doesn't care and doesn't interpret them. It computes no consensus, assumes no ordering, and writes nothing back to your forge. Whatever consumes the dataset decides what the labels mean.
@@ -79,7 +79,7 @@ Every row has the same fields. A label row has `label` and `labeled_at`; a skip 
 
 `merge_sha` is the commit that landed on the target branch: the merge commit when there is one (including squash merges that also create a merge commit), otherwise the squash commit, otherwise, for fast-forward merges, the MR's head commit.
 
-Each label row holds the rater's current label for that MR. The labeling page never asks for the same MR twice, but the API accepts a new label for an MR already labeled, and it replaces the earlier one and its `labeled_at`. A label stays in the export after its key is retired.
+Each rater has one answer per MR, and the export holds their current one. Raters can change their mind: **Undo** (`u`) on the labeling page takes back the last answer, and **Your labels** lists all of their own answers, where they can pick another label, label something they skipped, or take an answer back so the MR returns to their queue. A changed answer replaces the earlier one, and `labeled_at` or `skipped_at` is the time of the latest. A label stays in the export after its key is retired.
 
 Format 1 had label rows only, without the `skipped` and `skipped_at` fields.
 

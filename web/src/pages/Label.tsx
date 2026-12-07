@@ -31,6 +31,8 @@ export default function Label() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const busy = useRef(false);
+  // The last answer given on this page, so it can be taken back with Undo.
+  const [last, setLast] = useState<{ ref: ItemRef; kind: "label" | "skip" } | null>(null);
   const mrCache = useRef(new Map<string, Promise<MergedMR>>());
 
   const fetchMR = useCallback((r: ItemRef) => {
@@ -104,18 +106,42 @@ export default function Label() {
   const current = queue?.[0];
   const itemPath = current ? `/api/datasets/${id}/items/${current.project_id}/${current.mr_iid}` : "";
   const skip = useCallback(() => {
-    if (itemPath) act(() => api.send("POST", `${itemPath}/skip`));
-  }, [act, itemPath]);
+    if (!itemPath || !current) return;
+    const ref = current;
+    act(async () => {
+      await api.send("POST", `${itemPath}/skip`);
+      setLast({ ref, kind: "skip" });
+    });
+  }, [act, itemPath, current]);
   const label = useCallback(
     (key: string) => {
-      if (!itemPath) return;
+      if (!itemPath || !current) return;
+      const ref = current;
       act(async () => {
         await api.send("PUT", `${itemPath}/label`, { key });
         setDataset((d) => d && { ...d, progress: { ...d.progress, mine: d.progress.mine + 1 } });
+        setLast({ ref, kind: "label" });
       });
     },
-    [act, itemPath],
+    [act, itemPath, current],
   );
+  // undo takes back the last answer and puts that MR in front again.
+  const undo = useCallback(async () => {
+    if (!last || busy.current) return;
+    busy.current = true;
+    setError(null);
+    setNotice(null);
+    try {
+      await api.send("DELETE", `/api/datasets/${id}/items/${last.ref.project_id}/${last.ref.mr_iid}/${last.kind}`);
+      if (last.kind === "label") setDataset((d) => d && { ...d, progress: { ...d.progress, mine: d.progress.mine - 1 } });
+      setQueue((q) => [last.ref, ...(q ?? []).filter((r) => refKey(r) !== refKey(last.ref))]);
+      setLast(null);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      busy.current = false;
+    }
+  }, [last, id]);
 
   useEffect(() => {
     if (!current || !dataset) return;
@@ -142,14 +168,15 @@ export default function Label() {
 
   const activeKeys = dataset?.keys.filter((k) => !k.retired) ?? [];
 
-  // Keyboard: 1-9 label, s skip, o open on GitLab.
-  const handlers = useRef({ label, skip, view, activeKeys });
-  handlers.current = { label, skip, view, activeKeys };
+  // Keyboard: 1-9 label, s skip, u undo, o open on GitLab.
+  const handlers = useRef({ label, skip, undo, view, activeKeys });
+  handlers.current = { label, skip, undo, view, activeKeys };
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
       const h = handlers.current;
       if (e.key === "s") h.skip();
+      else if (e.key === "u") h.undo();
       else if (e.key === "o" && h.view.state === "ready") window.open(h.view.mr.web_url, "_blank", "noopener");
       else if (h.view.state === "ready" && /^[1-9]$/.test(e.key)) {
         const k = h.activeKeys[Number(e.key) - 1];
@@ -171,7 +198,15 @@ export default function Label() {
             ? `You've labeled all ${dataset.progress.items} MRs.`
             : `Nothing left to label. You labeled ${dataset.progress.mine} of ${dataset.progress.items} MRs and skipped the rest.`}
         </p>
-        <Link to="/">Back to datasets</Link>
+        <p className="row">
+          {last && (
+            <button type="button" className="link" onClick={undo}>
+            <kbd>u</kbd>Undo your last answer
+          </button>
+          )}
+          <Link to={`/datasets/${id}/mine`}>Your labels</Link>
+          <Link to="/">Back to datasets</Link>
+        </p>
       </>
     );
 
@@ -180,7 +215,8 @@ export default function Label() {
       <div className="label-head">
         <h1>{dataset.name}</h1>
         <span className="muted count">
-          you've labeled {dataset.progress.mine} of {dataset.progress.items}
+          you've labeled {dataset.progress.mine} of {dataset.progress.items} ·{" "}
+          <Link to={`/datasets/${id}/mine`}>Your labels</Link>
         </span>
       </div>
       <section className="card mr" aria-busy={view.state === "loading"}>
@@ -239,6 +275,11 @@ export default function Label() {
         <button onClick={skip}>
           {view.state === "ready" && <kbd>s</kbd>}Skip
         </button>
+        {last && (
+          <button type="button" className="link" onClick={undo}>
+            <kbd>u</kbd>Undo your last answer
+          </button>
+        )}
       </p>
       {notice && <p className="muted">{notice}</p>}
       {error && <p className="error">{error}</p>}
