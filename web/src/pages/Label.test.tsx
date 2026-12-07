@@ -187,7 +187,7 @@ test("Label tells the rater when an item filled up meanwhile and reloads keys", 
 });
 
 test("Label ignores a second keypress while the queue refills", async () => {
-  let releaseQueue: (v: { items: ItemRef[] }) => void = () => {};
+  let releaseQueue: ((v: { items: ItemRef[] }) => void) | null = null;
   setup(dataset(), [[ref(1)]], { 1: mr(1), 2: mr(2) });
   await screen.findByText("Title 1");
   vi.mocked(api.get).mockImplementation(async (path: string) => {
@@ -198,7 +198,8 @@ test("Label ignores a second keypress while the queue refills", async () => {
   await user.keyboard("1");
   await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
   await user.keyboard("3");
-  releaseQueue({ items: [ref(2)] });
+  await waitFor(() => expect(releaseQueue).not.toBeNull());
+  releaseQueue!({ items: [ref(2)] });
   await screen.findByText("Title 2");
   expect(api.send).toHaveBeenCalledTimes(1);
   expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "low" });
@@ -259,4 +260,30 @@ test("Label links to the rater's own answers", async () => {
   setup(dataset(), [[ref(1)]], { 1: mr(1) });
   await screen.findByText("Title 1");
   expect(screen.getByRole("link", { name: "Your labels" }).getAttribute("href")).toBe("/datasets/d1/mine");
+});
+
+test("Label shows which label was chosen before moving on, and confirms it", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  await userEvent.setup().keyboard("2");
+  // The pressed tape is marked while the answer is saved; the MR is still on screen.
+  const chosen = await screen.findByRole("button", { name: /medium/, pressed: true });
+  expect(chosen.className).toContain("chosen");
+  expect(screen.getByText("Title 1")).toBeTruthy();
+  await screen.findByText("Title 2");
+  expect(screen.getByRole("status").textContent).toMatch(/!1 labeled medium/);
+});
+
+test("Label confirms a skip too", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  await userEvent.setup().keyboard("s");
+  await screen.findByText("Title 2");
+  expect(screen.getByRole("status").textContent).toMatch(/!1 skipped/);
+});
+
+test("Label links back to the datasets", async () => {
+  setup(dataset(), [[ref(1)]], { 1: mr(1) });
+  await screen.findByText("Title 1");
+  expect(screen.getByRole("link", { name: /Datasets/ }).getAttribute("href")).toBe("/");
 });

@@ -41,6 +41,8 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
   const [mergedBefore, setMergedBefore] = useState("");
   const [targetBranch, setTargetBranch] = useState("");
   const [branchTouched, setBranchTouched] = useState(false);
+  // The default branch the projects share, and their names, for the hint.
+  const [defaultBranch, setDefaultBranch] = useState<{ branch: string; projects: string[] } | null>(null);
   const [found, setFound] = useState<Found | null>(null);
   const [sampling, setSampling] = useState<Sampling>("all");
   const [howMany, setHowMany] = useState("100");
@@ -57,12 +59,21 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
   // Start the target branch at the projects' default branch, when they share
   // one and the user hasn't typed their own.
   useEffect(() => {
-    if (branchTouched || !projectKey) return;
+    if (!projectKey) return;
     let cancelled = false;
-    Promise.all(projectKey.split(",").map((id) => getProject(Number(id)).then((p) => p.default_branch ?? "", () => "")))
-      .then((branches) => {
-        const shared = branches.every((b) => b && b === branches[0]) ? branches[0] : "";
-        if (!cancelled) setTargetBranch(shared);
+    Promise.all(
+      projectKey.split(",").map((id) =>
+        getProject(Number(id)).then(
+          (p) => ({ name: p.path_with_namespace, branch: p.default_branch ?? "" }),
+          () => ({ name: "", branch: "" }),
+        ),
+      ),
+    )
+      .then((ps) => {
+        if (cancelled) return;
+        const shared = ps.every((p) => p.branch && p.branch === ps[0].branch) ? ps[0].branch : "";
+        setDefaultBranch(shared ? { branch: shared, projects: ps.map((p) => p.name) } : null);
+        if (!branchTouched) setTargetBranch(shared);
       })
       .catch(() => {});
     return () => {
@@ -182,9 +193,17 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
               setTargetBranch(e.target.value);
             }}
             placeholder="any branch"
+            aria-describedby="branch-hint"
           />
         </div>
       </div>
+      <p id="branch-hint" className="muted small branch-hint">
+        {!targetBranch.trim()
+          ? "Searching every branch."
+          : defaultBranch && targetBranch.trim() === defaultBranch.branch
+            ? `${defaultBranch.branch} is the default branch of ${listNames(defaultBranch.projects)}. Clear it to search every branch.`
+            : `Only MRs merged into ${targetBranch.trim()}.`}
+      </p>
       <p>
         <button type="button" onClick={find} disabled={busy || selected.length === 0}>
           {busy ? "Searching GitLab…" : "Find merged MRs"}
@@ -294,3 +313,10 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
 type Sampling = "all" | "random" | "manual";
 
 const mrKey = (m: MergedMR) => `${m.project_id}:${m.iid}`;
+
+function listNames(names: string[]) {
+  const n = names.filter(Boolean);
+  if (n.length === 0) return "these projects";
+  if (n.length === 1) return n[0];
+  return `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+}

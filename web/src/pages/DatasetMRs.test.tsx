@@ -232,6 +232,10 @@ test("the target branch starts as the projects' default branch", async () => {
   renderAt("/datasets/d1/edit");
   const user = userEvent.setup();
   await waitFor(() => expect((screen.getByLabelText("Target branch") as HTMLInputElement).value).toBe("trunk"));
+  expect(screen.getByText(/trunk is the default branch of acme\/p42/)).toBeTruthy();
+  await user.clear(screen.getByLabelText("Target branch"));
+  expect(screen.getByText(/Searching every branch/)).toBeTruthy();
+  await user.type(screen.getByLabelText("Target branch"), "trunk");
   await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/2 merged MRs found/);
   expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ targetBranch: "trunk" }));

@@ -12,6 +12,17 @@ type View =
 
 const refKey = (r: ItemRef) => `${r.project_id}/${r.mr_iid}`;
 
+const SKIP = "\u0000skip"; // can't clash with a label key
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// pauses says how long the chosen label stays on screen before the card
+// leaves, and how long leaving takes. Shorter when the user asks for less motion.
+function pauses() {
+  const reduce = typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return reduce ? { hold: 120, out: 0 } : { hold: 380, out: 170 };
+}
+
 // The MR viewer (Markdown, diffs, syntax colouring) loads on the labeling page
 // only, so the rest of the app stays small.
 const MRView = lazy(() => import("../components/MRView").then((m) => ({ default: m.MRView })));
@@ -35,6 +46,19 @@ export default function Label() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const busy = useRef(false);
+  // Feedback while an answer is saved: the chosen tape (or SKIP), then the
+  // card leaving, then a line saying what was saved.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  // Leaving the page during the pause must not go on to fetch the next MR.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   // The last answer given on this page, so it can be taken back with Undo.
   const [last, setLast] = useState<{ ref: ItemRef; kind: "label" | "skip" } | null>(null);
   const mrCache = useRef(new Map<string, Promise<MergedMR>>());
@@ -79,16 +103,23 @@ export default function Label() {
   // presses are ignored until the next item is on screen, so a quick second
   // press can't relabel the item just answered.
   const act = useCallback(
-    async (op: () => Promise<unknown>) => {
+    async (op: () => Promise<unknown>, choice: string, done: string) => {
       if (busy.current) return;
       busy.current = true;
       setError(null);
       setNotice(null);
+      setSaved(null);
+      setChosen(choice);
+      const { hold, out } = pauses();
       try {
-        await op();
+        // Keep the choice on screen for a moment even when the server is quick.
+        await Promise.all([op(), wait(hold)]);
+        if (!alive.current) return;
+        setSaved(done);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) {
           setError(String(e));
+          setChosen(null);
           busy.current = false;
           return;
         }
@@ -96,11 +127,17 @@ export default function Label() {
         setNotice("That label wasn't saved: the key was retired. The keys have been reloaded.");
         api.get<Dataset>(`/api/datasets/${id}`).then(setDataset, () => {});
       }
+      if (!alive.current) return;
+      setLeaving(true);
+      await wait(out);
+      if (!alive.current) return;
       try {
         await next();
       } catch (e) {
         setError(String(e));
       } finally {
+        setChosen(null);
+        setLeaving(false);
         busy.current = false;
       }
     },
@@ -114,21 +151,29 @@ export default function Label() {
     const ref = current;
     // Tell the server when the rater couldn't open the MR, for the owner's progress view.
     const noAccess = view.state === "noaccess";
-    act(async () => {
-      if (noAccess) await api.send("POST", `${itemPath}/skip`, { reason: "no_access" });
-      else await api.send("POST", `${itemPath}/skip`);
-      setLast({ ref, kind: "skip" });
-    });
+    act(
+      async () => {
+        if (noAccess) await api.send("POST", `${itemPath}/skip`, { reason: "no_access" });
+        else await api.send("POST", `${itemPath}/skip`);
+        setLast({ ref, kind: "skip" });
+      },
+      SKIP,
+      `!${ref.mr_iid} skipped`,
+    );
   }, [act, itemPath, current, view.state]);
   const label = useCallback(
     (key: string) => {
       if (!itemPath || !current) return;
       const ref = current;
-      act(async () => {
-        await api.send("PUT", `${itemPath}/label`, { key });
-        setDataset((d) => d && { ...d, progress: { ...d.progress, mine: d.progress.mine + 1 } });
-        setLast({ ref, kind: "label" });
-      });
+      act(
+        async () => {
+          await api.send("PUT", `${itemPath}/label`, { key });
+          setDataset((d) => d && { ...d, progress: { ...d.progress, mine: d.progress.mine + 1 } });
+          setLast({ ref, kind: "label" });
+        },
+        key,
+        `!${ref.mr_iid} labeled ${key}`,
+      );
     },
     [act, itemPath, current],
   );
@@ -142,6 +187,7 @@ export default function Label() {
       await api.send("DELETE", `/api/datasets/${id}/items/${last.ref.project_id}/${last.ref.mr_iid}/${last.kind}`);
       if (last.kind === "label") setDataset((d) => d && { ...d, progress: { ...d.progress, mine: d.progress.mine - 1 } });
       setQueue((q) => [last.ref, ...(q ?? []).filter((r) => refKey(r) !== refKey(last.ref))]);
+      setSaved(`Took back your answer for !${last.ref.mr_iid}`);
       setLast(null);
     } catch (e) {
       setError(String(e));
@@ -220,14 +266,19 @@ export default function Label() {
   return (
     <>
       <div className="label-head">
-        <h1>{dataset.name}</h1>
+        <div>
+          <Link to="/" className="back">
+            ← Datasets
+          </Link>
+          <h1>{dataset.name}</h1>
+        </div>
         <span className="muted count">
           you've labeled {dataset.progress.mine} of {dataset.progress.items} ·{" "}
           <Link to={`/datasets/${id}/mine`}>Your labels</Link>
         </span>
       </div>
       {/* The MR: its header (with the link to GitLab) stays at the top while you read. */}
-      <section className="card mr" aria-busy={view.state === "loading"}>
+      <section key={refKey(current)} className={`card mr${leaving ? " leaving" : ""}`} aria-busy={view.state === "loading"}>
         {view.state === "loading" && (
           <>
             <span className="sr-only">Loading MR from GitLab…</span>
@@ -280,7 +331,12 @@ export default function Label() {
         {view.state === "ready" && (
           <div className="row keys">
             {activeKeys.map((k, i) => (
-              <button key={k.key} onClick={() => label(k.key)}>
+              <button
+                key={k.key}
+                onClick={() => label(k.key)}
+                aria-pressed={chosen === k.key ? true : undefined}
+                className={chosen === k.key ? "chosen" : chosen ? "dimmed" : undefined}
+              >
                 {shortcutFor(i) && <kbd>{shortcutFor(i)}</kbd>}
                 {k.key}
               </button>
@@ -288,9 +344,18 @@ export default function Label() {
           </div>
         )}
         <p className="row">
-          <button onClick={skip}>
+          <button
+            onClick={skip}
+            aria-pressed={chosen === SKIP ? true : undefined}
+            className={chosen === SKIP ? "chosen-skip" : chosen ? "dimmed" : undefined}
+          >
             {view.state === "ready" && <kbd>s</kbd>}Skip
           </button>
+          {saved && (
+            <span role="status" key={saved} className="saved">
+              <span aria-hidden="true">✓</span> {saved}
+            </span>
+          )}
           {last && (
             <button type="button" className="link" onClick={undo}>
               <kbd>u</kbd>Undo your last answer
