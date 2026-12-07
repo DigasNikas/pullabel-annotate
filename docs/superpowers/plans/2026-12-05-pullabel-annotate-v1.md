@@ -1,5 +1,7 @@
 # Pullabel Annotate v1 Implementation Plan
 
+> **Superseded.** This is the plan the first version was built from, kept as a record. The product changed during the build, and `README.md` describes how it works now. In particular: there's no `raters_per_mr` (every rater labels every MR once), no `exclude_authors` (authors label their own MRs), dataset owners label only if they're listed as raters, raters come from a list of GitLab groups and people, and sign-in also accepts a read-only personal access token.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A self-hosted web app where a team defines label keys, queues merged GitLab MRs, labels them blindly with N raters each, and exports raw labels as JSONL, without the server ever requesting or storing MR content.
