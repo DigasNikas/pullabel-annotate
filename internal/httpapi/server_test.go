@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -33,6 +34,24 @@ func TestOriginGuard(t *testing.T) {
 				t.Fatalf("status %d, want %d", res.StatusCode, c.want)
 			}
 		})
+	}
+}
+
+// Opening the app at another address than PUBLIC_URL (localhost while it is
+// configured for a public host, say) is a setup mistake, and the error says so.
+func TestOriginGuardNamesPublicURL(t *testing.T) {
+	ts, _, _ := newTestServer(t)
+	r, _ := http.NewRequest("POST", ts.URL+"/api/session", strings.NewReader(`{}`))
+	r.Header.Set("Origin", "http://localhost:8080")
+	r.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 403 || !strings.Contains(string(b), "https://pullabel.example.com") {
+		t.Fatalf("status %d, body %s", res.StatusCode, b)
 	}
 }
 

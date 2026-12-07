@@ -38,28 +38,30 @@ export default function SignIn() {
   })}`;
 
   return (
-    <main>
+    <main className="signin">
       <h1>Sign in to Pullabel Annotate</h1>
       {cfg.client_id && (
-        <p>
-          <button type="button" className="primary" onClick={() => startOAuth(cfg, returnToAfterSignIn())}>
+        <>
+          <button type="button" className="primary wide" onClick={() => startOAuth(cfg, returnToAfterSignIn())}>
             Sign in with GitLab
           </button>
-        </p>
+          <p className="or muted">or paste a personal access token</p>
+        </>
       )}
-      {cfg.client_id && <p className="muted">or paste a personal access token:</p>}
       <form onSubmit={submit}>
-        <label>
-          Personal access token
-          <input
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            required
-          />
-        </label>
-        <p className="muted">
+        <label htmlFor="pat">Personal access token</label>
+        <input
+          id="pat"
+          className="token"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="glpat-…"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          required
+        />
+        <p className="muted small">
           Use a token with only the <code>read_api</code> scope.{" "}
           <a href={createURL} target="_blank" rel="noreferrer">
             Create a token on GitLab
@@ -67,8 +69,8 @@ export default function SignIn() {
           . It stays in this browser tab; the Pullabel server uses it once to look up who you are and doesn't keep it.
         </p>
         {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={busy || !token.trim()}>
-          Sign in
+        <button type="submit" className="primary wide" disabled={busy || !token.trim()}>
+          Sign in with token
         </button>
       </form>
     </main>

@@ -78,8 +78,13 @@ func originGuard(cfg config.Config, next http.Handler) http.Handler {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
 		default:
 			mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-			if mt != "application/json" || r.Header.Get("Origin") != cfg.PublicURL {
+			if mt != "application/json" {
 				httpx.WriteError(w, http.StatusForbidden, "forbidden")
+				return
+			}
+			if origin := r.Header.Get("Origin"); origin != cfg.PublicURL {
+				// Usually the app opened at another address than PUBLIC_URL.
+				httpx.WriteError(w, http.StatusForbidden, "this server only accepts requests from "+cfg.PublicURL+"; open the app there")
 				return
 			}
 		}

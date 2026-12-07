@@ -36,7 +36,7 @@ test("signs in with a pasted token and returns to the page", async () => {
   show();
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Personal access token"), "glpat-1");
-  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.click(screen.getByRole("button", { name: "Sign in with token" }));
   await screen.findByText("landed");
 });
 
@@ -53,7 +53,7 @@ test("explains a token that can do more than read", async () => {
   show();
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Personal access token"), "glpat-api");
-  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.click(screen.getByRole("button", { name: "Sign in with token" }));
   await screen.findByText(/only the read_api scope/);
   expect((screen.getByLabelText("Personal access token") as HTMLInputElement).value).toBe("");
 });
