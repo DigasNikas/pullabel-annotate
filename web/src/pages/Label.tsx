@@ -12,6 +12,15 @@ type View =
 
 const refKey = (r: ItemRef) => `${r.project_id}/${r.mr_iid}`;
 
+// The stored merge SHA is what a label refers to. Link to that commit on
+// GitLab (its project URL is the MR URL without the merge request part), and
+// compare it with what GitLab reports now; SHAs may be stored abbreviated.
+const commitURL = (mrURL: string, sha: string) => mrURL.replace(/\/-\/merge_requests\/\d+$/, `/-/commit/${sha}`);
+const sameCommit = (a: string, b: string) => {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return x.startsWith(y) || y.startsWith(x);
+};
+
 // Label shows one MR at a time. MR details come from GitLab in the browser;
 // only the chosen key goes to the server. Other raters' labels are never shown.
 export default function Label() {
@@ -193,11 +202,26 @@ export default function Label() {
               {view.mr.changes_count &&
                 ` · ${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`}
             </p>
-            <p>
+            <p className="row mr-links">
               <a href={view.mr.web_url} target="_blank" rel="noopener noreferrer">
                 <kbd>o</kbd>Open in GitLab
               </a>
+              {current && (
+                <span className="muted">
+                  You're labeling commit{" "}
+                  <a href={commitURL(view.mr.web_url, current.merge_sha)} target="_blank" rel="noopener noreferrer">
+                    <code>{current.merge_sha.slice(0, 7)}</code>
+                  </a>
+                </span>
+              )}
             </p>
+            {current && !sameCommit(current.merge_sha, view.mr.merge_sha) && (
+              <p role="alert" className="error">
+                GitLab now reports commit <code>{view.mr.merge_sha.slice(0, 7)}</code> for this MR, not{" "}
+                <code>{current.merge_sha.slice(0, 7)}</code> as when it was added. Your label refers to{" "}
+                <code>{current.merge_sha.slice(0, 7)}</code>: check that commit before labeling, or skip the MR.
+              </p>
+            )}
           </>
         )}
       </section>

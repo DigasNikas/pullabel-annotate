@@ -207,3 +207,22 @@ test("Label says when you've labeled everything", async () => {
   setup(dataset({ progress: { items: 2, mine: 2, raters: 1 } }), [[]], {});
   await screen.findByText(/You've labeled all 2 MRs/);
 });
+
+test("Label shows the commit being labeled, linked to its diff on GitLab", async () => {
+  const sha = "4b6d3f09c41e0b7a2d84f61c3e5b0a7d9f2e8c1a";
+  setup(dataset(), [[{ project_id: 42, mr_iid: 1, merge_sha: sha }]], { 1: { ...mr(1), merge_sha: sha } });
+  const link = await screen.findByRole("link", { name: /4b6d3f0/ });
+  expect(link.getAttribute("href")).toBe(`https://gitlab.example.com/acme/api/-/commit/${sha}`);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("Label warns when GitLab reports a different commit than the one stored", async () => {
+  setup(dataset(), [[ref(1)]], { 1: { ...mr(1), merge_sha: "9999999aaaa" } });
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toMatch(/abcdef1/);
+  expect(alert.textContent).toMatch(/9999999/);
+  // The link still points at the stored commit: that's what the label refers to.
+  expect(screen.getByRole("link", { name: /abcdef1/ }).getAttribute("href")).toBe(
+    "https://gitlab.example.com/acme/api/-/commit/abcdef1",
+  );
+});

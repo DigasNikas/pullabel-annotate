@@ -31,7 +31,7 @@ Label keys are free-form strings. `low` / `medium` / `high`, `1` to `4`, `featur
 | Rater's forge user ID, chosen key, timestamp | File paths, branch names |
 | How each MR entered the dataset (all or random sample) | Forge access tokens |
 
-Each MR is stored with the SHA of the commit it merged as, and every exported label carries it. A merged MR's diff no longer changes, but its title and description can be edited, and the labeling page shows the MR as GitLab has it at that moment; it doesn't yet show the stored SHA or check it against GitLab. To see exactly what a label refers to, open the commit by its SHA.
+Each MR is stored with the SHA of the commit it merged as, and every exported label carries it. A merged MR's diff no longer changes, but its title and description can be edited. The labeling page shows the MR as GitLab has it now, together with the stored commit, linked to its diff on GitLab, and warns the rater if GitLab now reports a different commit for that MR. The label always refers to the stored commit.
 
 ## Security model
 
