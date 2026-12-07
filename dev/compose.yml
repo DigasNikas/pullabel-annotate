@@ -1,0 +1,77 @@
+# Development containers. Nothing here is used in production.
+# Run through the Makefile (`make help`).
+name: pullabel-dev
+
+x-user: &user
+  user: "${PULLABEL_UID:-1000}:${PULLABEL_GID:-1000}"
+
+services:
+  go:
+    image: golang:1.27
+    <<: *user
+    working_dir: /src
+    environment:
+      HOME: /tmp
+      GOMODCACHE: /cache/mod
+      GOCACHE: /cache/build
+      GOFLAGS: -buildvcs=false
+      PULLABEL_TEST_POSTGRES_URL: postgres://pullabel:pullabel@postgres:5432/pullabel_test?sslmode=disable
+    volumes:
+      - ..:/src
+      - ../.cache/go:/cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  node:
+    image: node:24
+    <<: *user
+    working_dir: /src/web
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/.npm
+      npm_config_update_notifier: "false"
+    volumes:
+      - ..:/src
+
+  app:
+    image: golang:1.27
+    <<: *user
+    working_dir: /src
+    command: ["sh", "-c", "go build -o /tmp/pullabel ./cmd/pullabel && exec /tmp/pullabel"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOME: /tmp
+      GOMODCACHE: /cache/mod
+      GOCACHE: /cache/build
+      GOFLAGS: -buildvcs=false
+      DATABASE_URL: postgres://pullabel:pullabel@postgres:5432/pullabel?sslmode=disable
+      PUBLIC_URL: http://localhost:8080
+    ports:
+      - "8080:8080"
+    volumes:
+      - ..:/src
+      - ../.cache/go:/cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: pullabel
+      POSTGRES_PASSWORD: pullabel
+      POSTGRES_DB: pullabel
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pullabel -d pullabel"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

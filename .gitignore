@@ -1,0 +1,9 @@
+/.superpowers/
+/.claude/
+/pullabel
+/dev/.env
+/web/node_modules/
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+/.cache/
+/web/*.tsbuildinfo

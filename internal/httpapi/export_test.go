@@ -1,0 +1,71 @@
+package httpapi
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DigasNikas/pullabel-annotate/internal/store"
+)
+
+func TestExportOwnerOnly(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	path := "/api/datasets/" + d.ID + "/export"
+	if code := login(200, "uma", nil, false).json("GET", path, nil, nil); code != 403 {
+		t.Fatalf("rater export %d", code)
+	}
+	if code := login(500, "ada", nil, true).json("GET", path, nil, nil); code != 200 {
+		t.Fatalf("admin export %d", code)
+	}
+}
+
+func TestExportRows(t *testing.T) {
+	_, st, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	ctx := context.Background()
+	st.AddItems(ctx, d.ID, []store.Item{
+		{ProjectID: 42, MRIID: 7, MergeSHA: "abcdef1", SampledBy: "random"},
+		{ProjectID: 42, MRIID: 8, MergeSHA: "abcdef2", SampledBy: "manual"},
+	})
+	at := time.Date(2026, 11, 30, 14, 2, 11, 500, time.UTC)
+	for _, l := range []struct {
+		iid, rater int64
+		key        string
+	}{{7, 1, "low"}, {7, 2, "high"}, {8, 1, "medium"}, {8, 2, "low"}} {
+		if err := st.SetLabel(ctx, d.ID, 42, l.iid, l.rater, l.key, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := owner.do("GET", "/api/datasets/"+d.ID+"/export", nil)
+	if ct := res.Header.Get("Content-Type"); ct != "application/x-ndjson" {
+		t.Errorf("content-type %q", ct)
+	}
+	if cd := res.Header.Get("Content-Disposition"); cd != `attachment; filename="`+d.ID+`.jsonl"` {
+		t.Errorf("content-disposition %q", cd)
+	}
+	lines := strings.Split(strings.TrimRight(readBody(t, res), "\n"), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("lines = %d: %q", len(lines), lines)
+	}
+	want := `{"format":1,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","rater":"gitlab:1","label":"low","labeled_at":"2026-11-30T14:02:11Z","sampled_by":"random"}`
+	if lines[0] != want {
+		t.Fatalf("line 0 =\n%s\nwant\n%s", lines[0], want)
+	}
+	if !strings.Contains(lines[3], `"mr_iid":8`) || !strings.Contains(lines[3], `"rater":"gitlab:2"`) || !strings.Contains(lines[3], `"sampled_by":"manual"`) {
+		t.Fatalf("line 3 = %s", lines[3])
+	}
+}
+
+func TestExportEmpty(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	res := owner.do("GET", "/api/datasets/"+d.ID+"/export", nil)
+	if body := readBody(t, res); res.StatusCode != 200 || body != "" {
+		t.Fatalf("status %d body %q", res.StatusCode, body)
+	}
+}

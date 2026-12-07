@@ -4,7 +4,7 @@ Blind, multi-rater labeling of merged merge requests and pull requests, without 
 
 Your team defines its own label keys, members label merged MRs independently, and Pullabel Annotate exports the raw labels as a dataset. It's one half of Pullabel: Annotate builds the dataset, and [Pullabel Classify](https://github.com/DigasNikas/pullabel-classify) will train a model on it to label new MRs.
 
-> **Status:** design stage. There's nothing to install yet. This README describes what we're building.
+> **Status:** early. GitLab (GitLab.com and self-managed) only; GitHub support is planned.
 
 ## Why
 
@@ -14,8 +14,8 @@ Pullabel Annotate never stores MR content. It stores which MR was labeled, by wh
 
 ## How it works
 
-1. A dataset owner picks the source repos, an MR filter (merge date range, target branch), the label keys, and how many raters each MR needs.
-2. Raters open their queue. Each item shows the MR's metadata and links to the diff on GitLab or GitHub. They pick a key and move to the next one.
+1. A dataset owner picks the source repos, an MR filter (merge date range, target branch), the label keys, and the raters: GitLab groups and individual people.
+2. Every rater labels every MR once. Raters open their queue. Each item shows the MR's metadata and links to the diff on GitLab or GitHub. They pick a key and move to the next one.
 3. Labeling is blind. Raters never see each other's labels, so nobody anchors on a colleague's answer.
 4. The owner exports the raw labels, one row per rater per MR.
 
@@ -35,7 +35,8 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 ## Security model
 
 - MR data travels from your forge straight to the rater's browser. The Pullabel server never requests MR content, and the frontend's Content Security Policy only allows connections to your forge and the Pullabel API.
-- Access is read-only. On GitHub, a GitHub App with *Pull requests: read* and *Metadata: read*. On GitLab, the `read_api` scope.
+- At sign-in, the browser hands its GitLab token to the server once. The server calls exactly three endpoints with it, then drops it: `/api/v4/personal_access_tokens/self` to tell a personal access token from an OAuth token (so a personal token is refused when token sign-in is off, or when it can do more than read), then `/api/v4/user` and `/api/v4/groups` to learn who you are and which groups you're in. The token is never stored or logged; the server keeps its own session cookie instead.
+- Access is read-only. GitLab's `read_api` is the narrowest scope that can read merge requests, but it covers every GET endpoint the user can already read, so be aware it's broader than "MRs only".
 - Forge permissions apply as they are. A rater can only load MRs from repos they can already read on the forge, so Pullabel can't show anyone code they couldn't see before.
 - You run it. It's open source, deployed on your infrastructure, writing to a database you provide.
 
@@ -45,7 +46,7 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 
 **Teams.** Pullabel doesn't define teams. It uses your GitLab groups or GitHub teams, resolved from the forge when you sign in.
 
-**Dataset.** The core entity, named after what it produces. A dataset has its own label keys, source repos, MR filter, raters-per-MR target, and members (forge groups or teams, plus individuals). Any signed-in user can create one, limited to repos they can read. Several datasets can cover the same repos, for example one labeling risk and one labeling change type.
+**Dataset.** The core entity, named after what it produces. A dataset has its own label keys, source repos, MR filter, and members (forge groups or teams, plus individuals). Any signed-in user can create one, limited to repos they can read. Several datasets can cover the same repos, for example one labeling risk and one labeling change type.
 
 **Label keys.** Once a key has been used it can't be renamed, because a rename would change the meaning of earlier labels. Keys can be added, or retired: a retired key is hidden from raters and kept in the data.
 
@@ -54,34 +55,71 @@ The merge commit SHA pins exactly what was labeled, even if the MR is edited lat
 | Role | Can |
 | --- | --- |
 | Instance admin | See and manage every dataset (set in configuration) |
-| Dataset owner | Edit keys, sources and members; export |
-| Rater | Label MRs in their queue, see only their own labels |
+| Dataset owner | Edit labels, sources and raters; export. Labels MRs only if listed as a rater |
+| Rater | Anyone listed on a dataset, by group or by name. Labels every MR once, sees only their own labels |
 
-By default, authors don't label their own MRs, since knowing your own intent biases the label. Owners can change this per dataset.
+Blindness keeps raters from seeing each other's labels. Owners and admins can export at any time, so an owner who also rates their own dataset can see other labels first; if that matters, have someone else own the dataset.
+
+Authors label their own MRs like everyone else: they know best what a change was meant to do.
 
 ## Export format
 
 JSON Lines, one row per label:
 
 ```json
-{"dataset": "risk-2026", "forge": "gitlab", "project_id": 42, "mr_iid": 1187, "merge_sha": "3f9c2e1a", "rater": "gitlab:1234", "label": "low", "labeled_at": "2026-11-30T14:02:11Z", "sampled_by": "random"}
+{"format": 1, "dataset": "risk-2026", "forge": "gitlab", "project_id": 42, "mr_iid": 1187, "merge_sha": "3f9c2e1a", "rater": "gitlab:1234", "label": "low", "labeled_at": "2026-11-30T14:02:11Z", "sampled_by": "random"}
 ```
+
+`merge_sha` is the commit that landed on the target branch: the merge commit when there is one (including squash merges that also create a merge commit), otherwise the squash commit, otherwise, for fast-forward merges, the MR's head commit.
 
 The format is versioned and documented, so other tools besides Pullabel Classify can consume it.
 
-## Deployment (planned)
+## Run it
 
-A single container serves both the API and the frontend. Postgres is the default database. SQLite is supported for a single-user trial, and moving to a shared server only means changing `DATABASE_URL`.
+One image, `ghcr.io/digasnikas/pullabel-annotate`, serves both the API and the web app. It's a single static binary on a distroless base, runs as non-root, and works with a read-only root filesystem. Images are built for `linux/amd64` and `linux/arm64`, signed with cosign, and carry an SBOM.
+
+**1. Create a GitLab OAuth application** (user, group or instance level):
+
+- Redirect URI: `<PUBLIC_URL>/callback`, e.g. `https://pullabel.example.com/callback`
+- Confidential: **unchecked**. Sign-in uses PKCE in the browser, so there's no client secret.
+- Scope: `read_api`
+
+GitLab asks people to approve the app each time they sign in, including in each new tab and after the two-hour token runs out, because it only skips that screen for confidential apps or apps an instance admin marked as trusted. On self-managed GitLab, an admin can create the application at instance level (Admin → Applications) and tick **Trusted** to skip it. GitLab.com doesn't offer that.
+
+Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` and leave `FORGE_CLIENT_ID` empty. People then sign in by pasting a personal access token, and the server refuses any token whose scopes go beyond `read_api` (plus `read_user`). Personal tokens live much longer than OAuth tokens (up to a year, against two hours), so for a team, prefer the OAuth app. You can turn on both, and the sign-in page then offers both.
+
+**2. Configure** with environment variables:
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `FORGE_URL` | yes | Your GitLab, e.g. `https://gitlab.com` |
+| `FORGE_CLIENT_ID` | yes, unless token login is on | The OAuth application ID |
+| `PUBLIC_URL` | yes | Where people open Pullabel, without a path |
+| `ALLOWED_GROUPS` | yes | Comma-separated group paths allowed to sign in (subgroups included), or `*` for anyone on the forge |
+| `DATABASE_URL` | yes | `postgres://…`, or `sqlite:///path/to/file.db` for a single-instance trial |
+| `ADMINS` | no | Comma-separated usernames who can see and manage every dataset |
+| `ALLOW_TOKEN_LOGIN` | no | `true` lets people sign in with a pasted `read_api` personal access token. Off by default |
+| `LISTEN_ADDR` | no | Defaults to `:8080` |
+
+**3. Start it.** With Docker Compose and a bundled Postgres:
 
 ```sh
-FORGE_URL=https://gitlab.example.com
-FORGE_CLIENT_ID=...
-ALLOWED_GROUPS=example/engineering
-ADMINS=alice,bob
-DATABASE_URL=postgres://pullabel@db/pullabel
+cp .env.example .env   # fill it in
+docker compose up -d
 ```
 
-Docker Compose and a Helm chart will ship alongside the image.
+On Kubernetes, use the Helm chart in `deploy/helm/pullabel-annotate`. It runs several replicas against your Postgres, with liveness (`/healthz`) and readiness (`/readyz`) probes, and refuses to render SQLite with more than one replica:
+
+```sh
+helm install pullabel deploy/helm/pullabel-annotate \
+  --set config.forgeUrl=https://gitlab.example.com \
+  --set config.forgeClientId=<application id> \
+  --set config.publicUrl=https://pullabel.example.com \
+  --set config.allowedGroups=acme/engineering \
+  --set database.existingSecret=pullabel-db
+```
+
+Migrations run at startup and are safe when several replicas start at once.
 
 ## Out of scope
 

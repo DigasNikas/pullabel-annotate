@@ -1,0 +1,42 @@
+DC := PULLABEL_UID=$(shell id -u) PULLABEL_GID=$(shell id -g) docker compose -f dev/compose.yml
+RUN_GO := $(DC) run --rm go
+RUN_NODE := $(DC) run --rm node
+IMAGE ?= pullabel-annotate:dev
+
+.PHONY: help go-test web-install web-test web-build build image dev smoke down shell-go shell-node
+
+help: ## List targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+go-test: ## gofmt check, go vet, go test -race (SQLite and Postgres), as CI runs them
+	$(RUN_GO) sh -c 'test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; echo "run: gofmt -w cmd internal"; exit 1; }; go vet ./... && go test -race ./...'
+
+web-install: ## Install web dependencies
+	$(RUN_NODE) npm ci
+
+web-test: ## Run web unit tests
+	$(RUN_NODE) sh -c '[ -x node_modules/.bin/vitest ] || npm ci; npx vitest run'
+
+web-build: ## Build the web app into web/dist
+	$(RUN_NODE) sh -c '[ -x node_modules/.bin/vite ] || npm ci; npm run build'
+
+build: web-build ## Build web app and Go binary (./pullabel, linux)
+	$(RUN_GO) go build -o pullabel ./cmd/pullabel
+
+image: ## Build the production image
+	docker build -t $(IMAGE) .
+
+dev: web-build ## Run the app on :8080 against dev Postgres (reads dev/.env)
+	$(DC) up app
+
+smoke: web-build ## Start the app, check endpoints and graceful shutdown
+	dev/smoke.sh
+
+down: ## Stop dev containers
+	$(DC) down
+
+shell-go: ## Shell in the Go container
+	$(RUN_GO) bash
+
+shell-node: ## Shell in the Node container
+	$(RUN_NODE) bash

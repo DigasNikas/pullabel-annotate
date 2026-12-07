@@ -1,0 +1,209 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, type Dataset, type ItemRef } from "../api";
+import { getMR, GitLabError, type MergedMR } from "../gitlab";
+import { SessionContext } from "../session";
+import Label from "./Label";
+
+vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
+vi.mock("../gitlab", async (orig) => ({ ...(await orig<typeof import("../gitlab")>()), getMR: vi.fn() }));
+
+const ME = 1;
+
+const dataset = (over: Partial<Dataset> = {}): Dataset => ({
+  id: "d1",
+  name: "risk",
+  source_project_ids: [42],
+  owner_id: 9,
+  keys: [
+    { key: "low", retired: false },
+    { key: "medium", retired: false },
+    { key: "high", retired: false },
+  ],
+  members: [],
+  role: "rater",
+  can_manage: false,
+  can_rate: true,
+  progress: { items: 2, mine: 0, raters: 0 },
+  ...over,
+});
+
+const mr = (iid: number, authorId = 7): MergedMR => ({
+  project_id: 42,
+  iid,
+  title: `Title ${iid}`,
+  author: { id: authorId, username: `user${authorId}` },
+  merged_at: "2026-06-01T00:00:00Z",
+  web_url: `https://gitlab.example.com/acme/api/-/merge_requests/${iid}`,
+  merge_sha: "abcdef1",
+  changes_count: "3",
+});
+
+function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Error>) {
+  const queues = [...queue];
+  vi.mocked(api.get).mockImplementation(async (path: string) => {
+    if (path === "/api/datasets/d1") return d;
+    if (path.startsWith("/api/datasets/d1/queue")) return { items: queues.shift() ?? [] };
+    throw new Error(`unexpected GET ${path}`);
+  });
+  vi.mocked(api.send).mockResolvedValue(undefined);
+  vi.mocked(getMR).mockImplementation(async (_p, iid) => {
+    const m = mrs[iid];
+    if (m instanceof Error) throw m;
+    return m;
+  });
+  render(
+    <SessionContext.Provider
+      value={{ user: { id: ME, username: "me", admin: false }, cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false } }}
+    >
+      <MemoryRouter initialEntries={["/datasets/d1/label"]}>
+        <Routes>
+          <Route path="/datasets/:id/label" element={<Label />} />
+        </Routes>
+      </MemoryRouter>
+    </SessionContext.Provider>,
+  );
+}
+
+const ref = (iid: number): ItemRef => ({ project_id: 42, mr_iid: iid, merge_sha: "abcdef1" });
+
+beforeEach(() => vi.spyOn(window, "open").mockImplementation(() => null));
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+test("Label pressing 2 labels with second key", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  await userEvent.setup().keyboard("2");
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "medium" }));
+  await screen.findByText("Title 2");
+});
+
+test("Label clicking a key button labels", async () => {
+  setup(dataset(), [[ref(1)]], { 1: mr(1) });
+  await screen.findByText("Title 1");
+  await userEvent.setup().click(screen.getByRole("button", { name: /high/ }));
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "high" }));
+  await screen.findByText(/Nothing left to label/);
+});
+
+test("Label s skips and o opens the MR", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  await user.keyboard("o");
+  expect(window.open).toHaveBeenCalledWith("https://gitlab.example.com/acme/api/-/merge_requests/1", "_blank", "noopener");
+  await user.keyboard("s");
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/items/42/1/skip"));
+  await screen.findByText("Title 2");
+});
+
+test("Label counts your labels as you go", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText(/you've labeled 0/);
+  await userEvent.setup().keyboard("1");
+  await screen.findByText("Title 2");
+  expect(screen.getByText(/you've labeled 1/)).toBeTruthy();
+});
+
+test("Label says file, not files, for one changed file", async () => {
+  setup(dataset(), [[ref(1)]], { 1: { ...mr(1), changes_count: "1" } });
+  await screen.findByText(/1 file changed/);
+});
+
+test("Label shows the rater's own MRs like any other", async () => {
+  setup(dataset(), [[ref(1)]], { 1: mr(1, ME) });
+  await screen.findByText("Title 1");
+  await userEvent.setup().keyboard("1");
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "low" }));
+});
+
+test("Label asks for the queue without an exclude list", async () => {
+  setup(dataset(), [[ref(1)]], { 1: mr(1, ME) });
+  await screen.findByText("Title 1");
+  for (const [p] of vi.mocked(api.get).mock.calls) expect(p).not.toContain("exclude");
+});
+
+test("Label shows access message on 403 from GitLab", async () => {
+  setup(dataset(), [[ref(1)]], { 1: new GitLabError(403) });
+  await screen.findByText(/don't have access to this MR on GitLab/);
+  expect(screen.queryByRole("button", { name: /low/ })).toBeNull();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Skip" }));
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/items/42/1/skip"));
+});
+
+test("Label retired keys are not shown", async () => {
+  setup(
+    dataset({ keys: [{ key: "low", retired: true }, { key: "medium", retired: false }, { key: "high", retired: false }] }),
+    [[ref(1)]],
+    { 1: mr(1) },
+  );
+  await screen.findByText("Title 1");
+  expect(screen.queryByRole("button", { name: /low/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /1\s*medium/ })).toBeTruthy();
+});
+
+test("Label refetches the queue when the batch runs out", async () => {
+  setup(dataset(), [[ref(1)], [ref(2)], []], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  await user.keyboard("1");
+  await screen.findByText("Title 2");
+  await user.keyboard("1");
+  await screen.findByText(/Nothing left to label/);
+});
+
+test("Label moves on when the item filled up meanwhile (409)", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  const { ApiError } = await vi.importActual<typeof import("../api")>("../api");
+  vi.mocked(api.send).mockRejectedValueOnce(new ApiError(409, "conflict"));
+  await screen.findByText("Title 1");
+  await userEvent.setup().keyboard("1");
+  await screen.findByText("Title 2");
+});
+
+test("Label ignores shortcuts when the queue is empty", async () => {
+  setup(dataset(), [[]], {});
+  await screen.findByText(/Nothing left to label/);
+  await userEvent.setup().keyboard("s1o");
+  expect(api.send).not.toHaveBeenCalled();
+  expect(window.open).not.toHaveBeenCalled();
+});
+
+test("Label tells the rater when an item filled up meanwhile and reloads keys", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  const { ApiError } = await vi.importActual<typeof import("../api")>("../api");
+  vi.mocked(api.send).mockRejectedValueOnce(new ApiError(409, "conflict"));
+  await screen.findByText("Title 1");
+  await userEvent.setup().keyboard("1");
+  await screen.findByText("Title 2");
+  expect(screen.getByText(/wasn't saved/)).toBeTruthy();
+  expect(vi.mocked(api.get).mock.calls.filter(([p]) => p === "/api/datasets/d1")).toHaveLength(2);
+});
+
+test("Label ignores a second keypress while the queue refills", async () => {
+  let releaseQueue: (v: { items: ItemRef[] }) => void = () => {};
+  setup(dataset(), [[ref(1)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  vi.mocked(api.get).mockImplementation(async (path: string) => {
+    if (path === "/api/datasets/d1") return dataset();
+    return new Promise((resolve) => (releaseQueue = resolve as typeof releaseQueue));
+  });
+  const user = userEvent.setup();
+  await user.keyboard("1");
+  await waitFor(() => expect(api.send).toHaveBeenCalledTimes(1));
+  await user.keyboard("3");
+  releaseQueue({ items: [ref(2)] });
+  await screen.findByText("Title 2");
+  expect(api.send).toHaveBeenCalledTimes(1);
+  expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "low" });
+});
+
+test("Label says when you've labeled everything", async () => {
+  setup(dataset({ progress: { items: 2, mine: 2, raters: 1 } }), [[]], {});
+  await screen.findByText(/You've labeled all 2 MRs/);
+});

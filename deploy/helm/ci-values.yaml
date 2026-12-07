@@ -1,0 +1,12 @@
+# Example values used by CI to lint and render the chart.
+config:
+  forgeUrl: https://gitlab.example.com
+  forgeClientId: example-client-id
+  publicUrl: https://pullabel.example.com
+  allowedGroups: acme/engineering
+  admins: alice
+database:
+  url: postgres://pullabel:secret@postgres:5432/pullabel
+ingress:
+  enabled: true
+  host: pullabel.example.com

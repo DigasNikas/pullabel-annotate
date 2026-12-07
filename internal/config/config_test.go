@@ -1,0 +1,134 @@
+package config
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func env(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func validEnv() map[string]string {
+	return map[string]string{
+		"FORGE_URL":       "https://gitlab.example.com/",
+		"FORGE_CLIENT_ID": "abc123",
+		"ALLOWED_GROUPS":  " acme/eng , acme/ops ",
+		"ADMINS":          "alice,bob",
+		"DATABASE_URL":    "sqlite::memory:",
+		"PUBLIC_URL":      "https://pullabel.example.com",
+	}
+}
+
+func TestLoadValid(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(c.AllowedGroups, []string{"acme/eng", "acme/ops"}) {
+		t.Errorf("AllowedGroups = %q", c.AllowedGroups)
+	}
+	if !reflect.DeepEqual(c.Admins, []string{"alice", "bob"}) {
+		t.Errorf("Admins = %q", c.Admins)
+	}
+	if c.ListenAddr != ":8080" {
+		t.Errorf("ListenAddr = %q", c.ListenAddr)
+	}
+	if c.ForgeURL != "https://gitlab.example.com" {
+		t.Errorf("ForgeURL = %q", c.ForgeURL)
+	}
+	if c.AllowAll {
+		t.Error("AllowAll should be false")
+	}
+}
+
+func TestLoadAllowAll(t *testing.T) {
+	e := validEnv()
+	e["ALLOWED_GROUPS"] = "*"
+	c, err := Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AllowAll || len(c.AllowedGroups) != 0 {
+		t.Errorf("AllowAll=%v AllowedGroups=%q", c.AllowAll, c.AllowedGroups)
+	}
+}
+
+func TestLoadMissingRequired(t *testing.T) {
+	for _, k := range []string{"FORGE_URL", "FORGE_CLIENT_ID", "ALLOWED_GROUPS", "DATABASE_URL", "PUBLIC_URL"} {
+		t.Run(k, func(t *testing.T) {
+			e := validEnv()
+			delete(e, k)
+			_, err := Load(env(e))
+			if err == nil || !strings.Contains(err.Error(), k) {
+				t.Fatalf("want error naming %s, got %v", k, err)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsBadURLs(t *testing.T) {
+	cases := map[string]string{
+		"FORGE_URL":  "gitlab.com",
+		"PUBLIC_URL": "https://x/path",
+	}
+	for k, v := range cases {
+		t.Run(k, func(t *testing.T) {
+			e := validEnv()
+			e[k] = v
+			_, err := Load(env(e))
+			if err == nil || !strings.Contains(err.Error(), k) {
+				t.Fatalf("want error naming %s, got %v", k, err)
+			}
+		})
+	}
+}
+
+func TestLoadTokenLogin(t *testing.T) {
+	e := validEnv()
+	delete(e, "FORGE_CLIENT_ID")
+	e["ALLOW_TOKEN_LOGIN"] = "true"
+	c, err := Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AllowTokenLogin || c.ForgeClientID != "" {
+		t.Errorf("AllowTokenLogin=%v ForgeClientID=%q", c.AllowTokenLogin, c.ForgeClientID)
+	}
+	if c, _ := Load(env(validEnv())); c.AllowTokenLogin {
+		t.Error("token login must be off by default")
+	}
+	e["ALLOW_TOKEN_LOGIN"] = "yes please"
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "ALLOW_TOKEN_LOGIN") {
+		t.Errorf("want error naming ALLOW_TOKEN_LOGIN, got %v", err)
+	}
+}
+
+func TestLoadNormalizesPublicURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://Pullabel.Example.com:443/": "https://pullabel.example.com",
+		"HTTP://localhost:80":               "http://localhost",
+		"http://localhost:8080":             "http://localhost:8080",
+	} {
+		e := validEnv()
+		e["PUBLIC_URL"] = in
+		c, err := Load(env(e))
+		if err != nil || c.PublicURL != want {
+			t.Errorf("PUBLIC_URL %q → %q (%v), want %q", in, c.PublicURL, err, want)
+		}
+	}
+}
+
+func TestSecureCookies(t *testing.T) {
+	e := validEnv()
+	c, _ := Load(env(e))
+	if !c.SecureCookies() {
+		t.Error("https PUBLIC_URL should give secure cookies")
+	}
+	e["PUBLIC_URL"] = "http://localhost:8080"
+	c, _ = Load(env(e))
+	if c.SecureCookies() {
+		t.Error("http PUBLIC_URL should not give secure cookies")
+	}
+}

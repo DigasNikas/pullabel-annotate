@@ -1,0 +1,115 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { listMembers, listMyGroups } from "../gitlab";
+import type { Option } from "./Picker";
+import { Raters } from "./Raters";
+
+vi.mock("../gitlab", async (orig) => ({
+  ...(await orig<typeof import("../gitlab")>()),
+  listMembers: vi.fn(),
+  listMyGroups: vi.fn(),
+}));
+
+const alice = { id: 1, username: "alice", name: "Alice" };
+const bruno = { id: 2, username: "bruno", name: "Bruno" };
+const uma = { id: 3, username: "uma", name: "Uma" };
+const me = { id: 9, username: "me", name: "Me" };
+
+beforeEach(() => {
+  vi.mocked(listMyGroups).mockResolvedValue([{ id: 7, full_path: "acme/eng", web_url: "" }]);
+  vi.mocked(listMembers).mockImplementation(async (source) =>
+    source.kind === "group" ? [alice, bruno, me] : [alice, uma, me],
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+function Harness({ groups = [], users = [] }: { groups?: Option[]; users?: Option[] }) {
+  const [g, setG] = useState<Option[]>(groups);
+  const [u, setU] = useState<Option[]>(users);
+  return (
+    <>
+      <Raters projectIds={["42"]} groups={g} users={u} onGroups={setG} onUsers={setU} />
+      <output data-testid="state">{JSON.stringify({ g: g.map((o) => o.value), u: u.map((o) => o.value) })}</output>
+    </>
+  );
+}
+
+const state = () => JSON.parse(screen.getByTestId("state").textContent!);
+const heading = () => screen.getByRole("heading", { name: /Raters/ });
+
+async function add(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(screen.getByRole("button", { name: "+ Add" }));
+  await user.click(screen.getByRole("combobox", { name: "Add a group or person" }));
+  await user.click(await screen.findByRole("option", { name }));
+}
+
+test("Raters starts empty and says who labels", async () => {
+  render(<Harness />);
+  expect(heading().textContent).toContain("0 people");
+  expect(screen.queryByText(/always included/)).toBeNull();
+  expect(screen.getByText(/No raters yet/)).toBeTruthy();
+});
+
+test("Raters adds a group, counts its people and shows them when expanded", async () => {
+  render(<Harness />);
+  const user = userEvent.setup();
+  await add(user, /^acme\/eng/);
+  expect(state().g).toEqual(["acme/eng"]);
+  const row = await screen.findByRole("listitem", { name: "acme/eng" });
+  await within(row).findByText("3 people");
+  // alice, bruno and me: 3 distinct people.
+  await waitFor(() => expect(heading().textContent).toContain("3 people"));
+  await user.click(within(row).getByRole("button", { name: "Show members of acme/eng" }));
+  expect(within(row).getByText("@alice")).toBeTruthy();
+  expect(within(row).getByText("@bruno")).toBeTruthy();
+});
+
+test("Raters adds a person from the project's members and counts them once", async () => {
+  render(<Harness groups={[{ value: "acme/eng", label: "acme/eng" }]} />);
+  const user = userEvent.setup();
+  // alice is already in acme/eng; uma isn't.
+  await add(user, /^@uma/);
+  expect(state().u).toEqual(["3"]);
+  const row = screen.getByRole("listitem", { name: "@uma" });
+  expect(within(row).getByText(/added individually/)).toBeTruthy();
+  await waitFor(() => expect(heading().textContent).toContain("4 people"));
+  await add(user, /^@alice/);
+  expect(within(screen.getByRole("listitem", { name: "@alice" })).getByText(/also in acme\/eng/)).toBeTruthy();
+  await waitFor(() => expect(heading().textContent).toContain("4 people"));
+});
+
+test("Raters doesn't offer what's already in the list", async () => {
+  render(<Harness groups={[{ value: "acme/eng", label: "acme/eng" }]} users={[{ value: "3", label: "@uma" }]} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "+ Add" }));
+  await user.click(screen.getByRole("combobox", { name: "Add a group or person" }));
+  await screen.findByRole("option", { name: /^@alice/ });
+  expect(screen.queryByRole("option", { name: /^acme\/eng/ })).toBeNull();
+  expect(screen.queryByRole("option", { name: /^@uma/ })).toBeNull();
+  // You can add yourself: owning a dataset doesn't make you a rater.
+  expect(screen.getByRole("option", { name: /^@me/ })).toBeTruthy();
+});
+
+test("Raters removes a group or a person", async () => {
+  render(<Harness groups={[{ value: "acme/eng", label: "acme/eng" }]} users={[{ value: "3", label: "@uma" }]} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Remove acme/eng" }));
+  await user.click(screen.getByRole("button", { name: "Remove @uma" }));
+  expect(state()).toEqual({ g: [], u: [] });
+  expect(heading().textContent).toContain("0 people");
+});
+
+test("Raters stops offering a group once it's added, so it can't be added twice", async () => {
+  render(<Harness />);
+  const user = userEvent.setup();
+  await add(user, /^acme\/eng/);
+  // The search box stays open for more picks; acme/eng must be gone from it.
+  expect(screen.queryByRole("option", { name: /^acme\/eng/ })).toBeNull();
+  expect(screen.getAllByRole("listitem", { name: "acme/eng" })).toHaveLength(1);
+  expect(state().g).toEqual(["acme/eng"]);
+});
