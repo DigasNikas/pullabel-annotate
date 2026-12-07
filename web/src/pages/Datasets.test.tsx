@@ -31,6 +31,17 @@ async function show(d: DatasetSummary) {
   await screen.findByText("risk");
 }
 
+test("with no datasets, New dataset appears once, in the empty state", async () => {
+  vi.mocked(api.get).mockResolvedValue([]);
+  render(
+    <MemoryRouter>
+      <Datasets />
+    </MemoryRouter>,
+  );
+  await screen.findByText("No datasets yet");
+  expect(screen.getAllByRole("link", { name: "New dataset" })).toHaveLength(1);
+});
+
 test("an admin who is also a rater can label and manage", async () => {
   await show(row({ role: "rater", can_manage: true }));
   for (const name of ["Label", "Add MRs", "Edit", "Export"]) expect(screen.getByRole("link", { name })).toBeTruthy();

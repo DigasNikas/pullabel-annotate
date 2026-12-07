@@ -31,9 +31,12 @@ export default function Datasets() {
     <>
       <div className="row spread">
         <h1>Datasets</h1>
-        <Link to="/datasets/new" className="button primary">
-          New dataset
-        </Link>
+        {/* With no datasets, the empty state below carries the button. */}
+        {list.length > 0 && (
+          <Link to="/datasets/new" className="button primary">
+            New dataset
+          </Link>
+        )}
       </div>
       {list.length === 0 ? (
         <div className="card empty">
