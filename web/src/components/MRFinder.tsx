@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type ItemRef } from "../api";
-import { listMergedMRs, type MergedMR } from "../gitlab";
+import { getProject, listMergedMRs, type MergedMR } from "../gitlab";
 import { sampleAll, sampleRandom } from "../sampling";
 
 // The server takes up to 10,000 MRs per request; one request makes one
@@ -33,16 +33,18 @@ export async function addMRs(datasetId: string, sel: MRSelection): Promise<{ add
 type Found = { mrs: MergedMR[]; noSha: number; search: Record<string, unknown> };
 
 // MRFinder finds merged MRs in the given projects, in the browser, and lets
-// the user take all of them or a random sample. It reports the current
+// the user take all of them, a random sample, or pick them by hand. It reports the current
 // selection (or null) to its parent, which decides what to do with it.
 export function MRFinder({ projects, onSelection }: { projects: FinderProject[]; onSelection: (s: MRSelection | null) => void }) {
   const [off, setOff] = useState<Set<number>>(new Set()); // projects left out of the search
   const [mergedAfter, setMergedAfter] = useState("");
   const [mergedBefore, setMergedBefore] = useState("");
   const [targetBranch, setTargetBranch] = useState("");
+  const [branchTouched, setBranchTouched] = useState(false);
   const [found, setFound] = useState<Found | null>(null);
-  const [sampling, setSampling] = useState<"all" | "random">("all");
+  const [sampling, setSampling] = useState<Sampling>("all");
   const [howMany, setHowMany] = useState("100");
+  const [picked, setPicked] = useState<Set<string>>(new Set()); // hand-picked MRs, by mrKey
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +53,22 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
 
   // A result found for other projects no longer applies.
   useEffect(() => setFound(null), [projectKey]);
+
+  // Start the target branch at the projects' default branch, when they share
+  // one and the user hasn't typed their own.
+  useEffect(() => {
+    if (branchTouched || !projectKey) return;
+    let cancelled = false;
+    Promise.all(projectKey.split(",").map((id) => getProject(Number(id)).then((p) => p.default_branch ?? "", () => "")))
+      .then((branches) => {
+        const shared = branches.every((b) => b && b === branches[0]) ? branches[0] : "";
+        if (!cancelled) setTargetBranch(shared);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [projectKey, branchTouched]);
 
   async function find() {
     setBusy(true);
@@ -61,6 +79,8 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
       const all = lists.flat();
       // Some imported or very old MRs have no commit SHA; they can't be labeled.
       const usable = all.filter((m) => m.merge_sha);
+      setPicked(new Set());
+      setHowMany(String(Math.min(100, Math.max(1, Math.ceil(usable.length / 2)))));
       setFound({
         mrs: usable,
         noSha: all.length - usable.length,
@@ -79,13 +99,24 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
     }
   }
 
-  const count = found ? (sampling === "all" ? found.mrs.length : Math.min(Number(howMany) || 0, found.mrs.length)) : 0;
+  const count = !found
+    ? 0
+    : sampling === "all"
+      ? found.mrs.length
+      : sampling === "manual"
+        ? picked.size
+        : Math.min(Number(howMany) || 0, found.mrs.length);
 
   const selection = useMemo((): MRSelection | null => {
     if (!found || count === 0) return null;
-    const picked = sampling === "all" ? sampleAll(found.mrs) : sampleRandom(found.mrs, count);
+    const chosen =
+      sampling === "all"
+        ? sampleAll(found.mrs)
+        : sampling === "manual"
+          ? found.mrs.filter((m) => picked.has(mrKey(m)))
+          : sampleRandom(found.mrs, count);
     return {
-      refs: picked.map((m) => ({ project_id: m.project_id, mr_iid: m.iid, merge_sha: m.merge_sha, sampled_by: sampling })),
+      refs: chosen.map((m) => ({ project_id: m.project_id, mr_iid: m.iid, merge_sha: m.merge_sha, sampled_by: sampling })),
       search: {
         ...found.search,
         sampling,
@@ -94,7 +125,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
         without_sha: found.noSha,
       },
     };
-  }, [found, sampling, count]);
+  }, [found, sampling, count, picked]);
 
   useEffect(() => onSelection(selection), [selection, onSelection]);
 
@@ -143,7 +174,15 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
         </div>
         <div>
           <label htmlFor="branch">Target branch</label>
-          <input id="branch" value={targetBranch} onChange={(e) => setTargetBranch(e.target.value)} placeholder="any" />
+          <input
+            id="branch"
+            value={targetBranch}
+            onChange={(e) => {
+              setBranchTouched(true);
+              setTargetBranch(e.target.value);
+            }}
+            placeholder="any branch"
+          />
         </div>
       </div>
       <p>
@@ -172,17 +211,78 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
             <div className="row">
               <div>
                 <label htmlFor="sampling">Sampling</label>
-                <select id="sampling" value={sampling} onChange={(e) => setSampling(e.target.value as "all" | "random")}>
+                <select id="sampling" value={sampling} onChange={(e) => setSampling(e.target.value as Sampling)}>
                   <option value="all">All of them</option>
                   <option value="random">Random sample</option>
+                  <option value="manual">Pick by hand</option>
                 </select>
               </div>
               {sampling === "random" && (
                 <div>
                   <label htmlFor="howmany">How many</label>
-                  <input id="howmany" type="number" min={1} value={howMany} onChange={(e) => setHowMany(e.target.value)} />
+                  <input
+                    id="howmany"
+                    type="number"
+                    min={1}
+                    max={found.mrs.length}
+                    value={howMany}
+                    onChange={(e) => setHowMany(e.target.value)}
+                  />
                 </div>
               )}
+            </div>
+          )}
+          {sampling === "random" && found.mrs.length > 0 && (
+            <p className="muted small">
+              {count} of {found.mrs.length}, picked at random.
+            </p>
+          )}
+          {sampling === "manual" && found.mrs.length > 0 && (
+            <div className="hand-pick">
+              <p className="row muted small">
+                {picked.size} of {found.mrs.length} picked.
+                <button type="button" className="link" onClick={() => setPicked(new Set(found.mrs.map(mrKey)))}>
+                  Pick all
+                </button>
+                <button type="button" className="link" onClick={() => setPicked(new Set())}>
+                  Clear
+                </button>
+              </p>
+              <ul>
+                {found.mrs.map((m) => {
+                  const k = mrKey(m);
+                  return (
+                    <li key={k}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={picked.has(k)}
+                          onChange={() =>
+                            setPicked((s) => {
+                              const n = new Set(s);
+                              if (n.has(k)) n.delete(k);
+                              else n.add(k);
+                              return n;
+                            })
+                          }
+                        />{" "}
+                        <span className="muted">!{m.iid}</span> {m.title}
+                      </label>
+                      <span className="muted small">
+                        {m.author.username}, {new Date(m.merged_at).toLocaleDateString()}
+                        {m.web_url && (
+                          <>
+                            {" "}
+                            <a href={m.web_url} target="_blank" rel="noopener noreferrer">
+                              open
+                            </a>
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           )}
         </div>
@@ -190,3 +290,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
     </div>
   );
 }
+
+type Sampling = "all" | "random" | "manual";
+
+const mrKey = (m: MergedMR) => `${m.project_id}:${m.iid}`;

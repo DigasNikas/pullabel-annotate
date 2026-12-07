@@ -15,7 +15,7 @@ Pullabel Annotate never stores MR content. It stores which MR was labeled, by wh
 ## How it works
 
 1. A dataset owner picks the source repos, the label keys, and the raters: GitLab groups and individual people.
-2. The owner adds merged MRs to the dataset: the first round while creating it, more later from its edit page, in as many rounds as they like. Each round searches the source repos by merge date range and target branch, then adds every match or a random sample.
+2. The owner adds merged MRs to the dataset: the first round while creating it, more later from its edit page, in as many rounds as they like. Each round searches the source repos by merge date range and target branch, then adds every match, a random sample, or MRs picked by hand from the list. The target branch starts as the projects' default branch.
 3. Every rater labels every MR once. Raters open their queue. Each item shows the MR's metadata and links to it on GitLab. They pick a key and move to the next one.
 4. Labeling is blind. Raters never see each other's labels, so nobody anchors on a colleague's answer. They can change their own answers at any time.
 5. The owner exports the raw labels, one row per rater per MR.
@@ -29,7 +29,7 @@ Label keys are free-form strings. `low` / `medium` / `high`, `1` to `4`, `featur
 | Dataset settings and label keys | Code, diffs, file contents |
 | Repo ID, MR number, merge commit SHA | MR titles, descriptions, comments |
 | Rater's forge user ID, chosen key, timestamp | File paths, branch names (except a target-branch filter typed when adding MRs, kept in the history) |
-| How each MR entered the dataset (all or random sample) | Forge access tokens |
+| How each MR entered the dataset (all, random sample or picked by hand) | Forge access tokens |
 | Skips, with whether the rater couldn't open the MR | |
 | The dataset's history: who changed what, and the search used to add MRs | |
 

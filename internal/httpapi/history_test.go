@@ -84,6 +84,20 @@ func TestDatasetHistoryOnlyForOwnersAndAdmins(t *testing.T) {
 	}
 }
 
+func TestAddItemsRecordsHandPickedMRs(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	item := map[string]any{"project_id": 42, "mr_iid": 1, "merge_sha": "abcdef1", "sampled_by": "manual"}
+	search := map[string]any{"project_ids": []int64{42}, "sampling": "manual", "found": 4}
+	if code := owner.json("POST", "/api/datasets/"+d.ID+"/items", map[string]any{"items": []any{item}, "search": search}, nil); code != 200 {
+		t.Fatalf("add hand-picked: %d", code)
+	}
+	if got := history(t, owner, d.ID)[0].Detail; got["sampling"] != "manual" || got["found"] != float64(4) {
+		t.Errorf("history = %v", got)
+	}
+}
+
 func TestAddItemsRejectsABadSearch(t *testing.T) {
 	_, _, login := newTestServer(t)
 	owner := login(100, "olivia", nil, false)

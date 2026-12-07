@@ -106,7 +106,7 @@ func (in *searchInput) detail() (map[string]any, bool) {
 		return nil, false
 	}
 	switch in.Sampling {
-	case "", "all", "random":
+	case "", "all", "random", "manual":
 	default:
 		return nil, false
 	}

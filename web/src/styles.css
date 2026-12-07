@@ -1724,3 +1724,30 @@ section.danger .form-actions {
   padding-top: 0;
   border-top: none;
 }
+
+.hand-pick ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  max-height: 420px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.hand-pick li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.hand-pick label {
+  margin: 0;
+  font-weight: 400;
+}
+
+.hand-pick li > span {
+  flex-shrink: 0;
+}

@@ -135,6 +135,7 @@ function describe(e: HistoryEntry, names: Names): [string, string?] {
       if (str(d.target_branch)) how.push(`target branch ${str(d.target_branch)}`);
       if (d.sampling === "random") how.push(`random sample of ${d.requested} out of ${d.found} found`);
       if (d.sampling === "all" && d.found !== undefined) how.push(`all ${d.found} found`);
+      if (d.sampling === "manual") how.push(d.found !== undefined ? `picked by hand out of ${d.found} found` : "picked by hand");
       if (Number(d.without_sha ?? 0) > 0) how.push(`${d.without_sha} without a commit left out`);
       if (d.parts !== undefined) how.push(`part ${d.part} of ${d.parts}`);
       return [what, how.length ? `Search: ${how.join(", ")}` : undefined];

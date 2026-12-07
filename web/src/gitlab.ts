@@ -86,7 +86,9 @@ async function glFetch(path: string, params?: Record<string, string>): Promise<R
 }
 
 export function getProject(idOrPath: number | string) {
-  return gl<{ id: number; path_with_namespace: string; web_url: string }>(`/projects/${encodeURIComponent(String(idOrPath))}`);
+  return gl<{ id: number; path_with_namespace: string; web_url: string; default_branch?: string | null }>(
+    `/projects/${encodeURIComponent(String(idOrPath))}`,
+  );
 }
 
 export type ProjectRef = { id: number; path_with_namespace: string; web_url: string };

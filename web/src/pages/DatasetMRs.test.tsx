@@ -226,6 +226,50 @@ test("Cancel leaves without saving, while creating and while editing", async () 
   expect(api.send).not.toHaveBeenCalled();
 });
 
+test("the target branch starts as the projects' default branch", async () => {
+  vi.mocked(getProject).mockResolvedValue({ id: 42, path_with_namespace: "acme/p42", web_url: "", default_branch: "trunk" });
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(2));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await waitFor(() => expect((screen.getByLabelText("Target branch") as HTMLInputElement).value).toBe("trunk"));
+  await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/2 merged MRs found/);
+  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ targetBranch: "trunk" }));
+});
+
+test("MRs can be picked by hand from the ones found", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(4));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/4 merged MRs found/);
+  await user.selectOptions(screen.getByLabelText("Sampling"), "manual");
+  expect(screen.queryByRole("button", { name: /^Add \d+ MRs/ })).toBeNull(); // nothing picked yet
+  await user.click(screen.getByRole("checkbox", { name: /!2 t1/ }));
+  await user.click(screen.getByRole("checkbox", { name: /!4 t3/ }));
+  await user.click(screen.getByRole("button", { name: "Add 2 MRs" }));
+  await screen.findByText(/Added 2 MRs/);
+  const body = itemCalls()[0][2] as { items: ItemRef[]; search: unknown };
+  expect(body.items.map((i) => [i.mr_iid, i.sampled_by])).toEqual([
+    [2, "manual"],
+    [4, "manual"],
+  ]);
+  expect(body.search).toEqual({ project_ids: [42], sampling: "manual", found: 4, without_sha: 0 });
+});
+
+test("a random sample can't ask for more MRs than were found", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(4));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/4 merged MRs found/);
+  await user.selectOptions(screen.getByLabelText("Sampling"), "random");
+  const howMany = screen.getByLabelText("How many") as HTMLInputElement;
+  expect(howMany.value).toBe("2");
+  expect(howMany.max).toBe("4");
+  expect(screen.getByRole("button", { name: "Add 2 MRs" })).toBeTruthy();
+});
+
 test("the old Add MRs address opens the dataset's edit page", async () => {
   renderAt("/datasets/d1/add");
   expect(await screen.findByRole("button", { name: "Find merged MRs" })).toBeTruthy();
