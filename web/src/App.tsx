@@ -12,6 +12,7 @@ import Datasets from "./pages/Datasets";
 import Home from "./pages/Home";
 import Label from "./pages/Label";
 import Mine from "./pages/Mine";
+import Progress from "./pages/Progress";
 import SignIn from "./pages/SignIn";
 import { SessionContext, type SessionValue } from "./session";
 
@@ -35,6 +36,7 @@ function Pages() {
       <Route path="/datasets/:id/add" element={<AddMRs />} />
       <Route path="/datasets/:id/label" element={<Label />} />
       <Route path="/datasets/:id/mine" element={<Mine />} />
+      <Route path="/datasets/:id/progress" element={<Progress />} />
     </Routes>
   );
 }

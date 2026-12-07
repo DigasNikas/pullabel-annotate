@@ -1153,3 +1153,24 @@ a.button.big {
     justify-content: flex-start;
   }
 }
+
+/* ---------- progress ---------- */
+
+.progress-section {
+  margin-top: 32px;
+}
+
+.mr-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.mr-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}

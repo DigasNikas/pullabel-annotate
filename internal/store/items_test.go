@@ -49,7 +49,7 @@ func TestQueueHasEveryItemTheRaterHasntDone(t *testing.T) {
 		const A, B, C, D = 1, 2, 3, 4
 		s.AddItems(ctx, d.ID, []Item{item(A), item(B), item(C), item(D)})
 		must(t, s.SetLabel(ctx, d.ID, 42, A, 1, "low", t0))
-		must(t, s.Skip(ctx, d.ID, 42, B, 1, t0))
+		must(t, s.Skip(ctx, d.ID, 42, B, 1, t0, ""))
 		must(t, s.SetLabel(ctx, d.ID, 42, C, 2, "low", t0))
 		must(t, s.SetLabel(ctx, d.ID, 42, C, 3, "high", t0))
 
@@ -166,12 +166,12 @@ func TestEveryRaterLabelsAnItemConcurrently(t *testing.T) {
 func TestSkipUnknownItem(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
 		d := seedDataset(t, s)
-		if err := s.Skip(ctx, d.ID, 42, 9, 1, t0); !errors.Is(err, ErrNotFound) {
+		if err := s.Skip(ctx, d.ID, 42, 9, 1, t0, ""); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("err = %v", err)
 		}
 		s.AddItems(ctx, d.ID, []Item{item(1)})
-		must(t, s.Skip(ctx, d.ID, 42, 1, 1, t0))
-		must(t, s.Skip(ctx, d.ID, 42, 1, 1, t0)) // idempotent
+		must(t, s.Skip(ctx, d.ID, 42, 1, 1, t0, ""))
+		must(t, s.Skip(ctx, d.ID, 42, 1, 1, t0, "")) // idempotent
 	})
 }
 
@@ -269,8 +269,8 @@ func TestExportIncludesSkips(t *testing.T) {
 		d := seedDataset(t, s)
 		s.AddItems(ctx, d.ID, []Item{item(1), item(2)})
 		must(t, s.SetLabel(ctx, d.ID, 42, 1, 3, "low", t0))
-		must(t, s.Skip(ctx, d.ID, 42, 1, 9, t0.Add(time.Minute)))
-		must(t, s.Skip(ctx, d.ID, 42, 2, 5, t0.Add(2*time.Minute)))
+		must(t, s.Skip(ctx, d.ID, 42, 1, 9, t0.Add(time.Minute), ""))
+		must(t, s.Skip(ctx, d.ID, 42, 2, 5, t0.Add(2*time.Minute), ""))
 		var rows []ExportRow
 		must(t, s.ExportRows(ctx, d.ID, func(r ExportRow) error { rows = append(rows, r); return nil }))
 		if len(rows) != 3 {

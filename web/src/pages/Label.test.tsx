@@ -133,7 +133,8 @@ test("Label shows access message on 403 from GitLab", async () => {
   await screen.findByText(/don't have access to this MR on GitLab/);
   expect(screen.queryByRole("button", { name: /low/ })).toBeNull();
   await userEvent.setup().click(screen.getByRole("button", { name: "Skip" }));
-  await waitFor(() => expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/items/42/1/skip"));
+  // The owner's progress view counts MRs raters couldn't open.
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/items/42/1/skip", { reason: "no_access" }));
 });
 
 test("Label retired keys are not shown", async () => {

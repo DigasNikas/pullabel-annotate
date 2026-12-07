@@ -108,11 +108,14 @@ export default function Label() {
   const skip = useCallback(() => {
     if (!itemPath || !current) return;
     const ref = current;
+    // Tell the server when the rater couldn't open the MR, for the owner's progress view.
+    const noAccess = view.state === "noaccess";
     act(async () => {
-      await api.send("POST", `${itemPath}/skip`);
+      if (noAccess) await api.send("POST", `${itemPath}/skip`, { reason: "no_access" });
+      else await api.send("POST", `${itemPath}/skip`);
       setLast({ ref, kind: "skip" });
     });
-  }, [act, itemPath, current]);
+  }, [act, itemPath, current, view.state]);
   const label = useCallback(
     (key: string) => {
       if (!itemPath || !current) return;

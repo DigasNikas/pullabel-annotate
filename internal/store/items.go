@@ -161,9 +161,9 @@ func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID
 	return tx.Commit()
 }
 
-// Skip hides an item from one rater's queue and records when. Skipping twice
-// keeps the first time.
-func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time) error {
+// Skip hides an item from one rater's queue and records when, and why if
+// reason isn't empty (see SkipNoAccess). Skipping twice keeps the first time.
+func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time, reason string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -179,9 +179,18 @@ func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, ra
 	if items == 0 {
 		return ErrNotFound
 	}
+	var why any
+	if reason != "" {
+		why = reason
+	}
 	if skips == 0 {
-		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO skips (dataset_id, project_id, mr_iid, rater_id, skipped_at) VALUES (?, ?, ?, ?, ?)"),
-			datasetID, projectID, mrIID, raterID, formatTime(now)); err != nil {
+		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO skips (dataset_id, project_id, mr_iid, rater_id, skipped_at, reason) VALUES (?, ?, ?, ?, ?, ?)"),
+			datasetID, projectID, mrIID, raterID, formatTime(now), why); err != nil {
+			return err
+		}
+	} else if why != nil {
+		if _, err := tx.ExecContext(ctx, s.q("UPDATE skips SET reason = ? WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
+			why, datasetID, projectID, mrIID, raterID); err != nil {
 			return err
 		}
 	}

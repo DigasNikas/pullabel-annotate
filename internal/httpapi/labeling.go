@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -151,7 +153,19 @@ func (s *server) skip(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
-	writeStoreResult(w, s.st.Skip(r.Context(), d.ID, projectID, mrIID, u.ID, s.now()), http.StatusNoContent)
+	// The body is optional: {"reason": "no_access"} when the rater couldn't open the MR.
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if err := httpx.ReadJSON(r, &in); err != nil && !errors.Is(err, io.EOF) {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid")
+		return
+	}
+	if in.Reason != "" && in.Reason != store.SkipNoAccess {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid")
+		return
+	}
+	writeStoreResult(w, s.st.Skip(r.Context(), d.ID, projectID, mrIID, u.ID, s.now(), in.Reason), http.StatusNoContent)
 }
 
 func (s *server) unlabel(w http.ResponseWriter, r *http.Request) {
@@ -206,6 +220,55 @@ func (s *server) mine(w http.ResponseWriter, r *http.Request) {
 			j.Label = &key
 		}
 		out = append(out, j)
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (s *server) progressRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
+	mux.Handle("GET /api/datasets/{id}/progress", req(http.HandlerFunc(s.progress)))
+}
+
+type raterProgressJSON struct {
+	RaterID int64 `json:"rater_id"`
+	Labeled int   `json:"labeled"`
+	Skipped int   `json:"skipped"`
+}
+
+type mrProgressJSON struct {
+	ProjectID int64  `json:"project_id"`
+	MRIID     int64  `json:"mr_iid"`
+	MergeSHA  string `json:"merge_sha"`
+	Labels    int    `json:"labels"`
+	Skips     int    `json:"skips"`
+	NoAccess  int    `json:"no_access"`
+}
+
+// progress shows owners and admins how far labeling has got: counts per MR and
+// per rater, never the labels themselves.
+func (s *server) progress(w http.ResponseWriter, r *http.Request) {
+	u, d, _, ok := s.loadDataset(w, r)
+	if !ok {
+		return
+	}
+	if !canManage(u, d) {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	rep, err := s.st.Report(r.Context(), d.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := struct {
+		Items  int                 `json:"items"`
+		Raters []raterProgressJSON `json:"raters"`
+		MRs    []mrProgressJSON    `json:"mrs"`
+	}{Items: rep.Items, Raters: []raterProgressJSON{}, MRs: []mrProgressJSON{}}
+	for _, p := range rep.Raters {
+		out.Raters = append(out.Raters, raterProgressJSON(p))
+	}
+	for _, m := range rep.MRs {
+		out.MRs = append(out.MRs, mrProgressJSON(m))
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

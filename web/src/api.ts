@@ -88,3 +88,18 @@ export type Answer = {
   skipped: boolean;
   at: string | null;
 };
+
+// How far labeling has got, for a dataset's owner: counts, never answers.
+export type MRProgress = {
+  project_id: number;
+  mr_iid: number;
+  merge_sha: string;
+  labels: number;
+  skips: number;
+  no_access: number;
+};
+export type ProgressReport = {
+  items: number;
+  raters: { rater_id: number; labeled: number; skipped: number }[];
+  mrs: MRProgress[];
+};

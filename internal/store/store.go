@@ -39,9 +39,12 @@ var historySQL string
 //go:embed skip_times.sql
 var skipTimesSQL string
 
+//go:embed skip_reasons.sql
+var skipReasonsSQL string
+
 // migrations[i] takes the schema from version i to version i+1. Append new
 // steps; never edit a released one.
-var migrations = []string{schemaSQL, historySQL, skipTimesSQL}
+var migrations = []string{schemaSQL, historySQL, skipTimesSQL, skipReasonsSQL}
 
 // migrationLockID is an arbitrary constant for pg_advisory_lock.
 const migrationLockID int64 = 0x70756c6c6162
