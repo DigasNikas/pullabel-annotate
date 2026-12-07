@@ -84,18 +84,32 @@ test("AddMRs random sampling posts n items with sampled_by random", async () => 
   expect(new Set(items.map((i) => i.mr_iid)).size).toBe(10);
   expect(items.every((i) => i.sampled_by === "random" && i.project_id === 42 && i.merge_sha === "abcdef1")).toBe(true);
   expect(JSON.stringify(body)).not.toContain("t0"); // titles never sent to the server
+  // How the MRs were found goes along, for the dataset's history.
+  expect((body as { search: unknown }).search).toEqual({
+    project_ids: [42],
+    merged_after: "2026-01-01",
+    sampling: "random",
+    requested: 10,
+    found: 50,
+    without_sha: 0,
+  });
 });
 
-test("AddMRs chunks posts at 1000", async () => {
-  vi.mocked(listMergedMRs).mockResolvedValue(mrs(2500));
+test("AddMRs sends up to 10,000 MRs per request and numbers the parts", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(25000));
   renderPage();
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
-  await screen.findByText(/2500 merged MRs found/);
-  await user.click(screen.getByRole("button", { name: /Add 2500 MRs/ }));
-  await screen.findByText(/Added 2500/);
-  const sizes = vi.mocked(api.send).mock.calls.map((c) => (c[2] as { items: ItemRef[] }).items.length);
-  expect(sizes).toEqual([1000, 1000, 500]);
+  await screen.findByText(/25000 merged MRs found/);
+  await user.click(screen.getByRole("button", { name: /Add 25000 MRs/ }));
+  await screen.findByText(/Added 25000/);
+  const bodies = vi.mocked(api.send).mock.calls.map((c) => c[2] as { items: ItemRef[]; search: { part?: number; parts?: number } });
+  expect(bodies.map((b) => b.items.length)).toEqual([10000, 10000, 5000]);
+  expect(bodies.map((b) => [b.search.part, b.search.parts])).toEqual([
+    [1, 3],
+    [2, 3],
+    [3, 3],
+  ]);
   const all = vi.mocked(api.send).mock.calls.flatMap((c) => (c[2] as { items: ItemRef[] }).items);
   expect(all.every((i) => i.sampled_by === "all")).toBe(true);
 });

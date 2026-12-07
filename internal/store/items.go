@@ -33,7 +33,9 @@ type Progress struct {
 }
 
 // AddItems inserts items that aren't in the dataset yet and counts the rest as skipped.
-func (s *Store) AddItems(ctx context.Context, datasetID string, items []Item) (added, skipped int, err error) {
+// Each event in evs is recorded with the counts filled in as "added" and
+// "already_in_dataset".
+func (s *Store) AddItems(ctx context.Context, datasetID string, items []Item, evs ...Event) (added, skipped int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, 0, err
@@ -59,6 +61,17 @@ func (s *Store) AddItems(ctx context.Context, datasetID string, items []Item) (a
 		}
 		seq++
 		added++
+	}
+	for i := range evs {
+		d := map[string]any{}
+		for k, v := range evs[i].Detail {
+			d[k] = v
+		}
+		d["added"], d["already_in_dataset"] = added, skipped
+		evs[i].Detail = d
+	}
+	if err := s.recordEvents(ctx, tx, datasetID, evs); err != nil {
+		return 0, 0, err
 	}
 	return added, skipped, tx.Commit()
 }

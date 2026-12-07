@@ -172,3 +172,55 @@ test("DatasetEdit edit mode adds a label with Enter and retires one", async () =
   await user.click(screen.getByRole("button", { name: "Retire low" }));
   await waitFor(() => expect(api.send).toHaveBeenCalledWith("PATCH", "/api/datasets/d1/keys/low", { retired: true }));
 });
+
+test("DatasetEdit shows the dataset's history in plain sentences", async () => {
+  const d: Dataset = {
+    id: "d1",
+    name: "risk v2",
+    source_project_ids: [42],
+    owner_id: 1,
+    keys: [{ key: "low", retired: false }],
+    members: [],
+    role: "owner",
+    can_manage: true,
+    can_rate: false,
+    progress: { items: 0, mine: 0, raters: 0 },
+  };
+  const by = { id: 1, username: "olivia" };
+  const history = [
+    {
+      at: "2026-12-07T10:05:00Z",
+      by,
+      kind: "mrs_added",
+      detail: {
+        project_ids: [42],
+        merged_after: "2026-01-01",
+        merged_before: "2026-04-01",
+        target_branch: "main",
+        sampling: "random",
+        requested: 240,
+        found: 1180,
+        added: 238,
+        already_in_dataset: 2,
+      },
+    },
+    { at: "2026-12-07T10:04:00Z", by, kind: "label_retired", detail: { key: "unsure" } },
+    { at: "2026-12-07T10:03:00Z", by, kind: "raters_changed", detail: { added: [{ kind: "user", ref: "200" }], removed: [{ kind: "group", ref: "acme/old" }] } },
+    { at: "2026-12-07T10:02:00Z", by, kind: "renamed", detail: { from: "risk", to: "risk v2" } },
+    { at: "2026-12-07T10:01:00Z", by, kind: "created", detail: { name: "risk", labels: ["low", "unsure"], project_ids: [42], raters: [] } },
+  ];
+  vi.mocked(api.get).mockImplementation(async (path: string) => (path.endsWith("/history") ? history : d));
+  renderAt("/datasets/d1/edit");
+  const section = await screen.findByRole("region", { name: "History" });
+  await waitFor(() => expect(section.textContent).toMatch(/Added 238 MRs \(2 were already in the dataset\)/));
+  expect(section.textContent).toMatch(/from acme\/api/);
+  expect(section.textContent).toMatch(/merged 2026-01-01 to 2026-04-01/);
+  expect(section.textContent).toMatch(/target branch main/);
+  expect(section.textContent).toMatch(/random sample of 240 out of 1180 found/);
+  expect(section.textContent).toMatch(/Retired the label unsure/);
+  expect(section.textContent).toMatch(/Added @uma as a rater/);
+  expect(section.textContent).toMatch(/Removed acme\/old/);
+  expect(section.textContent).toMatch(/Renamed it from risk to risk v2/);
+  expect(section.textContent).toMatch(/Created the dataset with the labels low and unsure/);
+  expect(section.textContent).toMatch(/olivia/);
+});

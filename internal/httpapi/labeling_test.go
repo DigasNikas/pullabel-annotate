@@ -57,7 +57,7 @@ func TestAddItemsValidation(t *testing.T) {
 	owner := login(100, "olivia", nil, false)
 	d := createDataset(t, owner)
 	with := func(k string, v any) map[string]any { r := ref(1); r[k] = v; return r }
-	many := make([]map[string]any, 1001)
+	many := make([]map[string]any, 10001)
 	for i := range many {
 		many[i] = ref(int64(i + 1))
 	}

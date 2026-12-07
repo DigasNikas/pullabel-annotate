@@ -1,0 +1,103 @@
+package httpapi
+
+import (
+	"fmt"
+	"testing"
+)
+
+type historyJSON []struct {
+	At     string         `json:"at"`
+	By     map[string]any `json:"by"`
+	Kind   string         `json:"kind"`
+	Detail map[string]any `json:"detail"`
+}
+
+func history(t *testing.T, c *client, id string) historyJSON {
+	t.Helper()
+	var h historyJSON
+	if code := c.json("GET", "/api/datasets/"+id+"/history", nil, &h); code != 200 {
+		t.Fatalf("history %d", code)
+	}
+	return h
+}
+
+func TestDatasetHistoryTellsTheStory(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+
+	members := []map[string]string{{"kind": "group", "ref": "acme/platform"}, {"kind": "user", "ref": "300"}}
+	if code := owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"name": "risk v2", "source_project_ids": []int64{42, 43}, "members": members}, nil); code != 200 {
+		t.Fatalf("patch %d", code)
+	}
+	owner.json("POST", "/api/datasets/"+d.ID+"/keys", map[string]string{"key": "unsure"}, nil)
+	owner.json("PATCH", "/api/datasets/"+d.ID+"/keys/unsure", map[string]bool{"retired": true}, nil)
+	owner.json("PATCH", "/api/datasets/"+d.ID+"/keys/unsure", map[string]bool{"retired": false}, nil)
+	owner.json("DELETE", "/api/datasets/"+d.ID+"/keys/unsure", nil, nil)
+	search := map[string]any{
+		"project_ids": []int64{42}, "merged_after": "2026-01-01", "merged_before": "2026-04-01",
+		"target_branch": "main", "sampling": "random", "requested": 2, "found": 180, "without_sha": 1,
+	}
+	if code := owner.json("POST", "/api/datasets/"+d.ID+"/items", map[string]any{"items": []any{ref(1), ref(2)}, "search": search}, nil); code != 200 {
+		t.Fatalf("add items %d", code)
+	}
+
+	h := history(t, owner, d.ID)
+	var kinds []string
+	for _, e := range h {
+		kinds = append(kinds, e.Kind)
+	}
+	want := []string{"mrs_added", "label_deleted", "label_restored", "label_retired", "label_added", "raters_changed", "projects_changed", "renamed", "created"}
+	if fmt.Sprint(kinds) != fmt.Sprint(want) {
+		t.Fatalf("kinds = %v\nwant    %v", kinds, want)
+	}
+	if h[0].By["username"] != "olivia" || h[0].By["id"] != float64(100) || h[0].At == "" {
+		t.Errorf("actor = %v at %q", h[0].By, h[0].At)
+	}
+	added := h[0].Detail
+	if added["added"] != float64(2) || added["found"] != float64(180) || added["target_branch"] != "main" || added["sampling"] != "random" {
+		t.Errorf("mrs_added = %v", added)
+	}
+	if r := h[6].Detail; fmt.Sprint(r["added"]) != "[43]" || fmt.Sprint(r["removed"]) != "[]" {
+		t.Errorf("projects_changed = %v", r)
+	}
+	if r := h[5].Detail; fmt.Sprint(r["added"]) != "[map[kind:user ref:300]]" || fmt.Sprint(r["removed"]) != "[map[kind:user ref:200]]" {
+		t.Errorf("raters_changed = %v", r)
+	}
+	if r := h[7].Detail; r["from"] != "risk" || r["to"] != "risk v2" {
+		t.Errorf("renamed = %v", r)
+	}
+	if c := h[8].Detail; fmt.Sprint(c["labels"]) != "[low medium high]" || fmt.Sprint(c["project_ids"]) != "[42]" {
+		t.Errorf("created = %v", c)
+	}
+}
+
+func TestDatasetHistoryOnlyForOwnersAndAdmins(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	if code := login(200, "uma", nil, false).json("GET", "/api/datasets/"+d.ID+"/history", nil, nil); code != 403 {
+		t.Errorf("rater %d", code)
+	}
+	if code := login(500, "ada", nil, true).json("GET", "/api/datasets/"+d.ID+"/history", nil, nil); code != 200 {
+		t.Errorf("admin %d", code)
+	}
+}
+
+func TestAddItemsRejectsABadSearch(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	for name, search := range map[string]map[string]any{
+		"unknown field":  {"query": "x"},
+		"bad sampling":   {"sampling": "some"},
+		"negative count": {"found": -1},
+	} {
+		if code := owner.json("POST", "/api/datasets/"+d.ID+"/items", map[string]any{"items": []any{ref(1)}, "search": search}, nil); code != 400 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if got := len(history(t, owner, d.ID)); got != 1 {
+		t.Errorf("rejected imports left history entries: %d", got)
+	}
+}

@@ -28,7 +28,7 @@ type Member struct {
 }
 
 // CreateDataset stores d with a new ID and creation time and returns it.
-func (s *Store) CreateDataset(ctx context.Context, d Dataset) (Dataset, error) {
+func (s *Store) CreateDataset(ctx context.Context, d Dataset, evs ...Event) (Dataset, error) {
 	d.ID = newID()
 	d.CreatedAt = time.Now().UTC()
 	for i := range d.Keys {
@@ -56,6 +56,9 @@ func (s *Store) CreateDataset(ctx context.Context, d Dataset) (Dataset, error) {
 		}
 	}
 	if err := s.insertMembers(ctx, tx, d.ID, d.Members); err != nil {
+		return Dataset{}, err
+	}
+	if err := s.recordEvents(ctx, tx, d.ID, evs); err != nil {
 		return Dataset{}, err
 	}
 	return d, tx.Commit()
@@ -161,7 +164,7 @@ func (s *Store) loadKeysAndMembers(ctx context.Context, d *Dataset) error {
 
 // UpdateDataset replaces name, sources and members.
 // Keys are changed only through AddKey, SetKeyRetired and DeleteKey.
-func (s *Store) UpdateDataset(ctx context.Context, d Dataset) error {
+func (s *Store) UpdateDataset(ctx context.Context, d Dataset, evs ...Event) error {
 	sources, err := json.Marshal(nonNil(d.SourceProjectIDs))
 	if err != nil {
 		return err
@@ -185,10 +188,13 @@ func (s *Store) UpdateDataset(ctx context.Context, d Dataset) error {
 	if err := s.insertMembers(ctx, tx, d.ID, d.Members); err != nil {
 		return err
 	}
+	if err := s.recordEvents(ctx, tx, d.ID, evs); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
-func (s *Store) AddKey(ctx context.Context, datasetID, key string) error {
+func (s *Store) AddKey(ctx context.Context, datasetID, key string, evs ...Event) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -212,22 +218,33 @@ func (s *Store) AddKey(ctx context.Context, datasetID, key string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.recordEvents(ctx, tx, datasetID, evs); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
-func (s *Store) SetKeyRetired(ctx context.Context, datasetID, key string, retired bool) error {
-	res, err := s.db.ExecContext(ctx, s.q("UPDATE label_keys SET retired = ? WHERE dataset_id = ? AND key = ?"), boolInt(retired), datasetID, key)
+func (s *Store) SetKeyRetired(ctx context.Context, datasetID, key string, retired bool, evs ...Event) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, s.q("UPDATE label_keys SET retired = ? WHERE dataset_id = ? AND key = ?"), boolInt(retired), datasetID, key)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	if err := s.recordEvents(ctx, tx, datasetID, evs); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeleteKey removes an unused key. A key that any label uses returns ErrConflict.
-func (s *Store) DeleteKey(ctx context.Context, datasetID, key string) error {
+func (s *Store) DeleteKey(ctx context.Context, datasetID, key string, evs ...Event) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -246,6 +263,9 @@ func (s *Store) DeleteKey(ctx context.Context, datasetID, key string) error {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
+	}
+	if err := s.recordEvents(ctx, tx, datasetID, evs); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

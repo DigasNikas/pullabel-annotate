@@ -21,7 +21,13 @@ func WriteError(w http.ResponseWriter, status int, code string) {
 
 // ReadJSON decodes a body of at most 1 MiB and rejects unknown fields.
 func ReadJSON(r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBody))
+	return ReadJSONLimit(r, v, maxBody)
+}
+
+// ReadJSONLimit is ReadJSON with a different size limit, for the few
+// endpoints that take large bodies.
+func ReadJSONLimit(r *http.Request, v any, limit int64) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, limit))
 	dec.DisallowUnknownFields()
 	return dec.Decode(v)
 }

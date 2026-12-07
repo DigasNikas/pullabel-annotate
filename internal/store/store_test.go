@@ -31,8 +31,9 @@ func TestMigrateIdempotent(t *testing.T) {
 			t.Fatalf("open %d: %v", i, err)
 		}
 		n, v := schemaVersionRows(t, s)
-		if n != 1 || v != 1 {
-			t.Fatalf("schema_version rows=%d version=%d", n, v)
+		// One row per migration step, applied once.
+		if n != len(migrations) || v != len(migrations) {
+			t.Fatalf("schema_version rows=%d version=%d, want %d", n, v, len(migrations))
 		}
 		s.Close()
 	}
@@ -68,8 +69,8 @@ func TestMigrateConcurrent(t *testing.T) {
 		}
 		defer s.Close()
 	}
-	if n, _ := schemaVersionRows(t, first); n != 1 {
-		t.Fatalf("schema_version rows = %d, want 1", n)
+	if n, _ := schemaVersionRows(t, first); n != len(migrations) {
+		t.Fatalf("schema_version rows = %d, want %d", n, len(migrations))
 	}
 }
 

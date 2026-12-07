@@ -142,6 +142,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
                 <li>Dataset settings and labels</li>
                 <li>Project ID, MR number, merge commit</li>
                 <li>Each person's GitLab user ID and the label they chose</li>
+                <li>Each dataset's history: who changed what, and when</li>
               </ul>
             </div>
             <div>

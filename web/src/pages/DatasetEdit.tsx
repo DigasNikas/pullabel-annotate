@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type Member } from "../api";
 import { Picker, type Option } from "../components/Picker";
+import { History } from "../components/History";
 import { KeyList } from "../components/KeyList";
 import { Raters } from "../components/Raters";
 import { getProject, getUser, listMyProjects } from "../gitlab";
@@ -142,6 +143,7 @@ export default function DatasetEdit() {
         </p>
       </form>
       {editing && dataset && <KeyEditor dataset={dataset} onChange={setDataset} />}
+      {editing && dataset && <History datasetId={dataset.id} />}
     </>
   );
 }

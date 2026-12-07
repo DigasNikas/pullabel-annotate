@@ -1,0 +1,145 @@
+import { useEffect, useState } from "react";
+import { api, type HistoryEntry, type Member } from "../api";
+import { getProject, getUser } from "../gitlab";
+
+// History tells the dataset's story: who created it, changed its labels,
+// projects and raters, and added MRs, and how those MRs were found. The
+// server stores IDs; names are looked up on GitLab here, in the browser.
+export function History({ datasetId }: { datasetId: string }) {
+  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [names, setNames] = useState<Names>({ projects: {}, users: {} });
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get<HistoryEntry[]>(`/api/datasets/${datasetId}/history`).then(
+      async (got) => {
+        if (cancelled) return;
+        const h = Array.isArray(got) ? got : [];
+        setEntries(h);
+        const projectIds = new Set<number>();
+        const userIds = new Set<string>();
+        for (const e of h) {
+          for (const id of [...num(e.detail.project_ids), ...num(e.detail.added), ...num(e.detail.removed)]) projectIds.add(id);
+          for (const m of [...members(e.detail.raters), ...members(e.detail.added), ...members(e.detail.removed)])
+            if (m.kind === "user") userIds.add(m.ref);
+        }
+        const n: Names = { projects: {}, users: {} };
+        await Promise.all([
+          ...[...projectIds].map((id) => getProject(id).then((p) => (n.projects[id] = p.path_with_namespace), () => {})),
+          ...[...userIds].map((id) => getUser(Number(id)).then((u) => (n.users[id] = `@${u.username}`), () => {})),
+        ]);
+        if (!cancelled) setNames(n);
+      },
+      (e) => !cancelled && setError(String(e)),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [datasetId]);
+
+  return (
+    <section className="history" aria-labelledby="history-title">
+      <h2 id="history-title">History</h2>
+      {error && <p className="error">{error}</p>}
+      {!entries && !error && <p className="muted">Loading…</p>}
+      {entries && entries.length === 0 && <p className="muted">No changes recorded yet.</p>}
+      {entries && entries.length > 0 && (
+        <ol className="history-list">
+          {entries.map((e, i) => {
+            const [what, more] = describe(e, names);
+            return (
+              <li key={i}>
+                <time dateTime={e.at} className="muted">
+                  {new Date(e.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                </time>
+                <span className="muted">{e.by.username}</span>
+                <span>
+                  {what}
+                  {more && <span className="muted block">{more}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+type Names = { projects: Record<number, string>; users: Record<string, string> };
+
+const num = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : []);
+const members = (v: unknown): Member[] =>
+  Array.isArray(v) ? v.filter((x): x is Member => typeof x === "object" && x !== null && "kind" in x && "ref" in x) : [];
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+// list joins names the way people write them: "a", "a and b", "a, b and c".
+function list(xs: string[]): string {
+  if (xs.length <= 1) return xs.join("");
+  return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+}
+
+// describe returns what happened and, for added MRs, how they were found.
+function describe(e: HistoryEntry, names: Names): [string, string?] {
+  const d = e.detail;
+  const project = (id: number) => names.projects[id] ?? `project #${id}`;
+  const member = (m: Member) => (m.kind === "group" ? m.ref : (names.users[m.ref] ?? `user #${m.ref}`));
+  switch (e.kind) {
+    case "created": {
+      const labels = Array.isArray(d.labels) ? d.labels.map(String) : [];
+      return [`Created the dataset with the label${labels.length === 1 ? "" : "s"} ${list(labels)}`];
+    }
+    case "renamed":
+      return [`Renamed it from ${str(d.from)} to ${str(d.to)}`];
+    case "projects_changed":
+      return [
+        [
+          num(d.added).length > 0 && `Added ${list(num(d.added).map(project))} to the projects`,
+          num(d.removed).length > 0 && `Removed ${list(num(d.removed).map(project))} from the projects`,
+        ]
+          .filter(Boolean)
+          .join("; "),
+      ];
+    case "raters_changed": {
+      const added = members(d.added).map(member);
+      const removed = members(d.removed).map(member);
+      return [
+        [
+          added.length > 0 && `Added ${list(added)} as ${added.length === 1 ? "a rater" : "raters"}`,
+          removed.length > 0 && `Removed ${list(removed)}`,
+        ]
+          .filter(Boolean)
+          .join("; "),
+      ];
+    }
+    case "label_added":
+      return [`Added the label ${str(d.key)}`];
+    case "label_retired":
+      return [`Retired the label ${str(d.key)}`];
+    case "label_restored":
+      return [`Restored the label ${str(d.key)}`];
+    case "label_deleted":
+      return [`Deleted the label ${str(d.key)}`];
+    case "mrs_added": {
+      const added = Number(d.added ?? 0);
+      const already = Number(d.already_in_dataset ?? 0);
+      const what = `Added ${added} MR${added === 1 ? "" : "s"}${already ? ` (${already} ${already === 1 ? "was" : "were"} already in the dataset)` : ""}`;
+      const how: string[] = [];
+      if (num(d.project_ids).length) how.push(`from ${list(num(d.project_ids).map(project))}`);
+      const after = str(d.merged_after);
+      const before = str(d.merged_before);
+      if (after && before) how.push(`merged ${after} to ${before}`);
+      else if (after) how.push(`merged since ${after}`);
+      else if (before) how.push(`merged before ${before}`);
+      if (str(d.target_branch)) how.push(`target branch ${str(d.target_branch)}`);
+      if (d.sampling === "random") how.push(`random sample of ${d.requested} out of ${d.found} found`);
+      if (d.sampling === "all" && d.found !== undefined) how.push(`all ${d.found} found`);
+      if (Number(d.without_sha ?? 0) > 0) how.push(`${d.without_sha} without a commit left out`);
+      if (d.parts !== undefined) how.push(`part ${d.part} of ${d.parts}`);
+      return [what, how.length ? `Search: ${how.join(", ")}` : undefined];
+    }
+    default:
+      return [e.kind];
+  }
+}

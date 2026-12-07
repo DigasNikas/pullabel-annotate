@@ -13,7 +13,12 @@ import (
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
-const maxItemsPerRequest = 1000
+// Up to 10,000 MRs per request (about 1.2 MB of JSON), so one import is
+// usually one request and one history entry.
+const (
+	maxItemsPerRequest = 10000
+	maxItemsBody       = 4 << 20
+)
 
 func (s *server) labelingRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
 	h := func(f http.HandlerFunc) http.Handler { return req(f) }
@@ -40,9 +45,15 @@ func (s *server) addItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Items []itemRef `json:"items"`
+		Items  []itemRef    `json:"items"`
+		Search *searchInput `json:"search"`
 	}
-	if err := httpx.ReadJSON(r, &in); err != nil || len(in.Items) < 1 || len(in.Items) > maxItemsPerRequest {
+	if err := httpx.ReadJSONLimit(r, &in, maxItemsBody); err != nil || len(in.Items) < 1 || len(in.Items) > maxItemsPerRequest {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid")
+		return
+	}
+	detail, ok := in.Search.detail()
+	if !ok {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
@@ -55,7 +66,7 @@ func (s *server) addItems(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, store.Item{ProjectID: it.ProjectID, MRIID: it.MRIID, MergeSHA: it.MergeSHA, SampledBy: it.SampledBy})
 	}
-	added, skipped, err := s.st.AddItems(r.Context(), d.ID, items)
+	added, skipped, err := s.st.AddItems(r.Context(), d.ID, items, s.event(u, "mrs_added", detail))
 	if err != nil {
 		internalError(w, err)
 		return

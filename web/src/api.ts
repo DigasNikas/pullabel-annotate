@@ -70,3 +70,11 @@ export type Dataset = {
 };
 export type DatasetSummary = { id: string; name: string; role: Role; can_manage: boolean; can_rate: boolean; progress: Progress };
 export type ItemRef = { project_id: number; mr_iid: number; merge_sha: string; sampled_by?: "all" | "random" | "manual" };
+
+// One entry in a dataset's history. detail depends on kind; see History.tsx.
+export type HistoryEntry = {
+  at: string;
+  by: { id: number; username: string };
+  kind: string;
+  detail: Record<string, unknown>;
+};

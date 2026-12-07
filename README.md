@@ -28,8 +28,9 @@ Label keys are free-form strings. `low` / `medium` / `high`, `1` to `4`, `featur
 | --- | --- |
 | Dataset settings and label keys | Code, diffs, file contents |
 | Repo ID, MR number, merge commit SHA | MR titles, descriptions, comments |
-| Rater's forge user ID, chosen key, timestamp | File paths, branch names |
+| Rater's forge user ID, chosen key, timestamp | File paths, branch names (except a target-branch filter typed when adding MRs, kept in the history) |
 | How each MR entered the dataset (all or random sample) | Forge access tokens |
+| The dataset's history: who changed what, and the search used to add MRs | |
 
 Each MR is stored with the SHA of the commit it merged as, and every exported label carries it. A merged MR's diff no longer changes, but its title and description can be edited. The labeling page shows the MR as GitLab has it now, together with the stored commit, linked to its diff on GitLab, and warns the rater if GitLab now reports a different commit for that MR. The label always refers to the stored commit.
 
@@ -49,7 +50,7 @@ Each MR is stored with the SHA of the commit it merged as, and every exported la
 
 **Dataset.** The core entity, named after what it produces. A dataset has its own label keys, source repos, raters (GitLab groups plus individuals), and the merged MRs added to it. Any signed-in user can create one; the form offers the projects they're a member of. Several datasets can cover the same repos, for example one labeling risk and one labeling change type.
 
-The search used to add MRs (date range, target branch, all or a random sample) isn't saved with the dataset. Only its result is: the list of MRs, each marked with whether it came from "all" or a random sample.
+**History.** Each dataset keeps its story, shown to its owner and to admins on its edit page: who created it, who renamed it, changed its projects or raters, added or retired labels, and who added MRs and how they were found (projects, merge dates, target branch, all or a random sample of how many). It's written together with each change and never appears in the export. Re-running a recorded search later won't give the same MRs, since new ones get merged and old ones deleted; the list of MRs in the dataset stays the record of what was chosen.
 
 **Label keys.** Once a key has been used it can't be renamed, because a rename would change the meaning of earlier labels. Keys can be added, or retired: a retired key is hidden from raters and kept in the data.
 

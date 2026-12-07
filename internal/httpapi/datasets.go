@@ -178,7 +178,17 @@ func (s *server) createDataset(w http.ResponseWriter, r *http.Request) {
 		seen[k] = true
 		d.Keys = append(d.Keys, store.Key{Key: k})
 	}
-	d, err := s.st.CreateDataset(r.Context(), d)
+	labels := make([]string, 0, len(d.Keys))
+	for _, k := range d.Keys {
+		labels = append(labels, k.Key)
+	}
+	members := d.Members
+	if members == nil {
+		members = []store.Member{}
+	}
+	d, err := s.st.CreateDataset(r.Context(), d, s.event(u, "created", map[string]any{
+		"name": d.Name, "labels": labels, "project_ids": d.SourceProjectIDs, "raters": members,
+	}))
 	if err != nil {
 		internalError(w, err)
 		return
@@ -202,12 +212,13 @@ func (s *server) patchDataset(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	before := d
 	var in datasetInput
 	if err := httpx.ReadJSON(r, &in); err != nil || !applyInput(&d, in) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
-	if err := s.st.UpdateDataset(r.Context(), d); err != nil {
+	if err := s.st.UpdateDataset(r.Context(), d, s.changeEvents(u, before, d)...); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -296,7 +307,7 @@ func (s *server) addKey(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
-	writeStoreResult(w, s.st.AddKey(r.Context(), d.ID, key), http.StatusCreated)
+	writeStoreResult(w, s.st.AddKey(r.Context(), d.ID, key, s.event(u, "label_added", map[string]any{"key": key})), http.StatusCreated)
 }
 
 func (s *server) retireKey(w http.ResponseWriter, r *http.Request) {
@@ -315,7 +326,12 @@ func (s *server) retireKey(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
-	writeStoreResult(w, s.st.SetKeyRetired(r.Context(), d.ID, r.PathValue("key"), *in.Retired), http.StatusNoContent)
+	kind := "label_restored"
+	if *in.Retired {
+		kind = "label_retired"
+	}
+	key := r.PathValue("key")
+	writeStoreResult(w, s.st.SetKeyRetired(r.Context(), d.ID, key, *in.Retired, s.event(u, kind, map[string]any{"key": key})), http.StatusNoContent)
 }
 
 func (s *server) deleteKey(w http.ResponseWriter, r *http.Request) {
@@ -327,7 +343,8 @@ func (s *server) deleteKey(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	writeStoreResult(w, s.st.DeleteKey(r.Context(), d.ID, r.PathValue("key")), http.StatusNoContent)
+	key := r.PathValue("key")
+	writeStoreResult(w, s.st.DeleteKey(r.Context(), d.ID, key, s.event(u, "label_deleted", map[string]any{"key": key})), http.StatusNoContent)
 }
 
 // writeStoreResult maps store errors to API errors, or writes okStatus with an empty body.

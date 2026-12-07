@@ -4,7 +4,17 @@ import { api, type Dataset, type ItemRef } from "../api";
 import { getProject, listMergedMRs, type MergedMR } from "../gitlab";
 import { sampleAll, sampleRandom } from "../sampling";
 
-const CHUNK = 1000;
+// The server takes up to 10,000 MRs per request; one request makes one
+// history entry, so most imports show as a single line.
+const CHUNK = 10000;
+
+// How the MRs were found, sent along for the dataset's history.
+type Search = {
+  project_ids: number[];
+  merged_after?: string;
+  merged_before?: string;
+  target_branch?: string;
+};
 
 type Source = { id: number; label: string; selected: boolean };
 
@@ -20,6 +30,8 @@ export default function AddMRs() {
   const [found, setFound] = useState<MergedMR[] | null>(null);
   // Some imported or very old MRs have no commit SHA; they can't be labeled.
   const [noSha, setNoSha] = useState(0);
+  // The search that produced `found`, as it was when the user clicked Find.
+  const [search, setSearch] = useState<Search | null>(null);
   const [sampling, setSampling] = useState<"all" | "random">("all");
   const [howMany, setHowMany] = useState("100");
   const [busy, setBusy] = useState(false);
@@ -48,6 +60,12 @@ export default function AddMRs() {
       const usable = all.filter((m) => m.merge_sha);
       setFound(usable);
       setNoSha(all.length - usable.length);
+      setSearch({
+        project_ids: sources.filter((s) => s.selected).map((s) => s.id),
+        ...(filter.mergedAfter && { merged_after: filter.mergedAfter }),
+        ...(filter.mergedBefore && { merged_before: filter.mergedBefore }),
+        ...(filter.targetBranch && { target_branch: filter.targetBranch }),
+      });
     } catch (e) {
       setError(String(e));
     } finally {
@@ -66,8 +84,20 @@ export default function AddMRs() {
       const refs: ItemRef[] = picked.map((m) => ({ project_id: m.project_id, mr_iid: m.iid, merge_sha: m.merge_sha, sampled_by: sampling }));
       let added = 0;
       let skipped = 0;
+      const parts = Math.ceil(refs.length / CHUNK);
+      const how = {
+        ...search,
+        sampling,
+        ...(sampling === "random" && { requested: count }),
+        found: found.length,
+        without_sha: noSha,
+      };
       for (let i = 0; i < refs.length; i += CHUNK) {
-        const r = await api.send<{ added: number; skipped: number }>("POST", `/api/datasets/${id}/items`, { items: refs.slice(i, i + CHUNK) });
+        const part = parts > 1 ? { part: i / CHUNK + 1, parts } : {};
+        const r = await api.send<{ added: number; skipped: number }>("POST", `/api/datasets/${id}/items`, {
+          items: refs.slice(i, i + CHUNK),
+          search: { ...how, ...part },
+        });
         added += r.added;
         skipped += r.skipped;
       }

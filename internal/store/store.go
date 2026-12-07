@@ -33,7 +33,12 @@ const (
 //go:embed schema.sql
 var schemaSQL string
 
-const schemaVersion = 1
+//go:embed history.sql
+var historySQL string
+
+// migrations[i] takes the schema from version i to version i+1. Append new
+// steps; never edit a released one.
+var migrations = []string{schemaSQL, historySQL}
 
 // migrationLockID is an arbitrary constant for pg_advisory_lock.
 const migrationLockID int64 = 0x70756c6c6162
@@ -46,6 +51,12 @@ type Store struct {
 // Open connects to dsn and runs migrations. Accepted forms:
 // postgres://… or postgresql://…, sqlite:///abs/path.db, sqlite::memory:.
 func Open(ctx context.Context, dsn string) (*Store, error) {
+	return openAt(ctx, dsn, len(migrations))
+}
+
+// openAt opens dsn and migrates it to schema version upTo (tests use it to
+// build databases as earlier releases left them).
+func openAt(ctx context.Context, dsn string, upTo int) (*Store, error) {
 	var (
 		db  *sql.DB
 		d   dialect
@@ -71,7 +82,7 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{db: db, d: d}
-	if err := s.Migrate(ctx); err != nil {
+	if err := s.migrateTo(ctx, upTo); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
@@ -85,9 +96,13 @@ const sqlitePragmas = "_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)&_txlo
 func (s *Store) Close() error                   { return s.db.Close() }
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
-// Migrate creates the schema if needed. On Postgres it holds an advisory lock
+// Migrate brings the schema up to date. On Postgres it holds an advisory lock
 // so replicas starting together don't race.
 func (s *Store) Migrate(ctx context.Context) error {
+	return s.migrateTo(ctx, len(migrations))
+}
+
+func (s *Store) migrateTo(ctx context.Context, upTo int) error {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
 		return err
@@ -111,19 +126,18 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_version").Scan(&current); err != nil {
 		return err
 	}
-	if current >= schemaVersion {
-		return tx.Commit()
-	}
-	for _, stmt := range strings.Split(schemaSQL, ";") {
-		if strings.TrimSpace(stripComments(stmt)) == "" {
-			continue
+	for v := current; v < upTo; v++ {
+		for _, stmt := range strings.Split(migrations[v], ";") {
+			if strings.TrimSpace(stripComments(stmt)) == "" {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("migration %d: %w in: %s", v+1, err, strings.TrimSpace(stmt))
+			}
 		}
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("%w in: %s", err, strings.TrimSpace(stmt))
+		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO schema_version (version) VALUES (?)"), v+1); err != nil {
+			return err
 		}
-	}
-	if _, err := tx.ExecContext(ctx, s.q("INSERT INTO schema_version (version) VALUES (?)"), schemaVersion); err != nil {
-		return err
 	}
 	return tx.Commit()
 }
