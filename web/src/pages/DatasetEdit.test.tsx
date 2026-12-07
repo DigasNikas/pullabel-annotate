@@ -224,3 +224,34 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
   expect(section.textContent).toMatch(/Created the dataset with the labels low and unsure/);
   expect(section.textContent).toMatch(/olivia/);
 });
+
+test("DatasetEdit deletes a dataset once its name is typed back", async () => {
+  const d: Dataset = {
+    id: "d1",
+    name: "risk",
+    source_project_ids: [42],
+    owner_id: 1,
+    keys: [{ key: "low", retired: false }],
+    members: [],
+    role: "owner",
+    can_manage: true,
+    can_rate: false,
+    progress: { items: 12, mine: 0, raters: 0 },
+  };
+  vi.mocked(api.get).mockResolvedValue(d);
+  vi.mocked(api.send).mockResolvedValue(undefined);
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Delete dataset…" }));
+  expect(screen.getByText(/12 MRs and every answer/)).toBeTruthy();
+  const confirm = screen.getByRole("button", { name: "Delete risk for good" }) as HTMLButtonElement;
+  const field = screen.getByLabelText(/Type risk to confirm/);
+  await user.type(field, "Risk");
+  expect(confirm.disabled).toBe(true);
+  await user.clear(field);
+  await user.type(field, "risk");
+  expect(confirm.disabled).toBe(false);
+  await user.click(confirm);
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("DELETE", "/api/datasets/d1", { name: "risk" }));
+  await screen.findByText("home");
+});

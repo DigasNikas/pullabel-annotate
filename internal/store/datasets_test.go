@@ -121,3 +121,43 @@ func TestDeleteKeyUsed(t *testing.T) {
 		}
 	})
 }
+
+func TestDeleteDatasetRemovesEverythingInIt(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		d := seedDataset(t, s)
+		other := seedDataset(t, s)
+		for _, ds := range []string{d.ID, other.ID} {
+			if _, _, err := s.AddItems(ctx, ds, []Item{item(1), item(2)}, Event{Kind: "mrs_added"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetLabel(ctx, ds, 42, 1, 9, "low", t0); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Skip(ctx, ds, 42, 2, 9, t0, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.DeleteDataset(ctx, d.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.GetDataset(ctx, d.ID); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("get after delete: %v", err)
+		}
+		for _, table := range []string{"items", "labels", "skips", "label_keys", "dataset_members", "dataset_events"} {
+			var n int
+			if err := s.db.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM "+table+" WHERE dataset_id = ?"), d.ID).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n != 0 {
+				t.Errorf("%s still has %d rows for the deleted dataset", table, n)
+			}
+		}
+		rows := 0
+		if err := s.ExportRows(ctx, other.ID, func(ExportRow) error { rows++; return nil }); err != nil || rows != 2 {
+			t.Fatalf("other dataset touched: %d rows, %v", rows, err)
+		}
+		if err := s.DeleteDataset(ctx, d.ID); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("second delete: %v", err)
+		}
+	})
+}

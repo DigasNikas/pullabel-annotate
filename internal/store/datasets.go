@@ -270,6 +270,19 @@ func (s *Store) DeleteKey(ctx context.Context, datasetID, key string, evs ...Eve
 	return tx.Commit()
 }
 
+// DeleteDataset removes a dataset and everything in it: its labels, members,
+// MRs, answers and history. It can't be undone.
+func (s *Store) DeleteDataset(ctx context.Context, datasetID string) error {
+	res, err := s.db.ExecContext(ctx, s.q("DELETE FROM datasets WHERE id = ?"), datasetID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func nonNil(ids []int64) []int64 {
 	if ids == nil {
 		return []int64{}

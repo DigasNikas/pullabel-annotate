@@ -1699,3 +1699,28 @@ section.mrs {
   padding-top: 20px;
   border-top: 1px solid var(--line);
 }
+
+/* ---------- Deleting a dataset ---------- */
+
+section.danger {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+button.danger {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 50%, var(--line-strong));
+}
+
+button.danger.solid {
+  color: #fff;
+  background: var(--error);
+  border-color: var(--error);
+}
+
+section.danger .form-actions {
+  margin-top: 16px;
+  padding-top: 0;
+  border-top: none;
+}

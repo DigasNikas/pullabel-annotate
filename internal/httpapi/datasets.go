@@ -20,6 +20,7 @@ func (s *server) datasetRoutes(mux *http.ServeMux, req func(http.Handler) http.H
 	mux.Handle("POST /api/datasets", h(s.createDataset))
 	mux.Handle("GET /api/datasets/{id}", h(s.getDataset))
 	mux.Handle("PATCH /api/datasets/{id}", h(s.patchDataset))
+	mux.Handle("DELETE /api/datasets/{id}", h(s.deleteDataset))
 	mux.Handle("POST /api/datasets/{id}/keys", h(s.addKey))
 	mux.Handle("PATCH /api/datasets/{id}/keys/{key}", h(s.retireKey))
 	mux.Handle("DELETE /api/datasets/{id}/keys/{key}", h(s.deleteKey))
@@ -332,6 +333,33 @@ func (s *server) retireKey(w http.ResponseWriter, r *http.Request) {
 	}
 	key := r.PathValue("key")
 	writeStoreResult(w, s.st.SetKeyRetired(r.Context(), d.ID, key, *in.Retired, s.event(u, kind, map[string]any{"key": key})), http.StatusNoContent)
+}
+
+// deleteDataset removes a dataset and all its data. The caller types the
+// dataset's name back as {"name": ...}, so a stray request can't delete it.
+// Its history goes with it, so the deletion is written to the server log.
+func (s *server) deleteDataset(w http.ResponseWriter, r *http.Request) {
+	u, d, _, ok := s.loadDataset(w, r)
+	if !ok {
+		return
+	}
+	if !canManage(u, d) {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := httpx.ReadJSON(r, &in); err != nil || in.Name != d.Name {
+		httpx.WriteError(w, http.StatusBadRequest, "name_mismatch")
+		return
+	}
+	if err := s.st.DeleteDataset(r.Context(), d.ID); err != nil {
+		writeStoreResult(w, err, http.StatusNoContent)
+		return
+	}
+	log.Printf("dataset %s (%q) deleted by %s (user %d)", d.ID, d.Name, u.Username, u.ID)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) deleteKey(w http.ResponseWriter, r *http.Request) {

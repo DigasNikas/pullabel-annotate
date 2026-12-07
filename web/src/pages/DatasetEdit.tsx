@@ -179,6 +179,7 @@ export default function DatasetEdit() {
         </div>
       </form>
       {editing && dataset && <History datasetId={dataset.id} />}
+      {editing && dataset && <DeleteDataset dataset={dataset} />}
     </>
   );
 }
@@ -311,6 +312,66 @@ function AddMRsSection({ dataset, projects, onChange }: { dataset: Dataset; proj
         </p>
       )}
       {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+
+// DeleteDataset removes the dataset and everything in it, after the user types
+// its name back. There's no undo, so it points to the export first.
+function DeleteDataset({ dataset }: { dataset: Dataset }) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const n = dataset.progress.items;
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.send("DELETE", `/api/datasets/${dataset.id}`, { name: dataset.name });
+      navigate("/", { replace: true });
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="danger" aria-label="Delete dataset">
+      <h2>Delete dataset</h2>
+      {!open ? (
+        <button type="button" className="danger" onClick={() => setOpen(true)}>
+          Delete dataset…
+        </button>
+      ) : (
+        <div className="card">
+          <p>
+            This deletes {dataset.name} with its {n} {n === 1 ? "MR" : "MRs"} and every answer raters gave, its labels and its history.
+            It can't be undone. <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to keep them.
+          </p>
+          <label htmlFor="confirm-name">
+            Type <code>{dataset.name}</code> to confirm
+          </label>
+          <input id="confirm-name" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <div className="form-actions">
+            <button type="button" className="danger solid" disabled={busy || typed !== dataset.name} onClick={remove}>
+              Delete {dataset.name} for good
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setTyped("");
+              }}
+            >
+              Keep it
+            </button>
+          </div>
+          {error && <p className="error">{error}</p>}
+        </div>
+      )}
     </section>
   );
 }

@@ -206,6 +206,34 @@ func TestPatchDatasetOwnerOnly(t *testing.T) {
 	}
 }
 
+func TestDeleteDataset(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	rater := login(200, "uma", nil, false)
+	if code := rater.json("DELETE", "/api/datasets/"+d.ID, map[string]any{"name": "risk"}, nil); code != 403 {
+		t.Fatalf("rater delete %d", code)
+	}
+	// The dataset's name must be typed back, so a stray request can't delete it.
+	if code := owner.json("DELETE", "/api/datasets/"+d.ID, map[string]any{"name": "Risk"}, nil); code != 400 {
+		t.Fatalf("delete with the wrong name %d", code)
+	}
+	if code := owner.json("DELETE", "/api/datasets/"+d.ID, nil, nil); code != 400 {
+		t.Fatalf("delete without a name %d", code)
+	}
+	if code := owner.json("DELETE", "/api/datasets/"+d.ID, map[string]any{"name": "risk"}, nil); code != 204 {
+		t.Fatalf("owner delete %d", code)
+	}
+	if code := owner.json("GET", "/api/datasets/"+d.ID, nil, nil); code != 404 {
+		t.Fatalf("get after delete %d", code)
+	}
+	// Admins can delete datasets they don't own.
+	d2 := createDataset(t, owner)
+	if code := login(500, "ada", nil, true).json("DELETE", "/api/datasets/"+d2.ID, map[string]any{"name": "risk"}, nil); code != 204 {
+		t.Fatalf("admin delete %d", code)
+	}
+}
+
 func TestKeyLifecycle(t *testing.T) {
 	_, st, login := newTestServer(t)
 	owner := login(100, "olivia", nil, false)

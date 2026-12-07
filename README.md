@@ -55,6 +55,8 @@ The labeling page shows the MR itself, read from GitLab in the rater's browser w
 
 **History.** Each dataset keeps its story, shown to its owner and to admins on its edit page: who created it, who renamed it, changed its projects or raters, added or retired labels, and who added MRs and how they were found (projects, merge dates, target branch, all or a random sample of how many). It's written together with each change and never appears in the export. Re-running a recorded search later won't give the same MRs, since new ones get merged and old ones deleted; the list of MRs in the dataset stays the record of what was chosen.
 
+**Deleting a dataset.** The owner or an admin can delete a dataset from the bottom of its edit page, after typing its name back. It removes everything in it (MRs, answers, labels and history) and can't be undone, so export first if you want to keep the labels. The server log records who deleted which dataset.
+
 **Progress.** The owner and admins see how far labeling has got: who's finished, who hasn't started, which MRs have no labels yet, which ones several people skipped, and which ones some raters couldn't open on GitLab. It shows counts only, never what anyone answered.
 
 **Label keys.** Once a key has been used it can't be renamed, because a rename would change the meaning of earlier labels. Keys can be added, or retired: a retired key is hidden from raters and kept in the data.
