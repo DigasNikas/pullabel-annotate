@@ -27,9 +27,9 @@ type ExportRow struct {
 }
 
 type Progress struct {
-	Items    int `json:"items"`
-	Mine     int `json:"mine"`
-	Raters   int `json:"raters"` // people who've labeled at least one MR
+	Items  int `json:"items"`
+	Mine   int `json:"mine"`
+	Raters int `json:"raters"` // people who've labeled at least one MR
 }
 
 // AddItems inserts items that aren't in the dataset yet and counts the rest as skipped.

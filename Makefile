@@ -8,8 +8,8 @@ IMAGE ?= pullabel-annotate:dev
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
-go-test: ## go vet + go test -race (SQLite and Postgres)
-	$(RUN_GO) sh -c 'go vet ./... && go test -race ./...'
+go-test: ## gofmt check, go vet, go test -race (SQLite and Postgres), as CI runs them
+	$(RUN_GO) sh -c 'test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; echo "run: gofmt -w cmd internal"; exit 1; }; go vet ./... && go test -race ./...'
 
 web-install: ## Install web dependencies
 	$(RUN_NODE) npm ci
