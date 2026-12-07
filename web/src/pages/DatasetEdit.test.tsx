@@ -125,7 +125,7 @@ test("DatasetEdit edit mode shows picked projects and people and patches without
   renderAt("/datasets/d1/edit");
   expect(await screen.findByRole("button", { name: "Remove acme/api" })).toBeTruthy();
   expect(await screen.findByRole("listitem", { name: "@uma" })).toBeTruthy();
-  await userEvent.setup().click(screen.getByRole("button", { name: "Save" }));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
   const [method, path, body] = vi.mocked(api.send).mock.calls[0];
   expect(method).toBe("PATCH");

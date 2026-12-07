@@ -115,11 +115,9 @@ export default function DatasetEdit() {
   return (
     <>
       <h1>{editing ? `Edit ${dataset?.name ?? ""}` : "New dataset"}</h1>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} className="dataset-form">
         <label htmlFor="name">Name</label>
         <input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
-
-
 
         <Picker
           id="projects"
@@ -132,6 +130,25 @@ export default function DatasetEdit() {
         />
         <p className="muted">MRs are taken from these projects. Their members can be added as raters below.</p>
 
+        {editing ? (
+          dataset && (
+            <AddMRsSection
+              dataset={dataset}
+              projects={dataset.source_project_ids.map((pid) => ({
+                id: pid,
+                label: projects.find((p) => p.value === String(pid))?.label ?? `project #${pid}`,
+              }))}
+              onChange={setDataset}
+            />
+          )
+        ) : (
+          <section className="mrs">
+            <h2>MRs</h2>
+            <p className="muted">Find the merged MRs to label now, or create the dataset empty and add them later.</p>
+            <MRFinder projects={projects.map((p) => ({ id: Number(p.value), label: p.label }))} onSelection={setSelection} />
+          </section>
+        )}
+
         <Raters
           projectIds={projects.map((p) => p.value)}
           groups={groups}
@@ -140,7 +157,9 @@ export default function DatasetEdit() {
           onUsers={setUsers}
         />
 
-        {!editing && (
+        {editing ? (
+          dataset && <KeyEditor dataset={dataset} onChange={setDataset} />
+        ) : (
           <section className="labels">
             <h2>Labels</h2>
             <p className="muted">Raters pick one label per MR. The order sets their keyboard shortcuts.</p>
@@ -148,32 +167,17 @@ export default function DatasetEdit() {
           </section>
         )}
 
-        {!editing && (
-          <section className="mrs">
-            <h2>MRs</h2>
-            <p className="muted">Find the merged MRs to label now, or create the dataset empty and add them later.</p>
-            <MRFinder projects={projects.map((p) => ({ id: Number(p.value), label: p.label }))} onSelection={setSelection} />
-          </section>
-        )}
-
         {error && <p className="error">{error}</p>}
-        <p>
+        <div className="form-actions">
           <button className="primary" type="submit" disabled={busy}>
-            {editing ? "Save" : selection ? `Create dataset with ${selection.refs.length} MRs` : "Create dataset"}
+            {editing ? "Save changes" : selection ? `Create dataset with ${selection.refs.length} MRs` : "Create dataset"}
           </button>
-        </p>
+          <Link to="/" className="button">
+            Cancel
+          </Link>
+          {editing && <span className="muted small">Saves the name, projects and raters. MRs and labels change as soon as you add them.</span>}
+        </div>
       </form>
-      {editing && dataset && (
-        <AddMRsSection
-          dataset={dataset}
-          projects={dataset.source_project_ids.map((pid) => ({
-            id: pid,
-            label: projects.find((p) => p.value === String(pid))?.label ?? `project #${pid}`,
-          }))}
-          onChange={setDataset}
-        />
-      )}
-      {editing && dataset && <KeyEditor dataset={dataset} onChange={setDataset} />}
       {editing && dataset && <History datasetId={dataset.id} />}
     </>
   );

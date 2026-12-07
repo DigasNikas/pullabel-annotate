@@ -197,6 +197,35 @@ test("MRs without a commit SHA are left out, and the page says so", async () => 
   expect((itemCalls()[0][2] as { items: ItemRef[] }).items.map((i) => i.mr_iid)).toEqual([1, 3]);
 });
 
+test("Enter in the MR search runs the search and doesn't save the dataset", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(2));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("Target branch"), "main{Enter}");
+  await screen.findByText(/2 merged MRs found/);
+  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ targetBranch: "main" }));
+  expect(api.send).not.toHaveBeenCalled();
+});
+
+test("the MRs section comes right after the projects", async () => {
+  renderAt("/datasets/new");
+  const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent?.trim());
+  expect(headings.indexOf("MRs")).toBeLessThan(headings.findIndex((h) => h?.startsWith("Raters")));
+});
+
+test("Cancel leaves without saving, while creating and while editing", async () => {
+  renderAt("/datasets/new");
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "risk");
+  await user.click(screen.getByRole("link", { name: "Cancel" }));
+  await screen.findByText("home");
+  cleanup();
+  renderAt("/datasets/d1/edit");
+  await user.click(await screen.findByRole("link", { name: "Cancel" }));
+  await screen.findByText("home");
+  expect(api.send).not.toHaveBeenCalled();
+});
+
 test("the old Add MRs address opens the dataset's edit page", async () => {
   renderAt("/datasets/d1/add");
   expect(await screen.findByRole("button", { name: "Find merged MRs" })).toBeTruthy();

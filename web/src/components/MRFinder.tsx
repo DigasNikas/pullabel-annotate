@@ -101,7 +101,15 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
   if (projects.length === 0) return <p className="muted">Pick a project first; MRs are taken from the dataset's projects.</p>;
 
   return (
-    <div className="mr-finder">
+    <div
+      className="mr-finder"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+          e.preventDefault();
+          if (!busy && selected.length > 0) find();
+        }
+      }}
+    >
       {projects.length > 1 && (
         <fieldset>
           <legend>Search in</legend>
