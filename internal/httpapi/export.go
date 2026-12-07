@@ -12,18 +12,24 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
-// exportRow is format 1 of the dataset export. Field order is part of the format.
+// exportFormat 2 added skip rows: every row has label, labeled_at, skipped and
+// skipped_at, with nulls where they don't apply.
+const exportFormat = 2
+
+// exportRow is one line of the export. Field order is part of the format.
 type exportRow struct {
-	Format    int    `json:"format"`
-	Dataset   string `json:"dataset"`
-	Forge     string `json:"forge"`
-	ProjectID int64  `json:"project_id"`
-	MRIID     int64  `json:"mr_iid"`
-	MergeSHA  string `json:"merge_sha"`
-	Rater     string `json:"rater"`
-	Label     string `json:"label"`
-	LabeledAt string `json:"labeled_at"`
-	SampledBy string `json:"sampled_by"`
+	Format    int     `json:"format"`
+	Dataset   string  `json:"dataset"`
+	Forge     string  `json:"forge"`
+	ProjectID int64   `json:"project_id"`
+	MRIID     int64   `json:"mr_iid"`
+	MergeSHA  string  `json:"merge_sha"`
+	Rater     string  `json:"rater"`
+	Label     *string `json:"label"`
+	LabeledAt *string `json:"labeled_at"`
+	Skipped   bool    `json:"skipped"`
+	SkippedAt *string `json:"skipped_at"`
+	SampledBy string  `json:"sampled_by"`
 }
 
 func (s *server) exportRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
@@ -45,18 +51,27 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	buf := bufio.NewWriter(w)
 	enc := json.NewEncoder(buf)
 	err := s.st.ExportRows(r.Context(), d.ID, func(row store.ExportRow) error {
-		return enc.Encode(exportRow{
-			Format:    1,
+		out := exportRow{
+			Format:    exportFormat,
 			Dataset:   d.Name,
 			Forge:     "gitlab",
 			ProjectID: row.ProjectID,
 			MRIID:     row.MRIID,
 			MergeSHA:  row.MergeSHA,
 			Rater:     "gitlab:" + strconv.FormatInt(row.RaterID, 10),
-			Label:     row.Key,
-			LabeledAt: row.LabeledAt.UTC().Format(time.RFC3339),
+			Skipped:   row.Skipped,
 			SampledBy: row.SampledBy,
-		})
+		}
+		if row.Skipped {
+			if row.SkippedAt != nil {
+				at := row.SkippedAt.UTC().Format(time.RFC3339)
+				out.SkippedAt = &at
+			}
+		} else {
+			key, at := row.Key, row.LabeledAt.UTC().Format(time.RFC3339)
+			out.Label, out.LabeledAt = &key, &at
+		}
+		return enc.Encode(out)
 	})
 	if err != nil {
 		// Headers are already sent; the truncated body is the only signal left.

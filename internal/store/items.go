@@ -16,14 +16,17 @@ type Item struct {
 	SampledBy string
 }
 
+// ExportRow is one rater's answer for one MR: a label, or a skip.
 type ExportRow struct {
 	ProjectID int64
 	MRIID     int64
 	MergeSHA  string
 	SampledBy string
 	RaterID   int64
-	Key       string
-	LabeledAt time.Time
+	Key       string    // empty for a skip
+	LabeledAt time.Time // zero for a skip
+	Skipped   bool
+	SkippedAt *time.Time // nil for a label, and for skips recorded before skip times were kept
 }
 
 type Progress struct {
@@ -153,8 +156,9 @@ func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID
 	return tx.Commit()
 }
 
-// Skip hides an item from one rater's queue. Skipping twice is fine.
-func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64) error {
+// Skip hides an item from one rater's queue and records when. Skipping twice
+// keeps the first time.
+func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -171,8 +175,8 @@ func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, ra
 		return ErrNotFound
 	}
 	if skips == 0 {
-		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO skips (dataset_id, project_id, mr_iid, rater_id) VALUES (?, ?, ?, ?)"),
-			datasetID, projectID, mrIID, raterID); err != nil {
+		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO skips (dataset_id, project_id, mr_iid, rater_id, skipped_at) VALUES (?, ?, ?, ?, ?)"),
+			datasetID, projectID, mrIID, raterID, formatTime(now)); err != nil {
 			return err
 		}
 	}
@@ -189,24 +193,42 @@ func (s *Store) Progress(ctx context.Context, datasetID string, raterID int64) (
 	return p, err
 }
 
-// ExportRows streams every label, ordered by project, MR and rater.
+// ExportRows streams every label and every skip, ordered by project, MR and
+// rater; a label comes before a skip by the same rater on the same MR.
 func (s *Store) ExportRows(ctx context.Context, datasetID string, fn func(ExportRow) error) error {
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT l.project_id, l.mr_iid, i.merge_sha, i.sampled_by, l.rater_id, l.key, l.labeled_at
+	rows, err := s.db.QueryContext(ctx, s.q(`
+		SELECT l.project_id, l.mr_iid, i.merge_sha, i.sampled_by, l.rater_id, l.key, l.labeled_at, 0 AS skipped
 		FROM labels l JOIN items i ON i.dataset_id = l.dataset_id AND i.project_id = l.project_id AND i.mr_iid = l.mr_iid
 		WHERE l.dataset_id = ?
-		ORDER BY l.project_id, l.mr_iid, l.rater_id`), datasetID)
+		UNION ALL
+		SELECT k.project_id, k.mr_iid, i.merge_sha, i.sampled_by, k.rater_id, '', k.skipped_at, 1 AS skipped
+		FROM skips k JOIN items i ON i.dataset_id = k.dataset_id AND i.project_id = k.project_id AND i.mr_iid = k.mr_iid
+		WHERE k.dataset_id = ?
+		ORDER BY 1, 2, 5, 8`), datasetID, datasetID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var r ExportRow
-		var at string
-		if err := rows.Scan(&r.ProjectID, &r.MRIID, &r.MergeSHA, &r.SampledBy, &r.RaterID, &r.Key, &at); err != nil {
+		var (
+			r       ExportRow
+			at      sql.NullString
+			skipped int
+		)
+		if err := rows.Scan(&r.ProjectID, &r.MRIID, &r.MergeSHA, &r.SampledBy, &r.RaterID, &r.Key, &at, &skipped); err != nil {
 			return err
 		}
-		if r.LabeledAt, err = parseTime(at); err != nil {
-			return err
+		r.Skipped = skipped == 1
+		if at.Valid {
+			t, err := parseTime(at.String)
+			if err != nil {
+				return err
+			}
+			if r.Skipped {
+				r.SkippedAt = &t
+			} else {
+				r.LabeledAt = t
+			}
 		}
 		if err := fn(r); err != nil {
 			return err

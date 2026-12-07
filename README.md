@@ -68,15 +68,20 @@ Authors label their own MRs like everyone else: they know best what a change was
 
 ## Export format
 
-JSON Lines, one row per rater per labeled MR:
+JSON Lines, one row for each MR a rater labeled or skipped:
 
 ```json
-{"format": 1, "dataset": "risk-2026", "forge": "gitlab", "project_id": 42, "mr_iid": 1187, "merge_sha": "3f9c2e1a", "rater": "gitlab:1234", "label": "low", "labeled_at": "2026-11-30T14:02:11Z", "sampled_by": "random"}
+{"format": 2, "dataset": "risk-2026", "forge": "gitlab", "project_id": 42, "mr_iid": 1187, "merge_sha": "3f9c2e1a", "rater": "gitlab:1234", "label": "low", "labeled_at": "2026-11-30T14:02:11Z", "skipped": false, "skipped_at": null, "sampled_by": "random"}
+{"format": 2, "dataset": "risk-2026", "forge": "gitlab", "project_id": 42, "mr_iid": 1188, "merge_sha": "9c41e0b7", "rater": "gitlab:1234", "label": null, "labeled_at": null, "skipped": true, "skipped_at": "2026-11-30T14:03:40Z", "sampled_by": "random"}
 ```
+
+Every row has the same fields. A label row has `label` and `labeled_at`; a skip row has `"skipped": true` and `skipped_at`, which is `null` for skips recorded before skip times were kept. An MR with no row from a rater is one that rater hasn't reached yet. Tools that only want labels can drop the skip rows.
 
 `merge_sha` is the commit that landed on the target branch: the merge commit when there is one (including squash merges that also create a merge commit), otherwise the squash commit, otherwise, for fast-forward merges, the MR's head commit.
 
-Each row holds the rater's current label for that MR. The labeling page never asks for the same MR twice, but the API accepts a new label for an MR already labeled, and it replaces the earlier one and its `labeled_at`. Skipped MRs aren't exported, so an MR without a row from a rater may have been skipped or not reached yet. A label stays in the export after its key is retired.
+Each label row holds the rater's current label for that MR. The labeling page never asks for the same MR twice, but the API accepts a new label for an MR already labeled, and it replaces the earlier one and its `labeled_at`. A label stays in the export after its key is retired.
+
+Format 1 had label rows only, without the `skipped` and `skipped_at` fields.
 
 The format is versioned and documented, so other tools besides Pullabel Classify can consume it.
 

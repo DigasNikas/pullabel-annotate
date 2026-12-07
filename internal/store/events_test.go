@@ -87,3 +87,25 @@ func TestMigrateFromVersion1(t *testing.T) {
 		t.Fatalf("events = %+v", evs)
 	}
 }
+
+// Skips recorded before skip times existed are kept, and exported without a time.
+func TestMigrateKeepsOldSkips(t *testing.T) {
+	dsn := sqliteFileDSN(t)
+	s, err := openAt(ctx, dsn, 2)
+	must(t, err)
+	d := seedDataset(t, s)
+	s.AddItems(ctx, d.ID, []Item{item(1)})
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO skips (dataset_id, project_id, mr_iid, rater_id) VALUES (?, 42, 1, 7)", d.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s, err = Open(ctx, dsn)
+	must(t, err)
+	defer s.Close()
+	var rows []ExportRow
+	must(t, s.ExportRows(ctx, d.ID, func(r ExportRow) error { rows = append(rows, r); return nil }))
+	if len(rows) != 1 || !rows[0].Skipped || rows[0].SkippedAt != nil {
+		t.Fatalf("rows = %+v", rows)
+	}
+}

@@ -145,5 +145,5 @@ func (s *server) skip(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
-	writeStoreResult(w, s.st.Skip(r.Context(), d.ID, projectID, mrIID, u.ID), http.StatusNoContent)
+	writeStoreResult(w, s.st.Skip(r.Context(), d.ID, projectID, mrIID, u.ID, s.now()), http.StatusNoContent)
 }

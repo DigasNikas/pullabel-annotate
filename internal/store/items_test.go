@@ -5,6 +5,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 )
 
 func iids(items []Item) []int64 {
@@ -48,7 +49,7 @@ func TestQueueHasEveryItemTheRaterHasntDone(t *testing.T) {
 		const A, B, C, D = 1, 2, 3, 4
 		s.AddItems(ctx, d.ID, []Item{item(A), item(B), item(C), item(D)})
 		must(t, s.SetLabel(ctx, d.ID, 42, A, 1, "low", t0))
-		must(t, s.Skip(ctx, d.ID, 42, B, 1))
+		must(t, s.Skip(ctx, d.ID, 42, B, 1, t0))
 		must(t, s.SetLabel(ctx, d.ID, 42, C, 2, "low", t0))
 		must(t, s.SetLabel(ctx, d.ID, 42, C, 3, "high", t0))
 
@@ -165,12 +166,12 @@ func TestEveryRaterLabelsAnItemConcurrently(t *testing.T) {
 func TestSkipUnknownItem(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
 		d := seedDataset(t, s)
-		if err := s.Skip(ctx, d.ID, 42, 9, 1); !errors.Is(err, ErrNotFound) {
+		if err := s.Skip(ctx, d.ID, 42, 9, 1, t0); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("err = %v", err)
 		}
 		s.AddItems(ctx, d.ID, []Item{item(1)})
-		must(t, s.Skip(ctx, d.ID, 42, 1, 1))
-		must(t, s.Skip(ctx, d.ID, 42, 1, 1)) // idempotent
+		must(t, s.Skip(ctx, d.ID, 42, 1, 1, t0))
+		must(t, s.Skip(ctx, d.ID, 42, 1, 1, t0)) // idempotent
 	})
 }
 
@@ -258,6 +259,31 @@ func TestAddItemsConcurrent(t *testing.T) {
 		must(t, err)
 		if p.Items != 20 {
 			t.Errorf("items = %d", p.Items)
+		}
+	})
+}
+
+// Skips are part of the export, so "looked and passed" differs from "not reached yet".
+func TestExportIncludesSkips(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		d := seedDataset(t, s)
+		s.AddItems(ctx, d.ID, []Item{item(1), item(2)})
+		must(t, s.SetLabel(ctx, d.ID, 42, 1, 3, "low", t0))
+		must(t, s.Skip(ctx, d.ID, 42, 1, 9, t0.Add(time.Minute)))
+		must(t, s.Skip(ctx, d.ID, 42, 2, 5, t0.Add(2*time.Minute)))
+		var rows []ExportRow
+		must(t, s.ExportRows(ctx, d.ID, func(r ExportRow) error { rows = append(rows, r); return nil }))
+		if len(rows) != 3 {
+			t.Fatalf("rows = %+v", rows)
+		}
+		if rows[0].Skipped || rows[0].Key != "low" || rows[0].RaterID != 3 {
+			t.Errorf("label row = %+v", rows[0])
+		}
+		if !rows[1].Skipped || rows[1].Key != "" || rows[1].RaterID != 9 || rows[1].SkippedAt == nil || !rows[1].SkippedAt.Equal(t0.Add(time.Minute)) {
+			t.Errorf("skip row = %+v", rows[1])
+		}
+		if !rows[2].Skipped || rows[2].MRIID != 2 || rows[2].MergeSHA != "abcdef1" || rows[2].SampledBy != "random" {
+			t.Errorf("second skip row = %+v", rows[2])
 		}
 	})
 }

@@ -51,7 +51,7 @@ func TestExportRows(t *testing.T) {
 	if len(lines) != 4 {
 		t.Fatalf("lines = %d: %q", len(lines), lines)
 	}
-	want := `{"format":1,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","rater":"gitlab:1","label":"low","labeled_at":"2026-11-30T14:02:11Z","sampled_by":"random"}`
+	want := `{"format":2,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","rater":"gitlab:1","label":"low","labeled_at":"2026-11-30T14:02:11Z","skipped":false,"skipped_at":null,"sampled_by":"random"}`
 	if lines[0] != want {
 		t.Fatalf("line 0 =\n%s\nwant\n%s", lines[0], want)
 	}
@@ -67,5 +67,25 @@ func TestExportEmpty(t *testing.T) {
 	res := owner.do("GET", "/api/datasets/"+d.ID+"/export", nil)
 	if body := readBody(t, res); res.StatusCode != 200 || body != "" {
 		t.Fatalf("status %d body %q", res.StatusCode, body)
+	}
+}
+
+func TestExportSkipRows(t *testing.T) {
+	_, st, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	ctx := context.Background()
+	st.AddItems(ctx, d.ID, []store.Item{{ProjectID: 42, MRIID: 7, MergeSHA: "abcdef1", SampledBy: "all"}})
+	r := login(200, "uma", nil, false)
+	if code := r.json("POST", "/api/datasets/"+d.ID+"/items/42/7/skip", nil, nil); code != 204 {
+		t.Fatalf("skip %d", code)
+	}
+	lines := strings.Split(strings.TrimRight(readBody(t, owner.do("GET", "/api/datasets/"+d.ID+"/export", nil)), "\n"), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("lines = %q", lines)
+	}
+	want := `{"format":2,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","rater":"gitlab:200","label":null,"labeled_at":null,"skipped":true,"skipped_at":"`
+	if !strings.HasPrefix(lines[0], want) || !strings.HasSuffix(lines[0], `Z","sampled_by":"all"}`) {
+		t.Fatalf("skip row =\n%s\nwant prefix\n%s", lines[0], want)
 	}
 }
