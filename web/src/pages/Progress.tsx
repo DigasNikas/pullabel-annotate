@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { BackLink } from "../components/BackLink";
 import { api, type Dataset, type MRProgress, type ProgressReport } from "../api";
 import { getMR, getUser, listMembers, type MergedMR } from "../gitlab";
 
@@ -64,10 +65,8 @@ export default function Progress() {
 
   return (
     <>
-      <div className="row spread">
-        <h1>Progress of {dataset.name}</h1>
-        <Link to="/">Back to datasets</Link>
-      </div>
+      <BackLink />
+      <h1>Progress of {dataset.name}</h1>
       <p>
         {unlabeled.length} of {report.items} MRs {unlabeled.length === 1 ? "has" : "have"} no labels yet.
         {people && ` ${finished} of ${listed} ${listed === 1 ? "person" : "people"} listed ${finished === 1 ? "has" : "have"} finished.`}

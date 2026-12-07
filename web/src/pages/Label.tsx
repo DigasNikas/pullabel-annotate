@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Dataset, type ItemRef } from "../api";
 import { getMR, GitLabError, GitLabUnauthorized, type MergedMR } from "../gitlab";
 import { shortcutFor } from "../keys";
@@ -245,6 +246,7 @@ export default function Label() {
   if (!current)
     return (
       <>
+        <BackLink />
         <h1>{dataset.name}</h1>
         <p>
           {dataset.progress.mine === dataset.progress.items
@@ -258,7 +260,6 @@ export default function Label() {
           </button>
           )}
           <Link to={`/datasets/${id}/mine`}>Your labels</Link>
-          <Link to="/">Back to datasets</Link>
         </p>
       </>
     );
@@ -267,9 +268,7 @@ export default function Label() {
     <>
       <div className="label-head">
         <div>
-          <Link to="/" className="back">
-            ← Datasets
-          </Link>
+          <BackLink />
           <h1>{dataset.name}</h1>
         </div>
         <span className="muted count">

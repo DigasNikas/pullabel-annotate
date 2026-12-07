@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Answer, type Dataset } from "../api";
 import { getMR, type MergedMR } from "../gitlab";
 
@@ -58,10 +59,8 @@ export default function Mine() {
 
   return (
     <>
-      <div className="row spread">
-        <h1>Your labels in {dataset.name}</h1>
-        <Link to={`/datasets/${id}/label`}>Back to labeling</Link>
-      </div>
+      <BackLink to={`/datasets/${id}/label`}>Labeling</BackLink>
+      <h1>Your labels in {dataset.name}</h1>
       <p className="muted">
         Only you see this list. Change a label, label something you skipped, or take an answer back to see the MR in your
         queue again.

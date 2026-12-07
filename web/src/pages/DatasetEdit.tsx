@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Dataset, type Member } from "../api";
 import { Picker, type Option } from "../components/Picker";
 import { History } from "../components/History";
@@ -114,6 +115,7 @@ export default function DatasetEdit() {
 
   return (
     <>
+      <BackLink />
       <h1>{editing ? `Edit ${dataset?.name ?? ""}` : "New dataset"}</h1>
       <form onSubmit={submit} className="dataset-form">
         <label htmlFor="name">Name</label>

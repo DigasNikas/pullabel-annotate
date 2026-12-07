@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BackLink } from "../components/BackLink";
 import { listMyGroups, listMyProjects, type GroupRef, type ProjectRef } from "../gitlab";
 import { useSession } from "../session";
 
@@ -19,6 +20,7 @@ export default function Access() {
 
   return (
     <>
+      <BackLink />
       <h1>Your access</h1>
       <p>
         Signed in to <strong>{host}</strong> as{" "}
