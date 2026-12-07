@@ -1,15 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type Member } from "../api";
 import { Picker, type Option } from "../components/Picker";
 import { History } from "../components/History";
 import { KeyList } from "../components/KeyList";
+import { addMRs, MRFinder, type FinderProject, type MRSelection } from "../components/MRFinder";
 import { Raters } from "../components/Raters";
 import { getProject, getUser, listMyProjects } from "../gitlab";
 
 // DatasetEdit creates a dataset (/datasets/new) or edits one (/datasets/:id/edit).
 // Projects, groups and people are picked from GitLab in the browser; only
-// project and user IDs and group paths are sent to the server.
+// project and user IDs and group paths are sent to the server. MRs are found
+// here too: while creating, they're added along with the new dataset; while
+// editing, the MRs section adds more.
 export default function DatasetEdit() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -20,6 +23,7 @@ export default function DatasetEdit() {
   const [groups, setGroups] = useState<Option[]>([]);
   const [users, setUsers] = useState<Option[]>([]);
   const [keys, setKeys] = useState<string[]>([""]);
+  const [selection, setSelection] = useState<MRSelection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -89,7 +93,16 @@ export default function DatasetEdit() {
         await api.send("PATCH", `/api/datasets/${id}`, body);
         navigate(`/`);
       } else {
-        await api.send("POST", "/api/datasets", { ...body, keys: labels });
+        const created = await api.send<Dataset>("POST", "/api/datasets", { ...body, keys: labels });
+        if (selection) {
+          try {
+            await addMRs(created.id, selection);
+          } catch (err) {
+            setError(`The dataset was created, but adding its MRs failed (${String(err)}). Add them from its edit page.`);
+            navigate(`/datasets/${created.id}/edit`, { replace: true });
+            return;
+          }
+        }
         navigate("/");
       }
     } catch (err) {
@@ -135,13 +148,31 @@ export default function DatasetEdit() {
           </section>
         )}
 
+        {!editing && (
+          <section className="mrs">
+            <h2>MRs</h2>
+            <p className="muted">Find the merged MRs to label now, or create the dataset empty and add them later.</p>
+            <MRFinder projects={projects.map((p) => ({ id: Number(p.value), label: p.label }))} onSelection={setSelection} />
+          </section>
+        )}
+
         {error && <p className="error">{error}</p>}
         <p>
           <button className="primary" type="submit" disabled={busy}>
-            {editing ? "Save" : "Create dataset"}
+            {editing ? "Save" : selection ? `Create dataset with ${selection.refs.length} MRs` : "Create dataset"}
           </button>
         </p>
       </form>
+      {editing && dataset && (
+        <AddMRsSection
+          dataset={dataset}
+          projects={dataset.source_project_ids.map((pid) => ({
+            id: pid,
+            label: projects.find((p) => p.value === String(pid))?.label ?? `project #${pid}`,
+          }))}
+          onChange={setDataset}
+        />
+      )}
       {editing && dataset && <KeyEditor dataset={dataset} onChange={setDataset} />}
       {editing && dataset && <History datasetId={dataset.id} />}
     </>
@@ -225,6 +256,56 @@ function KeyEditor({ dataset, onChange }: { dataset: Dataset; onChange: (d: Data
           + Add label
         </button>
       </div>
+      {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+
+// AddMRsSection adds MRs to an existing dataset, from its saved projects.
+function AddMRsSection({ dataset, projects, onChange }: { dataset: Dataset; projects: FinderProject[]; onChange: (d: Dataset) => void }) {
+  const [selection, setSelection] = useState<MRSelection | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // A new finder after each add, so the next search starts clean.
+  const [round, setRound] = useState(0);
+  const n = dataset.progress.items;
+
+  async function add() {
+    if (!selection) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await addMRs(dataset.id, selection);
+      setResult(`Added ${r.added} MRs${r.skipped ? `, ${r.skipped} were already in the dataset` : ""}.`);
+      setRound((x) => x + 1);
+      onChange(await api.get<Dataset>(`/api/datasets/${dataset.id}`));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mrs" id="mrs" aria-label="MRs">
+      <h2>MRs</h2>
+      <p className="muted">
+        This dataset has {n} {n === 1 ? "MR" : "MRs"}. Find more to add; MRs already in it are left as they are.
+      </p>
+      <MRFinder key={round} projects={projects} onSelection={setSelection} />
+      {selection && (
+        <p>
+          <button type="button" className="primary" onClick={add} disabled={busy}>
+            Add {selection.refs.length} MRs
+          </button>
+        </p>
+      )}
+      {result && (
+        <p>
+          {result} <Link to={`/datasets/${dataset.id}/label`}>Start labeling</Link>
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
     </section>
   );

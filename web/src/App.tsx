@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, setUnauthenticatedHandler, Unauthenticated, type User } from "./api";
 import { getConfig, type Config } from "./config";
 import { setUnauthorizedHandler } from "./gitlab";
 import { clearGitlabToken, gitlabToken, startLogin } from "./oauth";
 import Access from "./pages/Access";
-import AddMRs from "./pages/AddMRs";
 import Callback from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
 import Datasets from "./pages/Datasets";
@@ -33,7 +32,7 @@ function Pages() {
       <Route path="/access" element={<Access />} />
       <Route path="/datasets/new" element={<DatasetEdit />} />
       <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
-      <Route path="/datasets/:id/add" element={<AddMRs />} />
+      <Route path="/datasets/:id/add" element={<OldAddMRs />} />
       <Route path="/datasets/:id/label" element={<Label />} />
       <Route path="/datasets/:id/mine" element={<Mine />} />
       <Route path="/datasets/:id/progress" element={<Progress />} />
@@ -146,4 +145,10 @@ export function SignedIn({ children }: { children: ReactNode }) {
       <main>{children}</main>
     </SessionContext.Provider>
   );
+}
+
+// Adding MRs moved into the dataset's edit page; old links land there.
+function OldAddMRs() {
+  const { id } = useParams();
+  return <Navigate to={`/datasets/${id}/edit#mrs`} replace />;
 }

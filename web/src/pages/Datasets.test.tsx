@@ -44,7 +44,7 @@ test("with no datasets, New dataset appears once, in the empty state", async () 
 
 test("an admin who is also a rater can label and manage", async () => {
   await show(row({ role: "rater", can_manage: true }));
-  for (const name of ["Label", "Add MRs", "Edit", "Export"]) expect(screen.getByRole("link", { name })).toBeTruthy();
+  for (const name of ["Label", "Edit", "Export"]) expect(screen.getByRole("link", { name })).toBeTruthy();
 });
 
 test("a plain rater only labels", async () => {

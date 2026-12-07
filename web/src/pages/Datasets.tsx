@@ -72,7 +72,6 @@ export default function Datasets() {
                   {d.can_manage && (
                     <>
                       <Link to={`/datasets/${d.id}/progress`}>Progress</Link>
-                      <Link to={`/datasets/${d.id}/add`}>Add MRs</Link>
                       <Link to={`/datasets/${d.id}/edit`}>Edit</Link>
                       <a href={`/api/datasets/${d.id}/export`}>Export</a>
                     </>

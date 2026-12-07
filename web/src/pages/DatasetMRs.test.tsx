@@ -1,0 +1,204 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, type Dataset, type ItemRef } from "../api";
+import { getProject, getUser, listMembers, listMergedMRs, listMyGroups, listMyProjects, type MergedMR } from "../gitlab";
+import { SessionContext } from "../session";
+import DatasetEdit from "./DatasetEdit";
+
+// Finding MRs and adding them to a dataset, while creating it and while editing it.
+
+vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
+vi.mock("../gitlab", async (orig) => ({
+  ...(await orig<typeof import("../gitlab")>()),
+  getProject: vi.fn(),
+  getUser: vi.fn(),
+  listMyProjects: vi.fn(),
+  listMyGroups: vi.fn(),
+  listMembers: vi.fn(),
+  listMergedMRs: vi.fn(),
+}));
+
+const dataset: Dataset = {
+  id: "d1",
+  name: "risk",
+  source_project_ids: [42],
+  owner_id: 1,
+  keys: [{ key: "low", retired: false }],
+  members: [],
+  role: "owner",
+  can_manage: true,
+  can_rate: false,
+  progress: { items: 3, mine: 0, raters: 0 },
+};
+
+function mrs(n: number): MergedMR[] {
+  return Array.from({ length: n }, (_, i) => ({
+    project_id: 42,
+    iid: i + 1,
+    title: `t${i}`,
+    author: { id: 7, username: "a" },
+    merged_at: "2026-06-01T00:00:00Z",
+    web_url: "",
+    merge_sha: "abcdef1",
+    changes_count: null,
+  }));
+}
+
+let current: Dataset = dataset;
+
+beforeEach(() => {
+  current = dataset;
+  vi.mocked(api.get).mockImplementation(async (path: string) => (path.endsWith("/history") ? [] : current));
+  vi.mocked(getProject).mockImplementation(async (id) => ({ id: Number(id), path_with_namespace: `acme/p${id}`, web_url: "" }));
+  vi.mocked(listMyProjects).mockResolvedValue([{ id: 42, path_with_namespace: "acme/p42", web_url: "" }]);
+  vi.mocked(listMyGroups).mockResolvedValue([]);
+  vi.mocked(listMembers).mockResolvedValue([]);
+  vi.mocked(getUser).mockResolvedValue({ id: 1, username: "olivia" });
+  vi.mocked(api.send).mockImplementation(async (_m, path, body) =>
+    path === "/api/datasets" ? { ...dataset, id: "new1" } : { added: (body as { items: ItemRef[] }).items.length, skipped: 0 },
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+function OldAddRoute() {
+  const { id } = useParams();
+  return <Navigate to={`/datasets/${id}/edit`} replace />;
+}
+
+function renderAt(path: string) {
+  render(
+    <SessionContext.Provider
+      value={{
+        user: { id: 1, username: "olivia", admin: false },
+        cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false },
+      }}
+    >
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/datasets/new" element={<DatasetEdit />} />
+          <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
+          <Route path="/datasets/:id/add" element={<OldAddRoute />} />
+          <Route path="/" element={<p>home</p>} />
+        </Routes>
+      </MemoryRouter>
+    </SessionContext.Provider>,
+  );
+}
+
+const itemCalls = () => vi.mocked(api.send).mock.calls.filter((c) => String(c[1]).endsWith("/items"));
+
+test("creating a dataset can find and add its MRs in one go", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(50));
+  renderAt("/datasets/new");
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "risk");
+  await user.click(screen.getByRole("combobox", { name: "Projects" }));
+  await user.click(await screen.findByRole("option", { name: "acme/p42" }));
+  await user.type(screen.getByLabelText("Label 1"), "low");
+  await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/50 merged MRs found/);
+  await user.selectOptions(screen.getByLabelText("Sampling"), "random");
+  await user.clear(screen.getByLabelText("How many"));
+  await user.type(screen.getByLabelText("How many"), "10");
+  await user.click(screen.getByRole("button", { name: "Create dataset with 10 MRs" }));
+  await screen.findByText("home");
+  const [create, add] = vi.mocked(api.send).mock.calls;
+  expect(create.slice(0, 2)).toEqual(["POST", "/api/datasets"]);
+  expect(add[1]).toBe("/api/datasets/new1/items");
+  const body = add[2] as { items: ItemRef[]; search: unknown };
+  expect(body.items).toHaveLength(10);
+  expect(new Set(body.items.map((i) => i.mr_iid)).size).toBe(10);
+  expect(body.items.every((i) => i.sampled_by === "random" && i.project_id === 42 && i.merge_sha === "abcdef1")).toBe(true);
+  expect(JSON.stringify(body)).not.toContain("t0"); // titles never sent to the server
+  expect(body.search).toEqual({ project_ids: [42], sampling: "random", requested: 10, found: 50, without_sha: 0 });
+});
+
+test("creating a dataset without searching for MRs creates it empty", async () => {
+  renderAt("/datasets/new");
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "risk");
+  await user.click(screen.getByRole("combobox", { name: "Projects" }));
+  await user.click(await screen.findByRole("option", { name: "acme/p42" }));
+  await user.type(screen.getByLabelText("Label 1"), "low");
+  await user.click(screen.getByRole("button", { name: "Create dataset" }));
+  await screen.findByText("home");
+  expect(itemCalls()).toHaveLength(0);
+});
+
+test("editing a dataset adds MRs with the search, for its history", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(50));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  expect(await screen.findByText(/This dataset has 3 MRs/)).toBeTruthy();
+  await user.type(screen.getByLabelText("Merged after"), "2026-01-01");
+  await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/50 merged MRs found/);
+  current = { ...dataset, progress: { ...dataset.progress, items: 53 } };
+  await user.click(screen.getByRole("button", { name: "Add 50 MRs" }));
+  await screen.findByText(/Added 50 MRs/);
+  expect(await screen.findByText(/This dataset has 53 MRs/)).toBeTruthy();
+  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ mergedAfter: "2026-01-01" }));
+  expect(itemCalls()).toHaveLength(1);
+  expect((itemCalls()[0][2] as { search: unknown }).search).toEqual({
+    project_ids: [42],
+    merged_after: "2026-01-01",
+    sampling: "all",
+    found: 50,
+    without_sha: 0,
+  });
+});
+
+test("adding MRs sends up to 10,000 per request and numbers the parts", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(25000));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/25000 merged MRs found/);
+  await user.click(screen.getByRole("button", { name: "Add 25000 MRs" }));
+  await screen.findByText(/Added 25000/);
+  const bodies = itemCalls().map((c) => c[2] as { items: ItemRef[]; search: { part?: number; parts?: number } });
+  expect(bodies.map((b) => b.items.length)).toEqual([10000, 10000, 5000]);
+  expect(bodies.map((b) => [b.search.part, b.search.parts])).toEqual([
+    [1, 3],
+    [2, 3],
+    [3, 3],
+  ]);
+  expect(bodies.flatMap((b) => b.items).every((i) => i.sampled_by === "all")).toBe(true);
+});
+
+test("adding MRs only searches the projects left ticked", async () => {
+  current = { ...dataset, source_project_ids: [42, 43] };
+  vi.mocked(listMergedMRs).mockResolvedValue([]);
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("checkbox", { name: "acme/p43" }));
+  await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/No merged MRs found/);
+  expect(listMergedMRs).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(listMergedMRs).mock.calls[0][0]).toBe(42);
+});
+
+test("MRs without a commit SHA are left out, and the page says so", async () => {
+  const list = mrs(3);
+  list[1] = { ...list[1], merge_sha: "" };
+  vi.mocked(listMergedMRs).mockResolvedValue(list);
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/2 merged MRs found/);
+  expect(screen.getByText(/1 MR has no commit SHA/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Add 2 MRs" }));
+  await screen.findByText(/Added 2/);
+  expect((itemCalls()[0][2] as { items: ItemRef[] }).items.map((i) => i.mr_iid)).toEqual([1, 3]);
+});
+
+test("the old Add MRs address opens the dataset's edit page", async () => {
+  renderAt("/datasets/d1/add");
+  expect(await screen.findByRole("button", { name: "Find merged MRs" })).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/Edit risk/));
+});
