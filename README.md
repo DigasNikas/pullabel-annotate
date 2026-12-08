@@ -43,7 +43,7 @@ The labeling page shows the MR itself, read from the forge in the rater's browse
 
 - MR data travels from your forge straight to the rater's browser. The Pullabel server never requests MR content, and the frontend's Content Security Policy only allows connections to your forge and the Pullabel API.
 - At sign-in, the browser hands its forge token to the server once. On GitLab, the server calls exactly three endpoints with it, then drops it: `/api/v4/personal_access_tokens/self` to tell a personal access token from an OAuth token (so a personal token is refused when token sign-in is off, or when it can do more than read), then `/api/v4/user` and `/api/v4/groups` to learn who you are and which groups you're in. On GitHub it calls `/user`, `/user/orgs` and `/user/teams`. The token is never stored or logged; the server keeps its own session cookie instead.
-- On GitHub, sign-in also passes through the server once more: GitHub won't hand out a token for a sign-in code without the GitHub App's client secret, and its token endpoint can't be called from a browser. So the server trades the code (and later refresh tokens, since GitHub App tokens expire after eight hours) and hands the tokens straight back to the browser, without keeping or logging them. The client secret stays on the server.
+- On GitHub, sign-in uses GitHub's device flow: the sign-in page shows a short code, the person approves it on GitHub, and the page notices by itself. It needs only the GitHub App's client ID, no client secret, both for the token and to refresh it (GitHub App tokens expire after eight hours). GitHub's sign-in endpoints can't be called from a web page, so the server relays those calls and hands the answers straight back, without keeping or logging them.
 - Access is read-only. GitLab's `read_api` is the narrowest scope that can read merge requests, but it covers every GET endpoint the user can already read, so be aware it's broader than "MRs only". On GitHub, the GitHub App asks only for read access to pull requests, contents and metadata (and organization members, for teams). A GitHub OAuth App couldn't do this: reading private repositories needs its `repo` scope, which also writes.
 - Pasted personal tokens: GitLab tells the server a token's scopes, so anything beyond `read_api` is refused. GitHub has no way to describe a token, so the server refuses classic tokens (`ghp_…`, which can't read private repositories without write access) and accepts fine-grained ones (`github_pat_…`), trusting the person who made it to have given it read access only.
 - Forge permissions apply as they are. A rater can only load MRs from projects they can already read on the forge, so Pullabel can't show anyone code they couldn't see before. The server doesn't check project access itself: it stores the project IDs a dataset owner picks, and the forge enforces access when each rater's browser asks for the MRs.
@@ -114,12 +114,12 @@ GitLab asks people to approve the app each time they sign in, including in each 
 
 On **GitHub**, a GitHub App (Settings → Developer settings → GitHub Apps, on your organization or account):
 
-- Callback URL: `<PUBLIC_URL>/callback`. Leave "Request user authorization (OAuth) during installation" off, and keep "Expire user authorization tokens" on.
+- Tick **Enable Device Flow**. Keep "Expire user authorization tokens" on, and leave "Request user authorization (OAuth) during installation" off. The callback URL isn't used; if GitHub asks for one, give `<PUBLIC_URL>/callback`.
 - Webhook: off (untick Active). Pullabel doesn't need events.
 - Repository permissions: **Contents** read-only, **Pull requests** read-only (Metadata read-only comes with them). Organization permissions: **Members** read-only, so teams can be raters. Nothing else.
-- Generate a client secret, and install the app on the organizations (or the repositories) you want to label.
+- No client secret: device flow doesn't need one. Install the app on the organizations (or the repositories) you want to label.
 
-Set `FORGE=github`, `FORGE_CLIENT_ID` to the app's client ID and `FORGE_CLIENT_SECRET` to its secret. A GitHub App only sees repositories it's installed on, so a repository missing from the dataset form usually means the app isn't installed there.
+Set `FORGE=github` and `FORGE_CLIENT_ID` to the app's client ID. That's all the server needs from GitHub, as with GitLab. A GitHub App only sees repositories it's installed on, so a repository missing from the dataset form usually means the app isn't installed there.
 
 Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` and leave `FORGE_CLIENT_ID` empty. People then sign in by pasting a personal access token. On GitLab the server refuses any token whose scopes go beyond `read_api` (plus `read_user`); on GitHub it takes fine-grained tokens and refuses classic ones (see the security model). Personal tokens live much longer than OAuth tokens (up to a year, against two hours), so for a team, prefer the OAuth app. You can turn on both, and the sign-in page then offers both.
 
@@ -130,7 +130,6 @@ Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` 
 | `FORGE` | no | `gitlab` (the default) or `github` |
 | `FORGE_URL` | yes on GitLab | Your GitLab, e.g. `https://gitlab.com`. On GitHub, leave it out for GitHub.com or set your GitHub Enterprise Server, e.g. `https://github.acme.com` |
 | `FORGE_CLIENT_ID` | yes, unless token login is on | The GitLab OAuth application ID, or the GitHub App's client ID |
-| `FORGE_CLIENT_SECRET` | with a GitHub App | The GitHub App's client secret. Not used on GitLab |
 | `PUBLIC_URL` | yes | Where people open Pullabel, without a path |
 | `ALLOWED_GROUPS` | yes | Comma-separated groups allowed to sign in, or `*` for anyone on the forge. GitLab: group paths, subgroups included. GitHub: `org` or `org/team` |
 | `DATABASE_URL` | yes | `postgres://…`, or `sqlite:///path/to/file.db` for a single-instance trial |

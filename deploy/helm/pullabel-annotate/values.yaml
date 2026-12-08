@@ -17,13 +17,10 @@ config:
   # GitHub, leave empty for github.com or set your GitHub Enterprise Server.
   forgeUrl: ""
   # GitLab: application ID of a non-confidential OAuth app (scope read_api,
-  # redirect URI <publicUrl>/callback). GitHub: the GitHub App's client ID.
+  # redirect URI <publicUrl>/callback). GitHub: the client ID of a GitHub App
+  # with device flow enabled. No client secret on either.
   # Required unless allowTokenLogin is true.
   forgeClientId: ""
-  # GitHub only: the GitHub App's client secret, kept in a Secret created by
-  # the chart. Or name your own Secret (key FORGE_CLIENT_SECRET).
-  forgeClientSecret: ""
-  forgeClientSecretExistingSecret: ""
   # Let people sign in by pasting a read-only personal access token
   # (GitLab: read_api; GitHub: fine-grained, read-only).
   allowTokenLogin: false

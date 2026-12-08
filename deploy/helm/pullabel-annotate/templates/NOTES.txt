@@ -3,9 +3,9 @@ Pullabel Annotate is starting.
 
 Open {{ .Values.config.publicUrl }} and sign in with GitHub.
 
-The GitHub App needs callback URL {{ .Values.config.publicUrl }}/callback,
-read-only Contents and Pull requests (and Members, for teams), and must be
-installed on the organizations or repositories to label.
+The GitHub App needs device flow enabled, read-only Contents and Pull
+requests (and Members, for teams), and must be installed on the
+organizations or repositories to label. It needs no client secret.
 {{- else }}
 
 Open {{ .Values.config.publicUrl }} and sign in with GitLab.

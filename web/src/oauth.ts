@@ -180,8 +180,9 @@ export function clearForgeToken(): void {
 let refreshing: Promise<boolean> | null = null;
 
 // refreshForgeToken renews an expired GitHub App token with its refresh
-// token, through the server (which holds the client secret). Calls made at
-// the same time share one refresh. It says whether there's a new token.
+// token, relayed by the server (device-flow tokens refresh without a client
+// secret). Calls made at the same time share one refresh. It says whether
+// there's a new token.
 export function refreshForgeToken(): Promise<boolean> {
   refreshing ??= (async () => {
     const refresh = sessionStorage.getItem(REFRESH);
