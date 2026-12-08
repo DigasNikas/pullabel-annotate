@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
+import { LabelDone } from "../components/LabelDone";
 import { api, ApiError, type Dataset, type ItemRef } from "../api";
 import { getMR, GitLabError, GitLabUnauthorized, type MergedMR } from "../gitlab";
 import { shortcutFor } from "../keys";
@@ -248,19 +249,7 @@ export default function Label() {
       <>
         <BackLink />
         <h1>{dataset.name}</h1>
-        <p>
-          {dataset.progress.mine === dataset.progress.items
-            ? `You've labeled all ${dataset.progress.items} MRs.`
-            : `Nothing left to label. You labeled ${dataset.progress.mine} of ${dataset.progress.items} MRs and skipped the rest.`}
-        </p>
-        <p className="row">
-          {last && (
-            <button type="button" className="link" onClick={undo}>
-            <kbd>u</kbd>Undo your last answer
-          </button>
-          )}
-          <Link to={`/datasets/${id}/mine`}>Your labels</Link>
-        </p>
+        <LabelDone dataset={dataset} onUndo={last ? undo : undefined} />
       </>
     );
 

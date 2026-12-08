@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Dataset, type Member } from "../api";
 import { Picker, type Option } from "../components/Picker";
@@ -25,6 +25,10 @@ export default function DatasetEdit() {
   const [users, setUsers] = useState<Option[]>([]);
   const [keys, setKeys] = useState<string[]>([""]);
   const [selection, setSelection] = useState<MRSelection | null>(null);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#mrs" && dataset) document.getElementById("mrs")?.scrollIntoView?.({ block: "start" });
+  }, [hash, dataset]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, type Dataset, type ItemRef } from "../api";
+import { api, type Answer, type Dataset, type ItemRef } from "../api";
 import { getMR, GitLabError, type MergedMR } from "../gitlab";
 import { SessionContext } from "../session";
 import Label from "./Label";
@@ -46,6 +46,7 @@ function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Er
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === "/api/datasets/d1") return d;
     if (path.startsWith("/api/datasets/d1/queue")) return { items: queues.shift() ?? [] };
+    if (path === "/api/datasets/d1/mine") return mine;
     throw new Error(`unexpected GET ${path}`);
   });
   vi.mocked(api.send).mockResolvedValue(undefined);
@@ -69,7 +70,20 @@ function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Er
 
 const ref = (iid: number): ItemRef => ({ project_id: 42, mr_iid: iid, merge_sha: "abcdef1" });
 
-beforeEach(() => vi.spyOn(window, "open").mockImplementation(() => null));
+let mine: Answer[] = [];
+const answer = (iid: number, label: string | null): Answer => ({
+  project_id: 42,
+  mr_iid: iid,
+  merge_sha: "abcdef1",
+  label,
+  skipped: label === null,
+  at: "2026-12-01T00:00:00Z",
+});
+
+beforeEach(() => {
+  mine = [];
+  vi.spyOn(window, "open").mockImplementation(() => null);
+});
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
@@ -286,4 +300,31 @@ test("Label links back to the datasets", async () => {
   setup(dataset(), [[ref(1)]], { 1: mr(1) });
   await screen.findByText("Title 1");
   expect(screen.getByRole("link", { name: /Datasets/ }).getAttribute("href")).toBe("/");
+});
+
+
+test("Label's done screen sums up your own answers and offers what's next", async () => {
+  mine = [answer(1, "low"), answer(2, "low"), answer(3, "high"), answer(4, null)];
+  setup(dataset({ progress: { items: 4, mine: 3, raters: 1 } }), [[]], {});
+  await screen.findByText(/Nothing left to label/);
+  const summary = await screen.findByRole("list", { name: "Your answers" });
+  expect(summary.textContent).toMatch(/low\s*×\s*2/);
+  expect(summary.textContent).toMatch(/high\s*×\s*1/);
+  expect(summary.textContent).not.toMatch(/medium/);
+  expect(screen.getByText(/You skipped 1\. You can still label it from Your labels/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Review your labels" }).getAttribute("href")).toBe("/datasets/d1/mine");
+  expect(screen.getByRole("link", { name: "Back to datasets" }).getAttribute("href")).toBe("/");
+  expect(screen.queryByRole("link", { name: "See progress" })).toBeNull();
+});
+
+test("Label's done screen offers the progress view to whoever manages the dataset", async () => {
+  mine = [answer(1, "low")];
+  setup(dataset({ can_manage: true, progress: { items: 1, mine: 1, raters: 1 } }), [[]], {});
+  expect((await screen.findByRole("link", { name: "See progress" })).getAttribute("href")).toBe("/datasets/d1/progress");
+});
+
+test("Label says when a dataset has no MRs yet", async () => {
+  setup(dataset({ can_manage: true, progress: { items: 0, mine: 0, raters: 1 } }), [[]], {});
+  await screen.findByText(/no MRs to label yet/);
+  expect(screen.getByRole("link", { name: "Add MRs" }).getAttribute("href")).toBe("/datasets/d1/edit#mrs");
 });
