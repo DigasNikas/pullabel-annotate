@@ -20,11 +20,11 @@ type fakeIdP struct {
 	scopes []string // non-nil: "good" is a personal access token with these scopes
 }
 
-func (f *fakeIdP) PersonalToken(_ context.Context, token string) ([]string, bool, error) {
+func (f *fakeIdP) PersonalToken(_ context.Context, token string) (bool, bool, error) {
 	if token != "good" || f.scopes == nil {
-		return nil, false, nil
+		return false, false, nil
 	}
-	return f.scopes, true, nil
+	return true, forge.GitLabReadOnly(f.scopes), nil
 }
 
 func (f *fakeIdP) Identity(_ context.Context, token string) (forge.Identity, error) {

@@ -132,3 +132,47 @@ func TestSecureCookies(t *testing.T) {
 		t.Error("http PUBLIC_URL should not give secure cookies")
 	}
 }
+
+func TestLoadForge(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil || c.Forge != "gitlab" || c.ForgeAPIURL != "https://gitlab.example.com/api/v4" || !c.GroupsInherit() {
+		t.Fatalf("default forge: %+v %v", c, err)
+	}
+
+	gh := validEnv()
+	gh["FORGE"] = "GitHub"
+	delete(gh, "FORGE_URL")
+	gh["FORGE_CLIENT_SECRET"] = "s3cret"
+	c, err = Load(env(gh))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Forge != "github" || c.ForgeURL != "https://github.com" || c.ForgeAPIURL != "https://api.github.com" || c.GroupsInherit() {
+		t.Fatalf("github.com: %+v", c)
+	}
+	if c.ForgeClientSecret != "s3cret" {
+		t.Errorf("secret not loaded")
+	}
+
+	gh["FORGE_URL"] = "https://ghe.acme.com/"
+	c, err = Load(env(gh))
+	if err != nil || c.ForgeAPIURL != "https://ghe.acme.com/api/v3" {
+		t.Fatalf("enterprise: %+v %v", c, err)
+	}
+
+	delete(gh, "FORGE_CLIENT_SECRET")
+	if _, err := Load(env(gh)); err == nil || !strings.Contains(err.Error(), "FORGE_CLIENT_SECRET") {
+		t.Fatalf("github without a client secret: %v", err)
+	}
+	gh["ALLOW_TOKEN_LOGIN"] = "true"
+	delete(gh, "FORGE_CLIENT_ID")
+	if _, err := Load(env(gh)); err != nil {
+		t.Fatalf("github with token sign-in only needs no app: %v", err)
+	}
+
+	bad := validEnv()
+	bad["FORGE"] = "gitea"
+	if _, err := Load(env(bad)); err == nil {
+		t.Fatal("unknown forge accepted")
+	}
+}

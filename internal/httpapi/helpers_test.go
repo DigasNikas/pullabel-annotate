@@ -30,8 +30,8 @@ func (m tokenIdP) Identity(_ context.Context, token string) (forge.Identity, err
 	return id, nil
 }
 
-func (m tokenIdP) PersonalToken(context.Context, string) ([]string, bool, error) {
-	return nil, false, nil
+func (m tokenIdP) PersonalToken(context.Context, string) (bool, bool, error) {
+	return false, false, nil
 }
 
 type loginFunc func(id int64, username string, groups []string, admin bool) *client
@@ -44,7 +44,9 @@ func newTestServer(t *testing.T) (*httptest.Server, *store.Store, loginFunc) {
 	}
 	t.Cleanup(func() { st.Close() })
 	cfg := config.Config{
+		Forge:         "gitlab",
 		ForgeURL:      "https://gitlab.example.com",
+		ForgeAPIURL:   "https://gitlab.example.com/api/v4",
 		ForgeClientID: "client-1",
 		PublicURL:     origin,
 		AllowAll:      true,

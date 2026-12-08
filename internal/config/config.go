@@ -8,14 +8,23 @@ import (
 )
 
 type Config struct {
-	ForgeURL      string
+	// Forge is "gitlab" (the default) or "github". One forge per server.
+	Forge    string
+	ForgeURL string
+	// ForgeAPIURL is where the forge's REST API is: FORGE_URL/api/v4 on
+	// GitLab, api.github.com for GitHub.com, FORGE_URL/api/v3 for GitHub
+	// Enterprise Server.
+	ForgeAPIURL   string
 	ForgeClientID string
-	PublicURL     string
-	DatabaseURL   string
-	ListenAddr    string
-	AllowedGroups []string
-	AllowAll      bool
-	Admins        []string
+	// ForgeClientSecret is the GitHub App's client secret. GitHub won't
+	// finish an OAuth sign-in without it, so the server exchanges the code.
+	ForgeClientSecret string
+	PublicURL         string
+	DatabaseURL       string
+	ListenAddr        string
+	AllowedGroups     []string
+	AllowAll          bool
+	Admins            []string
 	// AllowTokenLogin lets people sign in by pasting a read_api personal access
 	// token instead of using the OAuth app. Off by default.
 	AllowTokenLogin bool
@@ -34,22 +43,46 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("ALLOW_TOKEN_LOGIN must be true or false, got %q", get("ALLOW_TOKEN_LOGIN"))
 	}
 
+	forge := strings.ToLower(get("FORGE"))
+	switch forge {
+	case "":
+		forge = "gitlab"
+	case "gitlab", "github":
+	default:
+		return Config{}, fmt.Errorf("FORGE must be gitlab or github, got %q", get("FORGE"))
+	}
+	forgeURL := get("FORGE_URL")
+	if forgeURL == "" && forge == "github" {
+		forgeURL = "https://github.com"
+	}
+
 	for _, k := range []string{"FORGE_URL", "FORGE_CLIENT_ID", "ALLOWED_GROUPS", "DATABASE_URL", "PUBLIC_URL"} {
 		if k == "FORGE_CLIENT_ID" && allowToken {
 			continue // token login works without an OAuth app
+		}
+		if k == "FORGE_URL" {
+			if forgeURL == "" {
+				return Config{}, fmt.Errorf("%s is required", k)
+			}
+			continue
 		}
 		if get(k) == "" {
 			return Config{}, fmt.Errorf("%s is required", k)
 		}
 	}
+	if forge == "github" && get("FORGE_CLIENT_ID") != "" && get("FORGE_CLIENT_SECRET") == "" {
+		return Config{}, fmt.Errorf("FORGE_CLIENT_SECRET is required with FORGE=github and FORGE_CLIENT_ID: GitHub needs it to finish sign-in")
+	}
 
 	c := Config{
-		ForgeURL:      strings.TrimRight(get("FORGE_URL"), "/"),
-		ForgeClientID: get("FORGE_CLIENT_ID"),
-		PublicURL:     strings.TrimRight(get("PUBLIC_URL"), "/"),
-		DatabaseURL:   get("DATABASE_URL"),
-		ListenAddr:    get("LISTEN_ADDR"),
-		Admins:        splitList(get("ADMINS")),
+		Forge:             forge,
+		ForgeURL:          strings.TrimRight(forgeURL, "/"),
+		ForgeClientID:     get("FORGE_CLIENT_ID"),
+		ForgeClientSecret: get("FORGE_CLIENT_SECRET"),
+		PublicURL:         strings.TrimRight(get("PUBLIC_URL"), "/"),
+		DatabaseURL:       get("DATABASE_URL"),
+		ListenAddr:        get("LISTEN_ADDR"),
+		Admins:            splitList(get("ADMINS")),
 
 		AllowTokenLogin: allowToken,
 	}
@@ -59,6 +92,13 @@ func Load(getenv func(string) string) (Config, error) {
 
 	if err := checkURL("FORGE_URL", c.ForgeURL); err != nil {
 		return Config{}, err
+	}
+	c.ForgeAPIURL = c.ForgeURL + "/api/v4"
+	if forge == "github" {
+		c.ForgeAPIURL = c.ForgeURL + "/api/v3"
+		if fu, _ := url.Parse(c.ForgeURL); strings.EqualFold(fu.Host, "github.com") {
+			c.ForgeAPIURL = "https://api.github.com"
+		}
 	}
 	if err := checkURL("PUBLIC_URL", c.PublicURL); err != nil {
 		return Config{}, err
@@ -81,6 +121,11 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	return c, nil
 }
+
+// GroupsInherit reports whether members of a group also belong to its
+// subgroups: true on GitLab; on GitHub an organization member isn't on
+// every team.
+func (c Config) GroupsInherit() bool { return c.Forge != "github" }
 
 // SecureCookies reports whether session cookies need the Secure flag.
 func (c Config) SecureCookies() bool {

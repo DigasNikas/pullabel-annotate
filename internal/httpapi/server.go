@@ -65,9 +65,10 @@ func (s *server) config(w http.ResponseWriter, _ *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, struct {
 		Forge      string `json:"forge"`
 		ForgeURL   string `json:"forge_url"`
+		APIURL     string `json:"api_url"`
 		ClientID   string `json:"client_id"`
 		TokenLogin bool   `json:"token_login"`
-	}{"gitlab", s.cfg.ForgeURL, s.cfg.ForgeClientID, s.cfg.AllowTokenLogin})
+	}{s.cfg.Forge, s.cfg.ForgeURL, s.cfg.ForgeAPIURL, s.cfg.ForgeClientID, s.cfg.AllowTokenLogin})
 }
 
 // originGuard blocks cross-site writes: mutating requests need a JSON body
@@ -93,11 +94,18 @@ func originGuard(cfg config.Config, next http.Handler) http.Handler {
 }
 
 func securityHeaders(cfg config.Config, next http.Handler) http.Handler {
-	forgeOrigin := cfg.ForgeURL
-	if u, err := url.Parse(cfg.ForgeURL); err == nil {
-		forgeOrigin = u.Scheme + "://" + u.Host
+	origin := func(raw string) string {
+		if u, err := url.Parse(raw); err == nil {
+			return u.Scheme + "://" + u.Host
+		}
+		return raw
 	}
-	csp := "default-src 'self'; connect-src 'self' " + forgeOrigin +
+	forgeOrigin := origin(cfg.ForgeURL)
+	connect := forgeOrigin
+	if api := origin(cfg.ForgeAPIURL); api != forgeOrigin && api != "://" {
+		connect += " " + api // api.github.com
+	}
+	csp := "default-src 'self'; connect-src 'self' " + connect +
 		"; img-src 'self' data: " + forgeOrigin +
 		"; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

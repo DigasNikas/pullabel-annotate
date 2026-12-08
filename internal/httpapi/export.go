@@ -54,11 +54,11 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		out := exportRow{
 			Format:    exportFormat,
 			Dataset:   d.Name,
-			Forge:     "gitlab",
+			Forge:     s.cfg.Forge,
 			ProjectID: row.ProjectID,
 			MRIID:     row.MRIID,
 			MergeSHA:  row.MergeSHA,
-			Rater:     "gitlab:" + strconv.FormatInt(row.RaterID, 10),
+			Rater:     s.cfg.Forge + ":" + strconv.FormatInt(row.RaterID, 10),
 			Skipped:   row.Skipped,
 			SampledBy: row.SampledBy,
 		}

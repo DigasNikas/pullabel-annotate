@@ -42,7 +42,7 @@ func roleFor(u auth.User, d store.Dataset) string {
 func isMember(u auth.User, d store.Dataset) bool {
 	id := strconv.FormatInt(u.ID, 10)
 	for _, m := range d.Members {
-		if (m.Kind == "user" && m.Ref == id) || (m.Kind == "group" && auth.GroupMatches(u.Groups, m.Ref)) {
+		if (m.Kind == "user" && m.Ref == id) || (m.Kind == "group" && auth.GroupMatches(u.Groups, m.Ref, u.InheritGroups)) {
 			return true
 		}
 	}

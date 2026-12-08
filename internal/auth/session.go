@@ -27,6 +27,9 @@ type User struct {
 	Username string   `json:"username"`
 	Admin    bool     `json:"admin"`
 	Groups   []string `json:"-"`
+	// InheritGroups says whether membership of a group covers its subgroups
+	// (GitLab) or not (GitHub teams). See GroupMatches.
+	InheritGroups bool `json:"-"`
 }
 
 type ctxKey struct{}
@@ -47,15 +50,11 @@ func NewAuth(cfg config.Config, st *store.Store, idp forge.IdentityProvider, now
 	return &Auth{cfg: cfg, st: st, idp: idp, now: now}
 }
 
-// Scopes a pasted personal access token may carry: it must read the API and
-// may read the user profile, and nothing else.
-var tokenScopesAllowed = []string{"read_api", "read_user"}
-
 // Login trades a forge access token for a session. The token is used for the
 // identity calls and then dropped: it is never stored or logged.
 //
 // Personal access tokens need ALLOW_TOKEN_LOGIN and must be read-only. The
-// server asks GitLab whether a token is one rather than trusting the
+// server asks the forge whether a token is one rather than trusting the
 // request's kind, which only picks the error a disabled setting reports.
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -66,7 +65,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
-	scopes, personal, err := a.idp.PersonalToken(r.Context(), in.AccessToken)
+	personal, readOnly, err := a.idp.PersonalToken(r.Context(), in.AccessToken)
 	if err != nil {
 		log.Printf("login: forge token lookup: %v", err)
 		httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
@@ -76,7 +75,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "token_login_disabled")
 		return
 	}
-	if personal && !readOnlyScopes(scopes) {
+	if personal && !readOnly {
 		httpx.WriteError(w, http.StatusForbidden, "token_scope")
 		return
 	}
@@ -119,21 +118,12 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]User{"user": userOf(sess)})
 }
 
-func readOnlyScopes(scopes []string) bool {
-	for _, s := range scopes {
-		if !slices.Contains(tokenScopesAllowed, s) {
-			return false
-		}
-	}
-	return slices.Contains(scopes, "read_api")
-}
-
 func (a *Auth) allowed(groups []string) bool {
 	if a.cfg.AllowAll {
 		return true
 	}
 	for _, g := range a.cfg.AllowedGroups {
-		if GroupMatches(groups, g) {
+		if GroupMatches(groups, g, a.cfg.GroupsInherit()) {
 			return true
 		}
 	}
@@ -169,7 +159,9 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 			httpx.WriteError(w, http.StatusUnauthorized, "unauthenticated")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, userOf(sess))))
+		u := userOf(sess)
+		u.InheritGroups = a.cfg.GroupsInherit()
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
 	})
 }
 

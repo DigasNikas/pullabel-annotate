@@ -1,8 +1,9 @@
 // Package forge resolves who a user is from their forge token.
 //
-// This is the only code on the server that talks to the forge. It calls /user
-// and /groups, and /personal_access_tokens/self to check a pasted token's
-// scopes. Never add calls that fetch MR or repository content.
+// This is the only code on the server that talks to the forge. On GitLab it
+// calls /user and /groups, and /personal_access_tokens/self to check a pasted
+// token's scopes; on GitHub /user, /user/orgs and /user/teams. Never add calls
+// that fetch merge request or repository content.
 package forge
 
 import (
@@ -12,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -27,10 +29,9 @@ type Identity struct {
 type IdentityProvider interface {
 	Identity(ctx context.Context, token string) (Identity, error)
 	// PersonalToken reports whether token is a personal access token, and if
-	// so its scopes. Tokens GitLab won't describe (OAuth tokens, invalid
-	// tokens) report false with no error. GitLab.com answers 400 for an OAuth
-	// token, other versions 401, 403 or 404.
-	PersonalToken(ctx context.Context, token string) (scopes []string, personal bool, err error)
+	// so whether it can only read. Tokens the forge won't describe as personal
+	// (OAuth tokens, invalid tokens) report false with no error.
+	PersonalToken(ctx context.Context, token string) (personal, readOnly bool, err error)
 }
 
 type gitlab struct {
@@ -72,22 +73,38 @@ func (g *gitlab) Identity(ctx context.Context, token string) (Identity, error) {
 	}
 }
 
-func (g *gitlab) PersonalToken(ctx context.Context, token string) ([]string, bool, error) {
+// Scopes a GitLab personal access token may carry to count as read-only: it
+// must read the API and may read the user profile, and nothing else.
+var gitlabReadOnlyScopes = []string{"read_api", "read_user"}
+
+// GitLabReadOnly reports whether a GitLab token with these scopes only reads.
+func GitLabReadOnly(scopes []string) bool {
+	for _, s := range scopes {
+		if !slices.Contains(gitlabReadOnlyScopes, s) {
+			return false
+		}
+	}
+	return slices.Contains(scopes, "read_api")
+}
+
+// PersonalToken asks GitLab what the token is. GitLab.com answers 400 for an
+// OAuth token, other versions 401, 403 or 404.
+func (g *gitlab) PersonalToken(ctx context.Context, token string) (bool, bool, error) {
 	var t struct {
 		Scopes []string `json:"scopes"`
 	}
 	const path = "/api/v4/personal_access_tokens/self"
 	status, err := g.fetch(ctx, token, path, nil, &t)
 	if err != nil {
-		return nil, false, err
+		return false, false, err
 	}
 	switch status {
 	case http.StatusOK:
-		return t.Scopes, true, nil
+		return true, GitLabReadOnly(t.Scopes), nil
 	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-		return nil, false, nil
+		return false, false, nil
 	}
-	return nil, false, fmt.Errorf("forge %s: status %d", path, status)
+	return false, false, fmt.Errorf("forge %s: status %d", path, status)
 }
 
 func (g *gitlab) get(ctx context.Context, token, path string, q url.Values, out any) error {

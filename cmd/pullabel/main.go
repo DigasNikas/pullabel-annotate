@@ -78,7 +78,7 @@ func run() error {
 		log.Print("web app not built; serving the API only")
 	}
 	var draining atomic.Bool
-	srv := newHTTPServer(cfg.ListenAddr, httpapi.DrainGate(&draining, httpapi.NewServer(cfg, st, forge.NewGitLab(cfg.ForgeURL, nil), ui)))
+	srv := newHTTPServer(cfg.ListenAddr, httpapi.DrainGate(&draining, httpapi.NewServer(cfg, st, identityProvider(cfg), ui)))
 	go purgeSessions(ctx, st)
 	errc := make(chan error, 1)
 	go func() {
@@ -102,4 +102,11 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+func identityProvider(cfg config.Config) forge.IdentityProvider {
+	if cfg.Forge == "github" {
+		return forge.NewGitHub(cfg.ForgeAPIURL, nil)
+	}
+	return forge.NewGitLab(cfg.ForgeURL, nil)
 }

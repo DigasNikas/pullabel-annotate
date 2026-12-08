@@ -87,14 +87,14 @@ func TestGitLabPersonalToken(t *testing.T) {
 	g := NewGitLab(srv.URL, srv.Client())
 	ctx := context.Background()
 
-	scopes, personal, err := g.PersonalToken(ctx, "pat")
-	if err != nil || !personal || !reflect.DeepEqual(scopes, []string{"read_api", "read_user"}) {
-		t.Fatalf("pat: %v %v %v", scopes, personal, err)
+	personal, readOnly, err := g.PersonalToken(ctx, "pat")
+	if err != nil || !personal || !readOnly {
+		t.Fatalf("pat: %v %v %v", personal, readOnly, err)
 	}
 	// Anything GitLab won't describe as a personal token is treated as not one;
 	// /user then decides whether it's valid at all.
 	for _, tok := range []string{"oauth-400", "oauth-404", "oauth-403", "unknown"} {
-		if _, personal, err := g.PersonalToken(ctx, tok); personal || err != nil {
+		if personal, _, err := g.PersonalToken(ctx, tok); personal || err != nil {
 			t.Errorf("%s: personal=%v err=%v", tok, personal, err)
 		}
 	}
@@ -109,5 +109,22 @@ func TestGitLabInvalidToken(t *testing.T) {
 	_, err := NewGitLab(srv.URL, srv.Client()).Identity(context.Background(), "bad")
 	if !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestGitLabReadOnly(t *testing.T) {
+	for _, tc := range []struct {
+		scopes []string
+		want   bool
+	}{
+		{[]string{"read_api"}, true},
+		{[]string{"read_api", "read_user"}, true},
+		{[]string{"api"}, false},
+		{[]string{"read_api", "write_repository"}, false},
+		{[]string{"read_user"}, false},
+	} {
+		if got := GitLabReadOnly(tc.scopes); got != tc.want {
+			t.Errorf("%v: %v", tc.scopes, got)
+		}
 	}
 }

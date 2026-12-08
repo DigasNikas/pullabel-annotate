@@ -1,10 +1,15 @@
 package httpapi
 
 import (
+	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/DigasNikas/pullabel-annotate/internal/config"
+	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
 func TestOriginGuard(t *testing.T) {
@@ -77,7 +82,7 @@ func TestConfigEndpoint(t *testing.T) {
 	ts, _, _ := newTestServer(t)
 	res, _ := http.Get(ts.URL + "/api/config")
 	body := readBody(t, res)
-	want := `{"forge":"gitlab","forge_url":"https://gitlab.example.com","client_id":"client-1","token_login":false}`
+	want := `{"forge":"gitlab","forge_url":"https://gitlab.example.com","api_url":"https://gitlab.example.com/api/v4","client_id":"client-1","token_login":false}`
 	if strings.TrimSpace(body) != want {
 		t.Fatalf("body = %s", body)
 	}
@@ -96,5 +101,32 @@ func TestReadyz(t *testing.T) {
 	}
 	if res, _ := http.Get(ts.URL + "/healthz"); res.StatusCode != 200 {
 		t.Fatalf("healthz after close = %d", res.StatusCode)
+	}
+}
+
+// On GitHub the browser talks to api.github.com, and the client secret, which
+// only the server uses, never reaches the page.
+func TestGitHubConfigAndCSP(t *testing.T) {
+	st, err := store.Open(context.Background(), "sqlite::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cfg := config.Config{
+		Forge: "github", ForgeURL: "https://github.com", ForgeAPIURL: "https://api.github.com",
+		ForgeClientID: "Iv1.abc", ForgeClientSecret: "very-secret", PublicURL: origin, AllowAll: true,
+	}
+	ts := httptest.NewServer(NewServer(cfg, st, tokenIdP{}, nil))
+	defer ts.Close()
+	res, err := http.Get(ts.URL + "/api/config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, res)
+	if strings.Contains(body, "very-secret") || !strings.Contains(body, `"forge":"github"`) || !strings.Contains(body, `"api_url":"https://api.github.com"`) {
+		t.Fatalf("config = %s", body)
+	}
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "connect-src 'self' https://github.com https://api.github.com;") {
+		t.Fatalf("csp = %s", csp)
 	}
 }
