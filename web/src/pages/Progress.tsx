@@ -154,7 +154,7 @@ export default function Progress() {
       />
       <MRSection
         title="Skipped by 2 or more people"
-        intro="Often a sign a merge request is hard to judge, or too big."
+        intro={`Often a sign a ${t.longOne} is hard to judge, or too big.`}
         mrs={oftenSkipped}
         empty="None has been skipped by more than one person."
         note={(m) => `${m.skips} skipped, ${m.labels} labeled`}

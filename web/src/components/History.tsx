@@ -2,11 +2,13 @@ import { Section } from "./Section";
 import { useEffect, useState } from "react";
 import { api, type HistoryEntry, type Member } from "../api";
 import { getProject, getUser } from "../forge";
+import { useTerms, type Terms } from "../terms";
 
 // History tells the dataset's story: who created it, changed its labels,
 // projects and raters, and added MRs, and how those MRs were found. The
-// server stores IDs; names are looked up on GitLab here, in the browser.
+// server stores IDs; names are looked up on the forge here, in the browser.
 export function History({ datasetId }: { datasetId: string }) {
+  const t = useTerms();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [names, setNames] = useState<Names>({ projects: {}, users: {} });
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +49,7 @@ export function History({ datasetId }: { datasetId: string }) {
       {entries && entries.length > 0 && (
         <ol className="history-list">
           {entries.map((e, i) => {
-            const [what, more] = describe(e, names);
+            const [what, more] = describe(e, names, t);
             return (
               <li key={i}>
                 <time dateTime={e.at} className="muted">
@@ -81,9 +83,9 @@ function list(xs: string[]): string {
 }
 
 // describe returns what happened and, for added MRs, how they were found.
-function describe(e: HistoryEntry, names: Names): [string, string?] {
+function describe(e: HistoryEntry, names: Names, t: Terms): [string, string?] {
   const d = e.detail;
-  const project = (id: number) => names.projects[id] ?? `project #${id}`;
+  const project = (id: number) => names.projects[id] ?? `${t.project} #${id}`;
   const member = (m: Member) => (m.kind === "group" ? m.ref : (names.users[m.ref] ?? `user #${m.ref}`));
   switch (e.kind) {
     case "created": {
@@ -95,8 +97,8 @@ function describe(e: HistoryEntry, names: Names): [string, string?] {
     case "projects_changed":
       return [
         [
-          num(d.added).length > 0 && `Added ${list(num(d.added).map(project))} to the projects`,
-          num(d.removed).length > 0 && `Removed ${list(num(d.removed).map(project))} from the projects`,
+          num(d.added).length > 0 && `Added ${list(num(d.added).map(project))} to the ${t.projects}`,
+          num(d.removed).length > 0 && `Removed ${list(num(d.removed).map(project))} from the ${t.projects}`,
         ]
           .filter(Boolean)
           .join("; "),
@@ -124,7 +126,7 @@ function describe(e: HistoryEntry, names: Names): [string, string?] {
     case "mrs_added": {
       const added = Number(d.added ?? 0);
       const already = Number(d.already_in_dataset ?? 0);
-      const what = `Added ${added} MR${added === 1 ? "" : "s"}${already ? ` (${already} ${already === 1 ? "was" : "were"} already in the dataset)` : ""}`;
+      const what = `Added ${added} ${added === 1 ? t.one : t.short}${already ? ` (${already} ${already === 1 ? "was" : "were"} already in the dataset)` : ""}`;
       const how: string[] = [];
       if (num(d.project_ids).length) how.push(`from ${list(num(d.project_ids).map(project))}`);
       const after = str(d.merged_after);

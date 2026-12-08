@@ -43,12 +43,12 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function renderAt(path: string) {
+function renderAt(path: string, forge: "gitlab" | "github" = "gitlab") {
   render(
     <SessionContext.Provider
       value={{
         user: { id: 1, username: "olivia", admin: false },
-        cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false },
+        cfg: { forge, forge_url: forge === "github" ? "https://github.com" : "https://gitlab.example.com", client_id: "c", token_login: false },
       }}
     >
       <MemoryRouter initialEntries={[path]}>
@@ -258,4 +258,36 @@ test("DatasetEdit deletes a dataset once its name is typed back", async () => {
   await user.click(confirm);
   await waitFor(() => expect(api.send).toHaveBeenCalledWith("DELETE", "/api/datasets/d1", { name: "risk" }));
   await screen.findByText("home");
+});
+
+test("on GitHub, a new dataset speaks of pull requests", async () => {
+  renderAt("/datasets/new", "github");
+  await screen.findByText("Raters pick one per pull request. The order sets their keyboard shortcuts.");
+  expect(document.body.textContent).not.toMatch(/merge request/i);
+});
+
+test("on GitHub, the history and the delete warning count PRs", async () => {
+  const d: Dataset = {
+    id: "d1",
+    name: "risk",
+    source_project_ids: [42],
+    owner_id: 1,
+    keys: [{ key: "low", retired: false }],
+    members: [],
+    role: "owner",
+    can_manage: true,
+    can_rate: false,
+    progress: { items: 12, mine: 0, raters: 0 },
+  };
+  const history = [
+    { at: "2026-12-07T10:05:00Z", by: { id: 1, username: "olivia" }, kind: "mrs_added", detail: { added: 3, already_in_dataset: 1 } },
+  ];
+  vi.mocked(api.get).mockImplementation(async (path: string) => (path.endsWith("/history") ? history : d));
+  renderAt("/datasets/d1/edit", "github");
+  const section = await screen.findByRole("region", { name: "History" });
+  await waitFor(() => expect(section.textContent).toMatch(/Added 3 PRs \(1 was already in the dataset\)/));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Delete dataset…" }));
+  expect(screen.getByText(/12 PRs and every answer/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/merge request|\bMRs?\b/i);
 });

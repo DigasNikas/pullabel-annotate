@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset, type ProgressReport } from "../api";
 import { getMR, getUser, listMembers, type MergedMR } from "../forge";
 import Progress from "./Progress";
+import { SessionContext } from "../session";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
 vi.mock("../forge", async (orig) => ({
@@ -134,4 +135,23 @@ test("Progress shows labeling so far as bars", async () => {
   const finished = await screen.findByRole("progressbar", { name: "People finished" });
   await waitFor(() => expect(finished.getAttribute("aria-valuenow")).toBe("1"));
   expect(finished.getAttribute("aria-valuemax")).toBe("3");
+});
+
+const github = {
+  user: { id: 1, username: "octo", admin: false },
+  cfg: { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "c", token_login: false },
+};
+
+test("on GitHub, Progress speaks of pull requests", async () => {
+  render(
+    <SessionContext.Provider value={github}>
+      <MemoryRouter initialEntries={["/datasets/d1/progress"]}>
+        <Routes>
+          <Route path="/datasets/:id/progress" element={<Progress />} />
+        </Routes>
+      </MemoryRouter>
+    </SessionContext.Provider>,
+  );
+  await screen.findByText(/Often a sign a pull request is hard to judge/);
+  expect(document.body.textContent).not.toMatch(/merge request/i);
 });

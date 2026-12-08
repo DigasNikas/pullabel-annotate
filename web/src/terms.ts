@@ -9,6 +9,7 @@ export type Terms = {
   name: string;
   title: string;
   long: string;
+  longOne: string;
   short: string;
   one: string;
   ref: string;
@@ -16,6 +17,7 @@ export type Terms = {
   projects: string;
   Projects: string;
   groups: string;
+  yourGroups: string;
 };
 
 const byForge: Record<string, Terms> = {
@@ -23,6 +25,7 @@ const byForge: Record<string, Terms> = {
     name: "GitLab",
     title: "Merge requests",
     long: "merge requests",
+    longOne: "merge request",
     short: "MRs",
     one: "MR",
     ref: "!",
@@ -30,11 +33,13 @@ const byForge: Record<string, Terms> = {
     projects: "projects",
     Projects: "Projects",
     groups: "groups",
+    yourGroups: "Your groups",
   },
   github: {
     name: "GitHub",
     title: "Pull requests",
     long: "pull requests",
+    longOne: "pull request",
     short: "PRs",
     one: "PR",
     ref: "#",
@@ -42,6 +47,7 @@ const byForge: Record<string, Terms> = {
     projects: "repositories",
     Projects: "Repositories",
     groups: "organizations and teams",
+    yourGroups: "Your organizations and teams",
   },
 };
 

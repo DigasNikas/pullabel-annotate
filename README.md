@@ -119,7 +119,7 @@ On **GitHub**, a GitHub App (Settings → Developer settings → GitHub Apps, on
 - Repository permissions: **Contents** read-only, **Pull requests** read-only (Metadata read-only comes with them). Organization permissions: **Members** read-only, so teams can be raters. Nothing else.
 - No client secret: device flow doesn't need one. Install the app on the organizations (or the repositories) you want to label.
 
-Set `FORGE=github` and `FORGE_CLIENT_ID` to the app's client ID. That's all the server needs from GitHub, as with GitLab. A GitHub App only sees repositories it's installed on, so a repository missing from the dataset form usually means the app isn't installed there.
+Set `FORGE=github` and `FORGE_CLIENT_ID` to the app's client ID. That's all the server needs from GitHub, as with GitLab. A GitHub App sees private repositories only where it's installed, so a private repository missing from the dataset form usually means the app isn't installed there. Public repositories show up either way. Organizations work the same: Pullabel only learns that you belong to an organization, and to its teams, where the app is installed, so `ALLOWED_GROUPS` and organization or team raters only match those.
 
 Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` and leave `FORGE_CLIENT_ID` empty. People then sign in by pasting a personal access token. On GitLab the server refuses any token whose scopes go beyond `read_api` (plus `read_user`); on GitHub it takes fine-grained tokens and refuses classic ones (see the security model). Personal tokens live much longer than OAuth tokens (up to a year, against two hours), so for a team, prefer the OAuth app. You can turn on both, and the sign-in page then offers both.
 

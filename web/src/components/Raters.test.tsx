@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { listMembers, listMyGroups } from "../forge";
 import type { Option } from "./Picker";
 import { Raters } from "./Raters";
+import { SessionContext } from "../session";
 
 vi.mock("../forge", async (orig) => ({
   ...(await orig<typeof import("../forge")>()),
@@ -112,4 +113,21 @@ test("Raters stops offering a group once it's added, so it can't be added twice"
   expect(screen.queryByRole("option", { name: /^acme\/eng/ })).toBeNull();
   expect(screen.getAllByRole("listitem", { name: "acme/eng" })).toHaveLength(1);
   expect(state().g).toEqual(["acme/eng"]);
+});
+
+const github = {
+  user: { id: 1, username: "octo", admin: false },
+  cfg: { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "c", token_login: false },
+};
+
+test("on GitHub, the picker speaks of organizations, teams and repositories", async () => {
+  const user = userEvent.setup();
+  render(
+    <SessionContext.Provider value={github}>
+      <Harness />
+    </SessionContext.Provider>,
+  );
+  await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
+  const box = screen.getByRole("combobox", { name: "Add a group or person" });
+  expect(box.getAttribute("placeholder")).toBe("Your organizations and teams, and members of the repositories above");
 });

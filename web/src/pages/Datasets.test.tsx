@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, type DatasetSummary } from "../api";
 import Datasets from "./Datasets";
+import { SessionContext } from "../session";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
 
@@ -86,4 +87,25 @@ test("an owner who isn't listed as a rater manages but doesn't label", async () 
   await show(row({ role: "owner", can_manage: true, can_rate: false }));
   expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
   expect(screen.getByRole("link", { name: "Edit" })).toBeTruthy();
+});
+
+const github = {
+  user: { id: 1, username: "octo", admin: false },
+  cfg: { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "c", token_login: false },
+};
+
+test("on GitHub, datasets count pull requests", async () => {
+  vi.mocked(api.get).mockResolvedValue([row({ role: "admin", can_manage: true, can_rate: false }), row({ id: "d2", name: "empty", role: "owner", can_manage: true, progress: { items: 0, mine: 0, raters: 0 } })]);
+  render(
+    <SessionContext.Provider value={github}>
+      <MemoryRouter>
+        <Datasets />
+      </MemoryRouter>
+    </SessionContext.Provider>,
+  );
+  await screen.findByText("risk");
+  expect(screen.getByText("4 pull requests")).toBeTruthy();
+  expect(screen.getByText("No pull requests yet")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Add pull requests" })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/merge request/i);
 });

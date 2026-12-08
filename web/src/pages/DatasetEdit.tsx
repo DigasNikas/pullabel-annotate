@@ -103,9 +103,9 @@ export default function DatasetEdit() {
   const labelChanges = editing ? keyChanges(editKeys) : 0;
   const toAdd = selection?.refs.length ?? 0;
   const pending = [
-    detailsDirty && "the name, projects or raters",
+    detailsDirty && `the name, ${t.projects} or raters`,
     labelChanges > 0 && `${labelChanges} label ${labelChanges === 1 ? "change" : "changes"}`,
-    toAdd > 0 && `${toAdd} ${toAdd === 1 ? "merge request" : "merge requests"} to add`,
+    toAdd > 0 && `${toAdd} ${toAdd === 1 ? t.longOne : t.long} to add`,
   ].filter(Boolean) as string[];
   const dirty = pending.length > 0;
 
@@ -118,7 +118,7 @@ export default function DatasetEdit() {
       try {
         await addMRs(created.id, selection);
       } catch (err) {
-        setError(`The dataset was created, but adding its merge requests failed (${String(err)}). Add them from its edit page.`);
+        setError(`The dataset was created, but adding its ${t.long} failed (${String(err)}). Add them from its edit page.`);
         navigate(`/datasets/${created.id}/edit`, { replace: true });
         return;
       }
@@ -237,7 +237,7 @@ export default function DatasetEdit() {
             <KeyDraftEditor keys={editKeys} onChange={setEditKeys} />
           </Section>
         ) : (
-          <Section title="Labels" intro="Raters pick one per merge request. The order sets their keyboard shortcuts.">
+          <Section title="Labels" intro={`Raters pick one per ${t.longOne}. The order sets their keyboard shortcuts.`}>
             <KeyList value={keys} onChange={setKeys} />
           </Section>
         )}
@@ -371,6 +371,7 @@ function KeyDraftEditor({ keys, onChange }: { keys: DraftKey[]; onChange: (k: Dr
 // DeleteDataset removes the dataset and everything in it, after the user types
 // its name back. There's no undo, so it points to the export first.
 function DeleteDataset({ dataset }: { dataset: Dataset }) {
+  const t = useTerms();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -401,7 +402,7 @@ function DeleteDataset({ dataset }: { dataset: Dataset }) {
       ) : (
         <div className="confirm-delete">
           <p>
-            This deletes {dataset.name} with its {n} {n === 1 ? "MR" : "MRs"} and every answer raters gave, its labels and its
+            This deletes {dataset.name} with its {n} {n === 1 ? t.one : t.short} and every answer raters gave, its labels and its
             history. It can't be undone. <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to
             keep them.
           </p>

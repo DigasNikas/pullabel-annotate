@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type DatasetSummary } from "../api";
 import { Bar } from "../components/Bar";
+import { useTerms } from "../terms";
 
 export default function Datasets() {
+  const t = useTerms();
   const [list, setList] = useState<DatasetSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +45,7 @@ export default function Datasets() {
         <div className="card empty">
           <h2>No datasets yet</h2>
           <p className="muted">
-            A dataset is a set of merged MRs, the labels to choose from, and the people who label. Create one, or ask a
+            A dataset is a set of merged {t.short}, the labels to choose from, and the people who label. Create one, or ask a
             dataset owner to add you as a rater.
           </p>
           <Link to="/datasets/new" className="button primary">
@@ -66,6 +68,7 @@ const roleText = { owner: "You own it", admin: "You're an admin", rater: "You're
 // DatasetRow is one dataset in the list: its name and your part in it, your
 // progress, and what you can do next. Labeling comes first.
 function DatasetRow({ d }: { d: DatasetSummary }) {
+  const t = useTerms();
   const { items, mine, raters } = d.progress;
   const done = items > 0 && mine >= items;
   const started = `${raters} ${raters === 1 ? "person has" : "people have"} started`;
@@ -77,7 +80,7 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
       </div>
       <div className="dataset-progress">
         {items === 0 ? (
-          <p className="muted">No merge requests yet</p>
+          <p className="muted">No {t.long} yet</p>
         ) : d.can_rate ? (
           <>
             <Bar label={`Your progress in ${d.name}`} value={mine} max={items} />
@@ -89,7 +92,7 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
         ) : (
           <p className="small">
             <span>
-              {items} {items === 1 ? "merge request" : "merge requests"}
+              {items} {items === 1 ? t.longOne : t.long}
             </span>{" "}
             <span className="muted">{started}</span>
           </p>
@@ -109,7 +112,7 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
           ))}
         {items === 0 && d.can_manage && (
           <Link to={`/datasets/${d.id}/edit#mrs`} className="button">
-            Add merge requests
+            Add {t.long}
           </Link>
         )}
         {d.can_manage && (

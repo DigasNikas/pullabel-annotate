@@ -105,8 +105,8 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
           chips={false}
           onChange={(sel) => sel.length && add(sel[sel.length - 1])}
           load={candidates}
-          placeholder="Your groups, and members of the projects above"
-          emptyText={projectIds.length ? "Nothing left to add." : "No matching groups. Pick a project to see its members too."}
+          placeholder={`${t.yourGroups}, and members of the ${t.projects} above`}
+          emptyText={projectIds.length ? "Nothing left to add." : `No matching ${t.groups}. Pick a ${t.project} to see its members too.`}
         />
           <button type="button" onClick={() => setAdding(false)}>
             Done
