@@ -9,7 +9,7 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgres://pullabel:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/pullabel?sslmode=disable}
     ports:
-      - "8080:8080"
+      - "${PULLABEL_PORT:-8080}:8080"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

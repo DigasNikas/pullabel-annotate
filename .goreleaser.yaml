@@ -1,0 +1,74 @@
+# Release binaries, packages and the Homebrew cask. The release workflow runs
+# this on v* tags, after building the web app (which goes into the binary).
+# Try it locally with:
+#   make web-build
+#   docker run --rm -v "$PWD:/src" -w /src goreleaser/goreleaser release --snapshot --clean
+version: 2
+project_name: pullabel
+
+builds:
+  - main: ./cmd/pullabel
+    binary: pullabel
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [README.md, LICENSE, NOTICE]
+
+checksum:
+  name_template: checksums.txt
+
+nfpms:
+  - package_name: pullabel
+    vendor: Pullabel Annotate
+    homepage: https://github.com/DigasNikas/pullabel-annotate
+    maintainer: Diogo Nicolau
+    description: Blind, multi-rater labeling of merged merge requests and pull requests. Stores labels, never code.
+    license: Apache-2.0
+    formats: [deb, rpm]
+    bindir: /usr/bin
+    contents:
+      - src: deploy/systemd/pullabel.service
+        dst: /usr/lib/systemd/system/pullabel.service
+      - src: deploy/systemd/pullabel.env
+        dst: /etc/pullabel/pullabel.env
+        type: config|noreplace
+        file_info:
+          mode: 0600
+
+homebrew_casks:
+  - name: pullabel
+    repository:
+      owner: DigasNikas
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: https://github.com/DigasNikas/pullabel-annotate
+    description: Blind, multi-rater labeling of merged merge requests and pull requests
+    # Without a token for the tap, the release goes ahead without the cask.
+    skip_upload: '{{ if eq (envOrDefault "HOMEBREW_TAP_TOKEN" "") "" }}true{{ else }}false{{ end }}'
+    hooks:
+      post:
+        # The binary isn't notarized; let macOS run it.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/pullabel"]
+          end
+
+release:
+  extra_files:
+    - glob: docker-compose.yml
+    - glob: .env.example
+  footer: |
+    Container image: `ghcr.io/digasnikas/pullabel-annotate:{{ .Version }}`.
+    Helm chart: `oci://ghcr.io/digasnikas/charts/pullabel-annotate`, version {{ .Version }}.
+    npm: `npx pullabel-annotate@{{ .Version }}`.
+
+changelog:
+  use: github-native

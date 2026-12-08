@@ -1,0 +1,11 @@
+{
+  "name": "pullabel-annotate",
+  "version": "0.0.0",
+  "description": "Blind, multi-rater labeling of merged merge requests and pull requests. Stores labels, never code.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/DigasNikas/pullabel-annotate",
+  "repository": { "type": "git", "url": "git+https://github.com/DigasNikas/pullabel-annotate.git" },
+  "bin": { "pullabel-annotate": "bin/pullabel.js", "pullabel": "bin/pullabel.js" },
+  "files": ["bin", "lib"],
+  "engines": { "node": ">=18" }
+}

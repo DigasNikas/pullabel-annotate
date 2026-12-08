@@ -182,21 +182,28 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           <div>
             <h2>Run it yourself</h2>
             <p className="muted">
-              One small container serves the API and this web app. Point it at your GitLab, GitHub, Gitea or Forgejo and a Postgres you already run,
-              or use the bundled one. A Helm chart covers Kubernetes.
+              One small binary serves the API and this web app. Try it on your laptop with npm or Homebrew, run it for your team with Docker
+              Compose and its own Postgres, or on Kubernetes with the Helm chart. <code>init</code> asks a few questions and writes the
+              settings.
             </p>
             <p className="muted">
-              From GitLab it needs a non-confidential OAuth app with the <code>read_api</code> scope; from GitHub, a GitHub
-              App with read-only access to pull requests and contents, signing in by device code. No client secret on either. To try it first, skip the app and sign in with a
-              read-only personal access token. The full setup guide is in the project's README.
+              From GitLab it needs a non-confidential OAuth app with the <code>read_api</code> scope; from GitHub, a GitHub App with
+              read-only access to pull requests and contents, signing in by device code; from Gitea, a non-confidential OAuth app. No
+              client secret on any of them. Forgejo signs in with read-only personal access tokens, and so can the others, to try it
+              without an app. The full setup guide is in the project's README.
             </p>
           </div>
           <pre className="code" tabIndex={0}>
             <code>
-              <span className="c"># Docker Compose, with its own Postgres</span>
-              {"\n"}cp .env.example .env{"\n"}docker compose up -d{"\n\n"}
+              <span className="c"># On your laptop</span>
+              {"\n"}npx pullabel-annotate init{"\n"}npx pullabel-annotate{"\n\n"}
+              <span className="c"># For your team, with its own Postgres</span>
+              {"\n"}docker run --rm -it --user "$(id -u):$(id -g)" \{"\n"}
+              {"  "}-v "$PWD:/work" -w /work \{"\n"}
+              {"  "}ghcr.io/digasnikas/pullabel-annotate init --compose{"\n"}docker compose up -d{"\n\n"}
               <span className="c"># Kubernetes</span>
-              {"\n"}helm install pullabel deploy/helm/pullabel-annotate \{"\n"}
+              {"\n"}helm install pullabel \{"\n"}
+              {"  "}oci://ghcr.io/digasnikas/charts/pullabel-annotate \{"\n"}
               {"  "}--set config.forgeUrl=https://gitlab.example.com \{"\n"}
               {"  "}--set database.existingSecret=pullabel-db
             </code>

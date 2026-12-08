@@ -10,7 +10,7 @@ COPY web/ ./
 RUN mkdir -p ../internal/webui/dist && npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
-ARG TARGETOS TARGETARCH
+ARG TARGETOS TARGETARCH VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -18,11 +18,15 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY --from=web /src/internal/webui/dist/ internal/webui/dist/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/pullabel ./cmd/pullabel
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/pullabel ./cmd/pullabel \
+ && mkdir -p /out/data
 
 # One static binary (API + embedded web app), no shell, non-root.
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/pullabel /pullabel
+# Without DATABASE_URL, data goes to SQLite in /data: mount a volume there.
+COPY --from=build --chown=65532:65532 /out/data /data
+ENV PULLABEL_DATA=/data
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/pullabel"]

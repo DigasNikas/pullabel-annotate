@@ -25,3 +25,15 @@ For `make dev`, create `dev/.env` with at least `FORGE_URL` (GitLab) and `ALLOWE
 - The server must never request or store MR content. `internal/forge` is the only server code that talks to the forge. On GitLab it calls only `/api/v4/personal_access_tokens/self`, `/api/v4/user` and `/api/v4/groups`; on GitHub only `/user`, `/user/orgs`, `/user/teams`, and, to relay the device flow, `/login/device/code` and `/login/oauth/access_token`. MR data is fetched in the browser, through `web/src/forge`.
 - Write the failing test first.
 - Release images are built and signed only by CI on `v*` tags. Don't push images from your machine.
+
+## Releasing
+
+Push a `vX.Y.Z` tag (`vX.Y.Z-rc1` for a pre-release). The release workflow then publishes:
+
+- the container image to `ghcr.io/digasnikas/pullabel-annotate`, signed with cosign
+- the Helm chart to `oci://ghcr.io/digasnikas/charts/pullabel-annotate`
+- binaries, deb and rpm packages to the GitHub Release (GoReleaser, `.goreleaser.yaml`)
+- the Homebrew cask to `DigasNikas/homebrew-tap`, if the `HOMEBREW_TAP_TOKEN` secret holds a token that can push there
+- the npm packages (`pullabel-annotate` and one per platform, built by `npm/build.js`), if the `NPM_TOKEN` secret is set; pre-releases go to the `next` tag
+
+New packages on ghcr.io start private: after the first release, make the image and the chart public in their package settings. To check the GoReleaser setup without releasing, run `make web-build`, then `docker run --rm -v "$PWD:/src" -w /src goreleaser/goreleaser release --snapshot --clean`.

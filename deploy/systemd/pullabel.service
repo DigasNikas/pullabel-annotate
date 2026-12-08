@@ -1,0 +1,24 @@
+# Pullabel Annotate as a systemd service. Put settings in
+# /etc/pullabel/pullabel.env (see the README), then:
+#   systemctl enable --now pullabel
+[Unit]
+Description=Pullabel Annotate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/pullabel
+EnvironmentFile=/etc/pullabel/pullabel.env
+# Without DATABASE_URL, data goes to SQLite here.
+Environment=PULLABEL_DATA=/var/lib/pullabel
+StateDirectory=pullabel
+WorkingDirectory=/var/lib/pullabel
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -100,7 +100,31 @@ The format is versioned and documented, so other tools besides Pullabel Classify
 
 ## Run it
 
-One image, `ghcr.io/digasnikas/pullabel-annotate`, serves both the API and the web app. It's a single static binary on a distroless base, runs as non-root, and works with a read-only root filesystem. Images are built for `linux/amd64` and `linux/arm64`, signed with cosign, and carry an SBOM.
+Pullabel is one static binary that serves both the API and the web app. It comes as a container image, a Helm chart, an npm package, a Homebrew cask, deb and rpm packages, and plain binaries for Linux, macOS and Windows (amd64 and arm64), all from the [releases](https://github.com/DigasNikas/pullabel-annotate/releases).
+
+**Try it on your own machine.** `init` asks which forge and how people sign in, and writes a `.env` in the current directory:
+
+```sh
+npx pullabel-annotate init
+npx pullabel-annotate          # then open http://localhost:8080
+```
+
+Or `brew install digasnikas/tap/pullabel`, then `pullabel init` and `pullabel`. With no `PUBLIC_URL`, Pullabel serves only this machine (it listens on `127.0.0.1`), lets in anyone who signs in (only this machine can reach it), and keeps its data in SQLite under `~/.pullabel`.
+
+**Run it for a team with Docker Compose.** `init --compose` also writes a `docker-compose.yml` with its own Postgres, and a random password for it:
+
+```sh
+mkdir pullabel && cd pullabel
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+  ghcr.io/digasnikas/pullabel-annotate init --compose
+docker compose up -d
+```
+
+The image runs as non-root on a distroless base, works with a read-only root filesystem, and is built for `linux/amd64` and `linux/arm64`, signed with cosign, with an SBOM. On its own, with no `DATABASE_URL`, it keeps SQLite in `/data`: `docker run -p 8080:8080 -v pullabel:/data -e PUBLIC_URL=… -e FORGE_URL=… … ghcr.io/digasnikas/pullabel-annotate`.
+
+**On a Linux server without Docker,** install the deb or rpm from the release. It adds a systemd service that reads `/etc/pullabel/pullabel.env` and keeps SQLite in `/var/lib/pullabel` unless you set `DATABASE_URL`: fill in the file, then `systemctl enable --now pullabel`.
+
+The rest of this section is what `init` asks about, for setting things up by hand.
 
 **1. Create the app people sign in with.**
 
@@ -139,24 +163,26 @@ Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` 
 | `FORGE` | no | `gitlab` (the default), `github`, `gitea` or `forgejo` |
 | `FORGE_URL` | yes, except on GitHub.com | Your GitLab, Gitea or Forgejo, e.g. `https://gitlab.com`. On GitHub, leave it out for GitHub.com or set your GitHub Enterprise Server, e.g. `https://github.acme.com` |
 | `FORGE_CLIENT_ID` | yes, unless token login is on | The GitLab or Gitea OAuth application's client ID, or the GitHub App's. Never set on Forgejo |
-| `PUBLIC_URL` | yes | Where people open Pullabel, without a path |
-| `ALLOWED_GROUPS` | yes | Comma-separated groups allowed to sign in, or `*` for anyone on the forge. GitLab: group paths, subgroups included. GitHub, Gitea and Forgejo: `org` or `org/team` |
-| `DATABASE_URL` | yes | `postgres://…`, or `sqlite:///path/to/file.db` for a single-instance trial. One database per forge |
+| `PUBLIC_URL` | for a team | Where people open Pullabel, without a path. Without it, Pullabel runs for you alone, on `http://localhost:8080`, listening on `127.0.0.1` only |
+| `ALLOWED_GROUPS` | with `PUBLIC_URL` | Comma-separated groups allowed to sign in, or `*` for anyone on the forge. GitLab: group paths, subgroups included. GitHub, Gitea and Forgejo: `org` or `org/team` |
+| `DATABASE_URL` | no | `postgres://…`, or `sqlite:///path/to/file.db` for a single instance. One database per forge. Without it, SQLite in `PULLABEL_DATA` (`/data` in the image), or else `~/.pullabel` |
 | `ADMINS` | no | Comma-separated usernames who can see and manage every dataset |
 | `ALLOW_TOKEN_LOGIN` | no | `true` lets people sign in with a pasted read-only personal access token. Off by default |
 | `LISTEN_ADDR` | no | Defaults to `:8080` |
 
-**3. Start it.** With Docker Compose and a bundled Postgres:
+Settings come from the environment, then from a `.env` file in the working directory.
+
+**3. Start it.** With Docker Compose and a bundled Postgres, from a clone of this repository:
 
 ```sh
 cp .env.example .env   # fill it in
 docker compose up -d
 ```
 
-On Kubernetes, use the Helm chart in `deploy/helm/pullabel-annotate`. It runs several replicas against your Postgres, with liveness (`/healthz`) and readiness (`/readyz`) probes, and refuses to render SQLite with more than one replica:
+On Kubernetes, use the Helm chart. It runs several replicas against your Postgres, with liveness (`/healthz`) and readiness (`/readyz`) probes, and refuses to render SQLite with more than one replica:
 
 ```sh
-helm install pullabel deploy/helm/pullabel-annotate \
+helm install pullabel oci://ghcr.io/digasnikas/charts/pullabel-annotate \
   --set config.forgeUrl=https://gitlab.example.com \
   --set config.forgeClientId=<application id> \
   --set config.publicUrl=https://pullabel.example.com \

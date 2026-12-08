@@ -56,7 +56,7 @@ func TestLoadAllowAll(t *testing.T) {
 }
 
 func TestLoadMissingRequired(t *testing.T) {
-	for _, k := range []string{"FORGE_URL", "FORGE_CLIENT_ID", "ALLOWED_GROUPS", "DATABASE_URL", "PUBLIC_URL"} {
+	for _, k := range []string{"FORGE_URL", "FORGE_CLIENT_ID", "ALLOWED_GROUPS"} {
 		t.Run(k, func(t *testing.T) {
 			e := validEnv()
 			delete(e, k)
@@ -209,5 +209,57 @@ func TestLoadForgejo(t *testing.T) {
 	}
 	if c.Forge != "forgejo" || c.ForgeAPIURL != "https://codeberg.org/api/v1" || c.GroupsInherit() {
 		t.Fatalf("forgejo: %+v", c)
+	}
+}
+
+// With no PUBLIC_URL, Pullabel runs for one person on their own machine: it
+// listens on localhost only, lets anyone on the forge in (only they can
+// reach it), and keeps its data in SQLite in their home directory.
+func TestLoadLocal(t *testing.T) {
+	e := map[string]string{"FORGE_URL": "https://gitlab.com", "ALLOW_TOKEN_LOGIN": "true", "HOME": "/home/uma"}
+	c, err := Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Local || c.PublicURL != "http://localhost:8080" || c.ListenAddr != "127.0.0.1:8080" || !c.AllowAll {
+		t.Fatalf("local: %+v", c)
+	}
+	if c.DataDir != "/home/uma/.pullabel" || c.DatabaseURL != "sqlite:///home/uma/.pullabel/pullabel-gitlab.db" {
+		t.Fatalf("data: %q %q", c.DataDir, c.DatabaseURL)
+	}
+
+	e["LISTEN_ADDR"] = ":9000"
+	e["PULLABEL_DATA"] = "/data"
+	e["FORGE"] = "gitea"
+	if c, err = Load(env(e)); err != nil {
+		t.Fatal(err)
+	}
+	if c.PublicURL != "http://localhost:9000" || c.ListenAddr != ":9000" || c.DatabaseURL != "sqlite:///data/pullabel-gitea.db" {
+		t.Fatalf("local on :9000: %+v", c)
+	}
+
+	e["ALLOWED_GROUPS"] = "acme"
+	if c, _ = Load(env(e)); c.AllowAll || c.AllowedGroups[0] != "acme" {
+		t.Fatalf("explicit groups: %+v", c)
+	}
+}
+
+// A shared instance (one with a PUBLIC_URL) still defaults to SQLite when no
+// DATABASE_URL is given, but never lets everyone in by default.
+func TestLoadSharedDefaults(t *testing.T) {
+	e := validEnv()
+	delete(e, "DATABASE_URL")
+	e["PULLABEL_DATA"] = "/data"
+	c, err := Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Local || c.ListenAddr != ":8080" || c.DatabaseURL != "sqlite:///data/pullabel-gitlab.db" {
+		t.Fatalf("shared: %+v", c)
+	}
+
+	delete(e, "PULLABEL_DATA")
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Fatalf("no data directory: %v", err)
 	}
 }

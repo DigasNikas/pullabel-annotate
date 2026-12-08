@@ -3,7 +3,9 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
+	"path/filepath"
 	"strings"
 )
 
@@ -26,6 +28,12 @@ type Config struct {
 	// AllowTokenLogin lets people sign in by pasting a read_api personal access
 	// token instead of using the OAuth app. Off by default.
 	AllowTokenLogin bool
+	// Local is true when no PUBLIC_URL is set: Pullabel runs for one person
+	// on their own machine, on localhost only.
+	Local bool
+	// DataDir is where the default SQLite database lives (PULLABEL_DATA, or
+	// ~/.pullabel), when DATABASE_URL isn't set.
+	DataDir string
 }
 
 // Load reads configuration through getenv (os.Getenv in production).
@@ -64,7 +72,8 @@ func Load(getenv func(string) string) (Config, error) {
 		forgeURL = "https://github.com"
 	}
 
-	for _, k := range []string{"FORGE_URL", "FORGE_CLIENT_ID", "ALLOWED_GROUPS", "DATABASE_URL", "PUBLIC_URL"} {
+	local := get("PUBLIC_URL") == ""
+	for _, k := range []string{"FORGE_URL", "FORGE_CLIENT_ID", "ALLOWED_GROUPS"} {
 		if k == "FORGE_CLIENT_ID" && allowToken {
 			continue // token login works without an OAuth app
 		}
@@ -73,6 +82,9 @@ func Load(getenv func(string) string) (Config, error) {
 				return Config{}, fmt.Errorf("%s is required", k)
 			}
 			continue
+		}
+		if k == "ALLOWED_GROUPS" && local {
+			continue // only this machine can reach a local instance
 		}
 		if get(k) == "" {
 			return Config{}, fmt.Errorf("%s is required", k)
@@ -92,6 +104,27 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if c.ListenAddr == "" {
 		c.ListenAddr = ":8080"
+		if local {
+			c.ListenAddr = "127.0.0.1:8080"
+		}
+	}
+	if local {
+		_, port, err := net.SplitHostPort(c.ListenAddr)
+		if err != nil {
+			return Config{}, fmt.Errorf("LISTEN_ADDR must be host:port or :port, got %q", c.ListenAddr)
+		}
+		c.Local = true
+		c.PublicURL = "http://localhost:" + port
+	}
+	if c.DatabaseURL == "" {
+		c.DataDir = get("PULLABEL_DATA")
+		if c.DataDir == "" && get("HOME") != "" {
+			c.DataDir = filepath.Join(get("HOME"), ".pullabel")
+		}
+		if c.DataDir == "" {
+			return Config{}, fmt.Errorf("DATABASE_URL is required (or PULLABEL_DATA, a directory for a SQLite database)")
+		}
+		c.DatabaseURL = "sqlite://" + filepath.Join(c.DataDir, "pullabel-"+forge+".db")
 	}
 
 	if err := checkURL("FORGE_URL", c.ForgeURL); err != nil {
@@ -121,7 +154,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	c.PublicURL = strings.ToLower(u.Scheme) + "://" + host
 
-	if get("ALLOWED_GROUPS") == "*" {
+	if get("ALLOWED_GROUPS") == "*" || (local && get("ALLOWED_GROUPS") == "") {
 		c.AllowAll = true
 	} else {
 		c.AllowedGroups = splitList(get("ALLOWED_GROUPS"))

@@ -43,6 +43,7 @@ jobs:
           sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: sigstore/cosign-installer@v3
@@ -50,3 +51,71 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+  # Binaries, deb and rpm packages, the GitHub Release, the Homebrew cask and
+  # the npm packages. The cask needs a HOMEBREW_TAP_TOKEN secret (a token that
+  # can push to DigasNikas/homebrew-tap) and npm an NPM_TOKEN secret; without
+  # them, those steps are skipped and the rest goes ahead.
+  binaries:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write # npm provenance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+          registry-url: https://registry.npmjs.org
+      - name: Build the web app into the binary
+        working-directory: web
+        run: npm ci && npm run build
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        if: env.NODE_AUTH_TOKEN != ''
+        run: |
+          version=${VERSION#v}
+          tag=latest
+          case "$version" in *-*) tag=next ;; esac
+          node npm/build.js "$version" dist npm-out
+          # Platform packages first, so the wrapper never points at missing ones.
+          for dir in npm-out/pullabel-annotate-*; do
+            npm publish "$dir" --access public --provenance --tag "$tag"
+          done
+          npm publish npm-out/pullabel-annotate --access public --provenance --tag "$tag"
+
+  # The Helm chart, as an OCI artifact next to the image:
+  # helm install pullabel oci://ghcr.io/digasnikas/charts/pullabel-annotate
+  chart:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Package and push
+        env:
+          VERSION: ${{ github.ref_name }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=${VERSION#v}
+          helm package deploy/helm/pullabel-annotate --version "$version" --app-version "$version"
+          echo "$TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push "pullabel-annotate-$version.tgz" oci://ghcr.io/digasnikas/charts

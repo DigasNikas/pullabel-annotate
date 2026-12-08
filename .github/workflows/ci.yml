@@ -49,6 +49,20 @@ jobs:
       - run: npm ci
       - run: npx vitest run
       - run: npm run build
+      - name: npm packaging
+        working-directory: npm
+        run: node --test 'test/*.test.js'
+
+  release-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: check
 
   helm:
     runs-on: ubuntu-latest
