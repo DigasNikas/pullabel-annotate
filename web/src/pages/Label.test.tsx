@@ -41,7 +41,7 @@ const mr = (iid: number, authorId = 7): MergedMR => ({
   changes_count: "3",
 });
 
-function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Error>) {
+function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Error>, forge: "gitlab" | "github" = "gitlab") {
   const queues = [...queue];
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === "/api/datasets/d1") return d;
@@ -57,7 +57,7 @@ function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Er
   });
   render(
     <SessionContext.Provider
-      value={{ user: { id: ME, username: "me", admin: false }, cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false } }}
+      value={{ user: { id: ME, username: "me", admin: false }, cfg: { forge, forge_url: "https://gitlab.example.com", client_id: "c", token_login: false } }}
     >
       <MemoryRouter initialEntries={["/datasets/d1/label"]}>
         <Routes>
@@ -326,5 +326,15 @@ test("Label's done screen offers the progress view to whoever manages the datase
 test("Label says when a dataset has no MRs yet", async () => {
   setup(dataset({ can_manage: true, progress: { items: 0, mine: 0, raters: 1 } }), [[]], {});
   await screen.findByText(/no merge requests to label yet/);
-  expect(screen.getByRole("link", { name: "Add MRs" }).getAttribute("href")).toBe("/datasets/d1/edit#mrs");
+  expect(screen.getByRole("link", { name: "Add merge requests" }).getAttribute("href")).toBe("/datasets/d1/edit#mrs");
+});
+
+test("Label speaks GitHub on a GitHub server", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) }, "github");
+  await screen.findByText("Title 1");
+  expect(screen.getByRole("link", { name: /Open in GitHub/ })).toBeTruthy();
+  expect(screen.getByText(/#\s*1\s+by/)).toBeTruthy();
+  await userEvent.setup().keyboard("1");
+  await screen.findByText("Title 2");
+  expect(screen.getByRole("status").textContent).toMatch(/#1 labeled low/);
 });

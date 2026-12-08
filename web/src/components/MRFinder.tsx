@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTerms } from "../terms";
 import { api, type ItemRef } from "../api";
 import { getProject, listMergedMRs, type MergedMR } from "../forge";
 import { sampleAll, sampleRandom } from "../sampling";
@@ -36,6 +37,7 @@ type Found = { mrs: MergedMR[]; noSha: number; search: Record<string, unknown> }
 // the user take all of them, a random sample, or pick them by hand. It reports the current
 // selection (or null) to its parent, which decides what to do with it.
 export function MRFinder({ projects, onSelection }: { projects: FinderProject[]; onSelection: (s: MRSelection | null) => void }) {
+  const t = useTerms();
   const [off, setOff] = useState<Set<number>>(new Set()); // projects left out of the search
   const [mergedAfter, setMergedAfter] = useState("");
   const [mergedBefore, setMergedBefore] = useState("");
@@ -140,7 +142,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
 
   useEffect(() => onSelection(selection), [selection, onSelection]);
 
-  if (projects.length === 0) return <p className="muted">Pick a project first; MRs are taken from the dataset's projects.</p>;
+  if (projects.length === 0) return <p className="muted">Pick a {t.project} first; {t.short} are taken from the dataset's {t.projects}.</p>;
 
   return (
     <div
@@ -205,11 +207,11 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
           ? "Searching every branch."
           : defaultBranch && targetBranch.trim() === defaultBranch.branch
             ? `${defaultBranch.branch} is the default branch of ${listNames(defaultBranch.projects)}. Clear it to search every branch.`
-            : `Only MRs merged into ${targetBranch.trim()}.`}
+            : `Only ${t.short} merged into ${targetBranch.trim()}.`}
       </p>
       <p>
         <button type="button" onClick={find} disabled={busy || selected.length === 0}>
-          {busy ? "Searching GitLab…" : "Find merged MRs"}
+          {busy ? `Searching ${t.name}…` : `Find merged ${t.short}`}
         </button>
       </p>
       {error && <p className="error">{error}</p>}
@@ -220,16 +222,19 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
           </h3>
           {found.mrs.length === 0 ? (
             <p>
-              No merged MRs found. Check the dates and the target branch, or that you can see the projects' MRs on GitLab (Reporter
-              role or higher).
+              No merged {t.short} found. Check the dates and the target branch, or that you can see the {t.projects}'{" "}
+              {t.long} on {t.name}
+              {t.name === "GitLab" ? " (Reporter role or higher)" : ""}.
             </p>
           ) : (
-            <p>{found.mrs.length} merged MRs found.</p>
+            <p>
+              {found.mrs.length} merged {t.short} found.
+            </p>
           )}
           {found.noSha > 0 && (
             <p className="muted">
-              {found.noSha === 1 ? "1 MR has" : `${found.noSha} MRs have`} no commit SHA on GitLab and {found.noSha === 1 ? "was" : "were"}{" "}
-              left out.
+              {found.noSha === 1 ? `1 ${t.one} has` : `${found.noSha} ${t.short} have`} no commit SHA on {t.name} and{" "}
+              {found.noSha === 1 ? "was" : "were"} left out.
             </p>
           )}
           {found.mrs.length > 0 && (
@@ -291,7 +296,11 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
                             })
                           }
                         />{" "}
-                        <span className="muted">!{m.iid}</span> {m.title}
+                        <span className="muted">
+                          {t.ref}
+                          {m.iid}
+                        </span>{" "}
+                        {m.title}
                       </label>
                       <span className="muted small">
                         {m.author.username}, {new Date(m.merged_at).toLocaleDateString()}

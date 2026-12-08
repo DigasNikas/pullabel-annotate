@@ -168,7 +168,7 @@ export default function DatasetEdit() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (projects.length === 0) return setError("Pick at least one project to take merge requests from.");
+    if (projects.length === 0) return setError(`Pick at least one ${t.project} to take ${t.long} from.`);
     setBusy(true);
     try {
       await (editing ? save() : create());
@@ -192,19 +192,19 @@ export default function DatasetEdit() {
       <BackLink />
       <h1>{editing ? `Edit ${dataset?.name ?? ""}` : "New dataset"}</h1>
       <form onSubmit={submit} className="dataset-form">
-        <Section title="Dataset" intro="Its name, and the projects its merge requests come from.">
+        <Section title="Dataset" intro={`Its name, and the ${t.projects} its ${t.long} come from.`}>
           <label htmlFor="name">Name</label>
           <input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
           <Picker
             id="projects"
-            label="Projects"
+            label={t.Projects}
             selected={projects}
             onChange={setProjects}
             load={async (q) => (await listMyProjects(q)).map((p) => ({ value: String(p.id), label: p.path_with_namespace }))}
-            placeholder="Search projects you're a member of"
-            emptyText="No matching projects you're a member of."
+            placeholder={`Search ${t.projects} you can see`}
+            emptyText={`No matching ${t.projects}.`}
           />
-          <p className="muted small">Members of these projects can be added as raters.</p>
+          <p className="muted small">Members of these {t.projects} can be added as raters.</p>
         </Section>
 
         <Section
@@ -249,7 +249,7 @@ export default function DatasetEdit() {
         )}
         <div className={`form-actions${dirty ? " dirty" : ""}`}>
           <button className={editing && !dirty ? undefined : "primary"} type="submit" disabled={busy}>
-            {editing ? "Save changes" : toAdd ? `Create dataset with ${toAdd} MRs` : "Create dataset"}
+            {editing ? "Save changes" : toAdd ? `Create dataset with ${toAdd} ${t.short}` : "Create dataset"}
           </button>
           <Link to="/" className="button">
             Cancel

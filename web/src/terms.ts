@@ -1,13 +1,48 @@
 import { useContext } from "react";
 import { SessionContext } from "./session";
 
-// What the forge calls the changes being labeled. Titles use the long form;
-// running text can use the short one, as people on that forge do.
-export type Terms = { title: string; long: string; short: string };
+// The forge's own words for what the app shows: its name, what it calls the
+// changes being labeled (titles use the long form, running text the short
+// one, as people on that forge do), how it writes their numbers, and what it
+// calls projects and groups.
+export type Terms = {
+  name: string;
+  title: string;
+  long: string;
+  short: string;
+  one: string;
+  ref: string;
+  project: string;
+  projects: string;
+  Projects: string;
+  groups: string;
+};
 
 const byForge: Record<string, Terms> = {
-  gitlab: { title: "Merge requests", long: "merge requests", short: "MRs" },
-  github: { title: "Pull requests", long: "pull requests", short: "PRs" },
+  gitlab: {
+    name: "GitLab",
+    title: "Merge requests",
+    long: "merge requests",
+    short: "MRs",
+    one: "MR",
+    ref: "!",
+    project: "project",
+    projects: "projects",
+    Projects: "Projects",
+    groups: "groups",
+  },
+  github: {
+    name: "GitHub",
+    title: "Pull requests",
+    long: "pull requests",
+    short: "PRs",
+    one: "PR",
+    ref: "#",
+    project: "repository",
+    projects: "repositories",
+    Projects: "Repositories",
+    groups: "organizations and teams",
+  },
 };
 
 export function terms(forge: string | undefined): Terms {

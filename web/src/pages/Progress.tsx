@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTerms } from "../terms";
 import { useParams } from "react-router-dom";
 import { api, type Dataset, type MRProgress, type ProgressReport } from "../api";
 import { BackLink } from "../components/BackLink";
@@ -15,6 +16,7 @@ type Person = { id: number; username: string | null; listed: boolean };
 // are paged, and titles are fetched from GitLab for the page on screen only.
 export default function Progress() {
   const { id } = useParams();
+  const t = useTerms();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [report, setReport] = useState<ProgressReport | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
@@ -85,7 +87,7 @@ export default function Progress() {
             <p>
               {people
                 ? `${finished} of ${listed.length} ${listed.length === 1 ? "person" : "people"} finished`
-                : "Loading the raters from GitLab…"}
+                : `Loading the raters from ${t.name}…`}
             </p>
           </div>
         </div>
@@ -103,7 +105,7 @@ export default function Progress() {
         aside={people && <Pager page={peoplePage} total={people.length} onPage={setPeoplePage} />}
       >
         {!people ? (
-          <p className="muted">Loading the raters from GitLab…</p>
+          <p className="muted">Loading the raters from {t.name}…</p>
         ) : people.length === 0 ? (
           <p className="muted">Nobody is listed as a rater yet. Add groups or people on the dataset's edit page.</p>
         ) : (
@@ -159,10 +161,10 @@ export default function Progress() {
       />
       <MRSection
         title="Some people couldn't open them"
-        intro="Raters without access to the project on GitLab have to skip these. Check their access."
+        intro={`Raters without access to the ${t.project} on ${t.name} have to skip these. Check their access.`}
         mrs={blocked}
         empty="Everyone could open every one they reached."
-        note={(m) => `${m.no_access} couldn't open it on GitLab`}
+        note={(m) => `${m.no_access} couldn't open it on ${t.name}`}
       />
     </div>
   );
@@ -181,6 +183,7 @@ function MRSection({
   empty: string;
   note: (m: MRProgress) => string;
 }) {
+  const t = useTerms();
   const [page, setPage] = useState(0);
   const [details, setDetails] = useState<Record<string, MergedMR | "noaccess">>({});
   const shown = pageOf(mrs, page);
@@ -224,13 +227,16 @@ function MRSection({
               return (
                 <li key={key(m)}>
                   <span>
-                    <span className="muted iid">!{m.mr_iid}</span>{" "}
+                    <span className="muted iid">
+                      {t.ref}
+                      {m.mr_iid}
+                    </span>{" "}
                     {d && d !== "noaccess" ? (
                       <a href={d.web_url} target="_blank" rel="noopener noreferrer">
                         {d.title}
                       </a>
                     ) : (
-                      <span className="muted">{d === "noaccess" ? "You can't open this one on GitLab" : "Loading…"}</span>
+                      <span className="muted">{d === "noaccess" ? `You can't open this one on ${t.name}` : "Loading…"}</span>
                     )}
                   </span>
                   <span className="muted small">{note(m)}</span>

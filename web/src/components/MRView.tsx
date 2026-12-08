@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getMRCommits, getMRDiffs, getMRDiscussions, type Commit, type Discussion, type FileDiff, type MergedMR } from "../forge";
+import { useTerms } from "../terms";
+import { getMRCommits, getMRDiffs, getMRDiscussions, type Commit, type Discussion, type FileDiff, type MergedMR, projectURL } from "../forge";
 import { DiffFile, fileStats, fileTitle, startsFolded, type ViewMode } from "./DiffFile";
 import { Markdown } from "./Markdown";
 
@@ -14,6 +15,7 @@ const VIEW_KEY = "pullabel.diff_view";
 // it comes from GitLab in the browser, with the rater's own access.
 // Keys: d switches between description and changes, n and p move between files.
 export function MRView({ mr }: { mr: MergedMR }) {
+  const t = useTerms();
   const [tab, setTab] = useState<Tab>("description");
   const [diffs, setDiffs] = useState<Loaded<FileDiff[]> | null>(null);
   const [commits, setCommits] = useState<Loaded<Commit[]> | null>(null);
@@ -23,7 +25,7 @@ export function MRView({ mr }: { mr: MergedMR }) {
   const [viewed, setViewed] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState("");
   const current = useRef(0);
-  const projectBase = mr.web_url.replace(/\/-\/merge_requests\/\d+$/, "");
+  const projectBase = projectURL(mr.web_url);
 
   // Load each tab's data the first time it's opened.
   useEffect(() => {
@@ -80,7 +82,7 @@ export function MRView({ mr }: { mr: MergedMR }) {
 
   return (
     <div className="mr-view">
-      <div role="tablist" className="tabs" aria-label="MR">
+      <div role="tablist" className="tabs" aria-label={t.one}>
         {tabs.map((t) => (
           <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
             {t.label}
@@ -92,10 +94,10 @@ export function MRView({ mr }: { mr: MergedMR }) {
       </div>
 
       {tab === "description" &&
-        (mr.description ? <Markdown text={mr.description} base={projectBase} /> : <p className="muted">This MR has no description.</p>)}
+        (mr.description ? <Markdown text={mr.description} base={projectBase} /> : <p className="muted">This {t.one} has no description.</p>)}
 
       {tab === "changes" && (
-        <State value={diffs} empty="This MR has no file changes.">
+        <State value={diffs} empty={`This ${t.one} has no file changes.`} forge={t.name}>
           <div className="changes">
             <nav className="file-tree" aria-label="Files">
               <input aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
@@ -164,7 +166,7 @@ export function MRView({ mr }: { mr: MergedMR }) {
       )}
 
       {tab === "commits" && (
-        <State value={commits} empty="No commits to show.">
+        <State value={commits} empty="No commits to show." forge={t.name}>
           <ul className="commits">
             {(Array.isArray(commits) ? commits : []).map((c) => (
               <li key={c.id}>
@@ -181,7 +183,7 @@ export function MRView({ mr }: { mr: MergedMR }) {
       )}
 
       {tab === "discussions" && (
-        <State value={discussions} empty="Nobody commented on this MR.">
+        <State value={discussions} empty={`Nobody commented on this ${t.one}.`} forge={t.name}>
           <div className="discussions">
             {(Array.isArray(discussions) ? discussions : []).map((d) => {
               const first = d.notes[0];
@@ -214,17 +216,17 @@ export function MRView({ mr }: { mr: MergedMR }) {
   );
 }
 
-function State<T>({ value, empty, children }: { value: Loaded<T[]> | null; empty: string; children: React.ReactNode }) {
+function State<T>({ value, empty, forge, children }: { value: Loaded<T[]> | null; empty: string; forge: string; children: React.ReactNode }) {
   if (value === null || value === "loading")
     return (
       <div aria-busy="true">
-        <span className="sr-only">Loading from GitLab…</span>
+        <span className="sr-only">Loading from {forge}…</span>
         <span className="skeleton w-70" />
         <span className="skeleton w-55" />
         <span className="skeleton w-40" />
       </div>
     );
-  if (!Array.isArray(value)) return <p className="error">Couldn't load this from GitLab: {value.error}</p>;
+  if (!Array.isArray(value)) return <p className="error">Couldn't load this from {forge}: {value.error}</p>;
   if (value.length === 0) return <p className="muted">{empty}</p>;
   return <>{children}</>;
 }

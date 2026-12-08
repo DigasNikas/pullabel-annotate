@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { BackLink } from "../components/BackLink";
 import { listMyGroups, listMyProjects, type GroupRef, type ProjectRef } from "../forge";
 import { useSession } from "../session";
+import { useTerms } from "../terms";
 
 // Access shows who you're signed in as, on which forge, and the groups and
 // projects GitLab says you belong to. All of it comes from GitLab in the
 // browser; the Pullabel server doesn't keep it.
 export default function Access() {
+  const t = useTerms();
   const { user, cfg } = useSession();
   const host = new URL(cfg.forge_url).host;
   const [groups, setGroups] = useState<GroupRef[] | null>(null);
@@ -33,17 +35,26 @@ export default function Access() {
       {error && <p className="error">{error}</p>}
 
       <section className="card">
-        <h2>Groups</h2>
-        <p className="muted">Datasets that list one of these groups (or a parent or subgroup of it) include you as a rater.</p>
-        <RefList items={groups?.map((g) => ({ key: g.id, label: g.full_path, href: g.web_url }))} empty="You're not in any groups." />
+        <h2>{t.name === "GitHub" ? "Organizations and teams" : "Groups"}</h2>
+        <p className="muted">
+          {t.name === "GitHub"
+            ? "Datasets that list one of these organizations or teams include you as a rater."
+            : "Datasets that list one of these groups (or a parent or subgroup of it) include you as a rater."}
+        </p>
+        <RefList
+          items={groups?.map((g) => ({ key: g.id, label: g.full_path, href: g.web_url }))}
+          empty={`You're not in any ${t.groups}.`}
+        />
       </section>
 
       <section className="card">
-        <h2>Projects</h2>
-        <p className="muted">Projects you're a member of, most recently active first. These are the ones you can add to a dataset.</p>
+        <h2>{t.Projects}</h2>
+        <p className="muted">
+          {t.Projects} you can see, most recently active first. These are the ones you can add to a dataset.
+        </p>
         <RefList
           items={projects?.map((p) => ({ key: p.id, label: p.path_with_namespace, href: p.web_url }))}
-          empty="You're not a member of any projects."
+          empty={`You can't see any ${t.projects}.`}
         />
       </section>
     </>

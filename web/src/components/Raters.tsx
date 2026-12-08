@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTerms } from "../terms";
 import { listMembers, listMyGroups, type UserRef } from "../forge";
 import { Picker, type Option } from "./Picker";
 import { Section } from "./Section";
@@ -18,6 +19,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 // Raters is the dataset's member list: one "+ Add" for groups and people,
 // groups expandable to show who's in them, and a count of distinct people.
 export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) {
+  const t = useTerms();
   const [adding, setAdding] = useState(false);
   const [members, setMembers] = useState<Record<string, UserRef[] | "error">>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -82,7 +84,7 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
           Raters <span className="count">{people(everyone.size)}</span>
         </>
       }
-      intro="Everyone listed labels every merge request once. Groups follow GitLab: people who join or leave later are added or removed."
+      intro={`Everyone listed labels every ${t.long.replace(/s$/, "")} once. ${t.name === "GitHub" ? "Organizations and teams" : "Groups"} follow ${t.name}: people who join or leave later are added or removed.`}
     >
       <p className="raters-add">
         <button type="button" onClick={() => setAdding(true)} aria-expanded={adding}>

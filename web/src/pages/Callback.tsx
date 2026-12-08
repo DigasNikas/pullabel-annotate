@@ -13,10 +13,14 @@ export default function Callback() {
     // StrictMode runs effects twice in development; the code can only be exchanged once.
     if (started.current) return;
     started.current = true;
+    let forge: string | undefined;
     getConfig()
-      .then((cfg) => completeLogin(cfg, location.search))
+      .then((cfg) => {
+        forge = cfg.forge;
+        return completeLogin(cfg, location.search);
+      })
       .then((returnTo) => navigate(returnTo, { replace: true }))
-      .catch((e) => setError(explainSignInError(e)));
+      .catch((e) => setError(explainSignInError(e, forge)));
   }, [navigate]);
 
   if (error)

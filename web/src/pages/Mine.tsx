@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTerms } from "../terms";
 import { useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Answer, type Dataset } from "../api";
@@ -11,6 +12,7 @@ const refKey = (a: { project_id: number; mr_iid: number }) => `${a.project_id}/$
 // answer back so the MR returns to their queue. Only ever their own answers.
 export default function Mine() {
   const { id } = useParams();
+  const t = useTerms();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [answers, setAnswers] = useState<Answer[] | null>(null);
   const [mrs, setMRs] = useState<Record<string, MergedMR | "noaccess">>({});
@@ -62,7 +64,7 @@ export default function Mine() {
       <BackLink to={`/datasets/${id}/label`}>Labeling</BackLink>
       <h1>Your labels in {dataset.name}</h1>
       <p className="muted">
-        Only you see this list. Change a label, label something you skipped, or take an answer back to see the MR in your
+        Only you see this list. Change a label, label something you skipped, or take an answer back to see the {t.one} in your
         queue again.
       </p>
       {error && <p className="error">{error}</p>}
@@ -76,13 +78,19 @@ export default function Mine() {
               <li key={refKey(a)}>
                 <div className="answer-mr">
                   {m === undefined && <span className="muted">Loading…</span>}
-                  {m === "noaccess" && <span className="muted">You can't open this MR on GitLab</span>}
+                  {m === "noaccess" && <span className="muted">
+                      You can't open this {t.one} on {t.name}
+                    </span>}
                   {m && m !== "noaccess" && (
                     <a href={m.web_url} target="_blank" rel="noopener noreferrer">
                       {m.title}
                     </a>
                   )}
-                  <span className="muted"> !{a.mr_iid}</span>
+                  <span className="muted">
+                    {" "}
+                    {t.ref}
+                    {a.mr_iid}
+                  </span>
                 </div>
                 <div className="row">
                   {a.skipped ? <span className="muted">Skipped</span> : <span className="tape">{a.label}</span>}

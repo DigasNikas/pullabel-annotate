@@ -21,12 +21,12 @@ export function LabelDone({ dataset, onUndo }: { dataset: Dataset; onUndo?: () =
       <section className="card done">
         <h2>This dataset has no {t.long} to label yet.</h2>
         <p className="muted">
-          {dataset.can_manage ? "Find and add merged MRs from the dataset's edit page." : "Its owner hasn't added any MRs yet."}
+          {dataset.can_manage ? `Find and add merged ${t.long} from the dataset's edit page.` : `Its owner hasn't added any ${t.long} yet.`}
         </p>
         <p className="row">
           {dataset.can_manage && (
             <Link to={`/datasets/${dataset.id}/edit#mrs`} className="button primary">
-              Add MRs
+              Add {t.long}
             </Link>
           )}
           <Link to="/" className="button">
@@ -52,7 +52,7 @@ export function LabelDone({ dataset, onUndo }: { dataset: Dataset; onUndo?: () =
         <span className="done-check" aria-hidden="true">
           ✓
         </span>{" "}
-        {skipped === 0 && answers ? `You've labeled all ${items} MRs.` : "Nothing left to label."}
+        {skipped === 0 && answers ? `You've labeled all ${items} ${t.short}.` : "Nothing left to label."}
       </h2>
       {answers && used.length > 0 && (
         <ul className="done-tapes" aria-label="Your answers">

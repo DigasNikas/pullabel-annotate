@@ -70,3 +70,15 @@ export type Note = {
   position?: { new_path?: string; new_line?: number | null; old_path?: string; old_line?: number | null } | null;
 };
 export type Discussion = { id: string; notes: Note[] };
+
+// projectURL turns a merge request's or pull request's address into its
+// project's or repository's: GitLab's …/-/merge_requests/7, GitHub's …/pull/7.
+export function projectURL(mrURL: string): string {
+  return mrURL.replace(/\/-\/merge_requests\/\d+$/, "").replace(/\/pull\/\d+$/, "");
+}
+
+// commitURL is where a commit of that project shows on the forge.
+export function commitURL(mrURL: string, sha: string): string {
+  const project = projectURL(mrURL);
+  return /\/-\/merge_requests\/\d+$/.test(mrURL) ? `${project}/-/commit/${sha}` : `${project}/commit/${sha}`;
+}

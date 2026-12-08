@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useTerms } from "../terms";
 import { Link, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { LabelDone } from "../components/LabelDone";
 import { api, ApiError, type Dataset, type ItemRef } from "../api";
-import { getMR, ForgeError, ForgeUnauthorized, type MergedMR } from "../forge";
+import { commitURL, getMR, ForgeError, ForgeUnauthorized, type MergedMR } from "../forge";
 import { shortcutFor } from "../keys";
 
 type View =
@@ -32,7 +33,7 @@ const MRView = lazy(() => import("../components/MRView").then((m) => ({ default:
 // The stored merge SHA is what a label refers to. Link to that commit on
 // GitLab (its project URL is the MR URL without the merge request part), and
 // compare it with what GitLab reports now; SHAs may be stored abbreviated.
-const commitURL = (mrURL: string, sha: string) => mrURL.replace(/\/-\/merge_requests\/\d+$/, `/-/commit/${sha}`);
+
 const sameCommit = (a: string, b: string) => {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
   return x.startsWith(y) || y.startsWith(x);
@@ -42,6 +43,7 @@ const sameCommit = (a: string, b: string) => {
 // only the chosen key goes to the server. Other raters' labels are never shown.
 export default function Label() {
   const { id } = useParams();
+  const t = useTerms();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [queue, setQueue] = useState<ItemRef[] | null>(null);
   const [view, setView] = useState<View>({ state: "loading" });
@@ -160,7 +162,7 @@ export default function Label() {
         setLast({ ref, kind: "skip" });
       },
       SKIP,
-      `!${ref.mr_iid} skipped`,
+      `${t.ref}${ref.mr_iid} skipped`,
     );
   }, [act, itemPath, current, view.state]);
   const label = useCallback(
@@ -174,7 +176,7 @@ export default function Label() {
           setLast({ ref, kind: "label" });
         },
         key,
-        `!${ref.mr_iid} labeled ${key}`,
+        `${t.ref}${ref.mr_iid} labeled ${key}`,
       );
     },
     [act, itemPath, current],
@@ -189,7 +191,7 @@ export default function Label() {
       await api.send("DELETE", `/api/datasets/${id}/items/${last.ref.project_id}/${last.ref.mr_iid}/${last.kind}`);
       if (last.kind === "label") setDataset((d) => d && { ...d, progress: { ...d.progress, mine: d.progress.mine - 1 } });
       setQueue((q) => [last.ref, ...(q ?? []).filter((r) => refKey(r) !== refKey(last.ref))]);
-      setSaved(`Took back your answer for !${last.ref.mr_iid}`);
+      setSaved(`Took back your answer for ${t.ref}${last.ref.mr_iid}`);
       setLast(null);
     } catch (e) {
       setError(String(e));
@@ -269,21 +271,26 @@ export default function Label() {
       <section key={refKey(current)} className={`card mr${leaving ? " leaving" : ""}`} aria-busy={view.state === "loading"}>
         {view.state === "loading" && (
           <>
-            <span className="sr-only">Loading MR from GitLab…</span>
+            <span className="sr-only">Loading from {t.name}…</span>
             <span className="skeleton w-65 tall" />
             <span className="skeleton w-40" />
             <span className="skeleton w-25" />
           </>
         )}
         {view.state === "error" && <p className="error">{view.message}</p>}
-        {view.state === "noaccess" && <p>You don't have access to this MR on GitLab.</p>}
+        {view.state === "noaccess" && (
+          <p>
+            You don't have access to this {t.one} on {t.name}.
+          </p>
+        )}
         {view.state === "ready" && (
           <>
             <div className="mr-head">
               <div className="mr-title">
                 <h2>{view.mr.title}</h2>
                 <p className="muted">
-                  !{view.mr.iid} by {view.mr.author.username} · merged {new Date(view.mr.merged_at).toLocaleDateString()}
+                  {t.ref}
+                  {view.mr.iid} by {view.mr.author.username} · merged {new Date(view.mr.merged_at).toLocaleDateString()}
                   {view.mr.changes_count &&
                     ` · ${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`}
                   {current && (
@@ -298,17 +305,17 @@ export default function Label() {
                 </p>
               </div>
               <a className="button primary open-mr" href={view.mr.web_url} target="_blank" rel="noopener noreferrer">
-                <kbd>o</kbd>Open in GitLab
+                <kbd>o</kbd>Open in {t.name}
               </a>
             </div>
             {current && !sameCommit(current.merge_sha, view.mr.merge_sha) && (
               <p role="alert" className="error">
-                GitLab now reports commit <code>{view.mr.merge_sha.slice(0, 7)}</code> for this MR, not{" "}
+                {t.name} now reports commit <code>{view.mr.merge_sha.slice(0, 7)}</code> for this {t.one}, not{" "}
                 <code>{current.merge_sha.slice(0, 7)}</code> as when it was added. Your label refers to{" "}
-                <code>{current.merge_sha.slice(0, 7)}</code>: check that commit before labeling, or skip the MR.
+                <code>{current.merge_sha.slice(0, 7)}</code>: check that commit before labeling, or skip the {t.one}.
               </p>
             )}
-            <Suspense fallback={<p className="muted mr-loading">Loading the MR viewer…</p>}>
+            <Suspense fallback={<p className="muted mr-loading">Loading the {t.one} viewer…</p>}>
               <MRView key={refKey(current!)} mr={view.mr} />
             </Suspense>
           </>

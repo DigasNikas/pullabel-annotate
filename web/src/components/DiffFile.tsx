@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTerms } from "../terms";
 import { highlightLines, languageFor } from "../diff/highlight";
 import { contextAfter, contextBetween, parseDiff, sideBySide, stats, type Gap, type Hunk, type Line } from "../diff/parse";
 import { getRawFile, type FileDiff } from "../forge";
@@ -34,6 +35,7 @@ export function startsFolded(f: FileDiff) {
 // its diff, unified or side by side, coloured, with hidden context that can
 // be shown from the file at the MR's head commit.
 export function DiffFile({ file, projectId, headSha, mode, open, viewed, onToggle, onViewed }: Props) {
+  const t = useTerms();
   const hunks = useMemo(() => parseDiff(file.diff ?? ""), [file.diff]);
   const { added, removed } = useMemo(() => stats(hunks), [hunks]);
   const title = fileTitle(file);
@@ -83,7 +85,7 @@ export function DiffFile({ file, projectId, headSha, mode, open, viewed, onToggl
       }
       setShown((s) => ({ ...s, [key]: true }));
     } catch {
-      setError("Couldn't load the rest of this file from GitLab.");
+      setError(`Couldn't load the rest of this file from ${t.name}.`);
     }
   }
 
@@ -140,7 +142,7 @@ export function DiffFile({ file, projectId, headSha, mode, open, viewed, onToggl
       </header>
       {open &&
         (file.too_large ? (
-          <p className="muted diff-note">This file's change is too large to show here. Open the MR on GitLab to see it.</p>
+          <p className="muted diff-note">This file's change is too large to show here. Open the {t.one} on {t.name} to see it.</p>
         ) : noDiff ? (
           <p className="muted diff-note">{file.renamed_file ? "Renamed without changes." : "No changes to show (binary file, or mode change only)."}</p>
         ) : (

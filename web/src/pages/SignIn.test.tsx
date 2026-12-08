@@ -68,3 +68,18 @@ test("offers the OAuth button only when an OAuth app is configured", async () =>
   await screen.findByRole("button", { name: "Sign in with GitLab" });
   expect(screen.getByText(/or paste a personal access token/i)).toBeTruthy();
 });
+
+test("on GitHub, sign-in names GitHub and asks for a fine-grained read-only token", async () => {
+  cfg = { forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: true };
+  show();
+  expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeTruthy();
+  expect(screen.getByPlaceholderText("github_pat_…")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Create a token on GitHub" }).getAttribute("href")).toBe(
+    "https://github.com/settings/personal-access-tokens/new",
+  );
+  vi.stubGlobal("fetch", vi.fn(async () => json({ error: "token_scope" }, 403)));
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Personal access token"), "ghp_classic");
+  await user.click(screen.getByRole("button", { name: "Sign in with token" }));
+  expect(await screen.findByText(/classic token, which can't read private repositories/)).toBeTruthy();
+});
