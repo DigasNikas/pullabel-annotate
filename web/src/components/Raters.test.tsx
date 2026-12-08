@@ -43,7 +43,7 @@ const state = () => JSON.parse(screen.getByTestId("state").textContent!);
 const heading = () => screen.getByRole("heading", { name: /Raters/ });
 
 async function add(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
-  await user.click(screen.getByRole("button", { name: "+ Add" }));
+  await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
   await user.click(screen.getByRole("combobox", { name: "Add a group or person" }));
   await user.click(await screen.findByRole("option", { name }));
 }
@@ -86,7 +86,7 @@ test("Raters adds a person from the project's members and counts them once", asy
 test("Raters doesn't offer what's already in the list", async () => {
   render(<Harness groups={[{ value: "acme/eng", label: "acme/eng" }]} users={[{ value: "3", label: "@uma" }]} />);
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: "+ Add" }));
+  await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
   await user.click(screen.getByRole("combobox", { name: "Add a group or person" }));
   await screen.findByRole("option", { name: /^@alice/ });
   expect(screen.queryByRole("option", { name: /^acme\/eng/ })).toBeNull();

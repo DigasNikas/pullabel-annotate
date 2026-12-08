@@ -174,7 +174,9 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
           ))}
         </fieldset>
       )}
-      <h3 className="step">Search</h3>
+      <h3 className="step">
+        <span aria-hidden="true">1</span> Search
+      </h3>
       <div className="row finder-filters">
         <div>
           <label htmlFor="after">Merged after</label>
@@ -213,7 +215,9 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
       {error && <p className="error">{error}</p>}
       {found && (
         <div className="finder-results">
-          <h3 className="step">Choose</h3>
+          <h3 className="step">
+            <span aria-hidden="true">2</span> Choose
+          </h3>
           {found.mrs.length === 0 ? (
             <p>
               No merged MRs found. Check the dates and the target branch, or that you can see the projects' MRs on GitLab (Reporter

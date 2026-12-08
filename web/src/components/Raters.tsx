@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listMembers, listMyGroups, type UserRef } from "../gitlab";
 import { Picker, type Option } from "./Picker";
+import { Section } from "./Section";
 
 type Props = {
   // Projects picked for the dataset: their members are offered as people.
@@ -9,6 +10,7 @@ type Props = {
   users: Option[]; // value: user ID, label: @username
   onGroups: (g: Option[]) => void;
   onUsers: (u: Option[]) => void;
+  applies?: "save" | "now";
 };
 
 const MEMBER_LIMIT = 100;
@@ -16,7 +18,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 // Raters is the dataset's member list: one "+ Add" for groups and people,
 // groups expandable to show who's in them, and a count of distinct people.
-export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) {
+export function Raters({ projectIds, groups, users, onGroups, onUsers, applies }: Props) {
   const [adding, setAdding] = useState(false);
   const [members, setMembers] = useState<Record<string, UserRef[] | "error">>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -75,15 +77,20 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
   }
 
   return (
-    <section className="panel raters">
-      <div className="panel-head">
-        <h2>
-          Raters <span className="muted">· {people(everyone.size)}</span>
-        </h2>
+    <Section
+      title={
+        <>
+          Raters <span className="count">{people(everyone.size)}</span>
+        </>
+      }
+      intro="Everyone listed labels every merge request once. Groups follow GitLab: people who join or leave later are added or removed."
+      applies={applies}
+    >
+      <p className="raters-add">
         <button type="button" onClick={() => setAdding(true)} aria-expanded={adding}>
-          + Add
+          + Add a group or person
         </button>
-      </div>
+      </p>
 
       {adding && (
         <div className="add-rater">
@@ -172,10 +179,6 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
           );
         })}
       </ul>
-      <p className="muted">
-        Everyone listed labels every MR once. Groups follow GitLab: people who join or leave a group later are added or removed
-        automatically.
-      </p>
-    </section>
+    </Section>
   );
 }

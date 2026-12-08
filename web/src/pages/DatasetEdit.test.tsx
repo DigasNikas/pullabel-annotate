@@ -76,7 +76,7 @@ test("DatasetEdit picks projects, groups and users from lists and sends IDs", as
   expect(screen.queryByLabelText(/Raters per MR/)).toBeNull();
   await pick(user, "Projects", "", "acme/api");
   // Raters: one "+ Add" for groups and people.
-  await user.click(screen.getByRole("button", { name: "+ Add" }));
+  await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
   await pick(user, "Add a group or person", "", /^acme\/platform/);
   await pick(user, "Add a group or person", "", /^@bo/);
   await user.type(screen.getByLabelText("Label 1"), "low{Enter}high");

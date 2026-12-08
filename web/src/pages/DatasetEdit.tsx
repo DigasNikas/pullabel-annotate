@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTerms } from "../terms";
+import { Section } from "../components/Section";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Dataset, type Member } from "../api";
@@ -143,42 +144,42 @@ export default function DatasetEdit() {
     }
   }
 
+  // What Save would change: the name, the projects and the raters.
+  const draft = JSON.stringify([
+    name.trim(),
+    projects.map((p) => p.value),
+    groups.map((g) => g.value),
+    users.map((u) => u.value),
+  ]);
+  const savedDraft = dataset
+    ? JSON.stringify([
+        dataset.name,
+        dataset.source_project_ids.map(String),
+        dataset.members.filter((m) => m.kind === "group").map((m) => m.ref),
+        dataset.members.filter((m) => m.kind === "user").map((m) => m.ref),
+      ])
+    : null;
+  const dirty = editing && savedDraft !== null && draft !== savedDraft;
+
   return (
     <div className="dataset-page">
       <BackLink />
       <h1>{editing ? `Edit ${dataset?.name ?? ""}` : "New dataset"}</h1>
       <form onSubmit={submit} className="dataset-form">
-        <section className="panel" aria-labelledby="basics-title">
-          <div className="panel-head">
-            <h2 id="basics-title">Dataset</h2>
-          </div>
+        <Section title="Dataset" intro="Its name, and the projects its merge requests come from." applies={editing ? "save" : undefined}>
           <label htmlFor="name">Name</label>
-          <input
-            id="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-
+          <input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
           <Picker
             id="projects"
             label="Projects"
             selected={projects}
             onChange={setProjects}
-            load={async (q) =>
-              (await listMyProjects(q)).map((p) => ({
-                value: String(p.id),
-                label: p.path_with_namespace,
-              }))
-            }
+            load={async (q) => (await listMyProjects(q)).map((p) => ({ value: String(p.id), label: p.path_with_namespace }))}
             placeholder="Search projects you're a member of"
             emptyText="No matching projects you're a member of."
           />
-          <p className="muted">
-            MRs are taken from these projects. Their members can be added as
-            raters below.
-          </p>
-        </section>
+          <p className="muted small">Members of these projects can be added as raters.</p>
+        </Section>
 
         {editing ? (
           dataset && (
@@ -186,30 +187,15 @@ export default function DatasetEdit() {
               dataset={dataset}
               projects={dataset.source_project_ids.map((pid) => ({
                 id: pid,
-                label:
-                  projects.find((p) => p.value === String(pid))?.label ??
-                  `project #${pid}`,
+                label: projects.find((p) => p.value === String(pid))?.label ?? `project #${pid}`,
               }))}
               onChange={setDataset}
             />
           )
         ) : (
-          <section className="panel mrs">
-            <div className="panel-head">
-              <h2>{t.title}</h2>
-            </div>
-            <p className="muted">
-              Find the merged MRs to label now, or create the dataset empty and
-              add them later.
-            </p>
-            <MRFinder
-              projects={projects.map((p) => ({
-                id: Number(p.value),
-                label: p.label,
-              }))}
-              onSelection={setSelection}
-            />
-          </section>
+          <Section id="mrs" title={t.title} intro="Find the merged ones to label now, or create the dataset empty and add them later.">
+            <MRFinder projects={projects.map((p) => ({ id: Number(p.value), label: p.label }))} onSelection={setSelection} />
+          </Section>
         )}
 
         <Raters
@@ -218,39 +204,28 @@ export default function DatasetEdit() {
           users={users}
           onGroups={setGroups}
           onUsers={setUsers}
+          applies={editing ? "save" : undefined}
         />
 
         {editing ? (
           dataset && <KeyEditor dataset={dataset} onChange={setDataset} />
         ) : (
-          <section className="panel labels">
-            <div className="panel-head">
-              <h2>Labels</h2>
-            </div>
-            <p className="muted">
-              Raters pick one label per MR. The order sets their keyboard
-              shortcuts.
-            </p>
+          <Section title="Labels" intro="Raters pick one per merge request. The order sets their keyboard shortcuts.">
             <KeyList value={keys} onChange={setKeys} />
-          </section>
+          </Section>
         )}
 
         {error && <p className="error">{error}</p>}
-        <div className="form-actions">
-          <button className="primary" type="submit" disabled={busy}>
-            {editing
-              ? "Save changes"
-              : selection
-                ? `Create dataset with ${selection.refs.length} MRs`
-                : "Create dataset"}
+        <div className={`form-actions${dirty ? " dirty" : ""}`}>
+          <button className={editing && !dirty ? undefined : "primary"} type="submit" disabled={busy}>
+            {editing ? "Save changes" : selection ? `Create dataset with ${selection.refs.length} MRs` : "Create dataset"}
           </button>
           <Link to="/" className="button">
             Cancel
           </Link>
           {editing && (
-            <span className="muted small">
-              Saves the name, projects and raters. MRs and labels change as soon
-              as you add them.
+            <span className="save-state" role="status">
+              {dirty ? "Unsaved changes to the name, projects or raters." : "Everything is saved."}
             </span>
           )}
         </div>
@@ -298,46 +273,37 @@ function KeyEditor({
   // Shortcuts follow the order of the labels raters can still use.
   let shortcut = 0;
   return (
-    <section className="panel labels">
-      <div className="panel-head">
-        <h2>Labels</h2>
-      </div>
-      <p className="muted">
-        Labels can't be renamed once used. Retired labels are hidden from raters
-        and kept in the data; unused labels can be deleted.
-      </p>
+    <Section
+      title="Labels"
+      intro="Labels can't be renamed once used. Retired labels are hidden from raters and kept in the data; unused ones can be deleted."
+      applies="now"
+    >
       <ol className="keylist-rows">
         {dataset.keys.map((k) => {
           const n = k.retired ? null : ++shortcut;
           return (
             <li key={k.key} className={k.retired ? "retired" : undefined}>
-              <kbd aria-hidden="true">{n && n <= 9 ? n : " "}</kbd>
-              <span className="key-name">{k.key}</span>
-              {k.retired && <span className="muted">retired</span>}
-              <button
-                type="button"
-                aria-label={`${k.retired ? "Restore" : "Retire"} ${k.key}`}
-                onClick={() =>
-                  run(() =>
-                    api.send("PATCH", `${base}/${encodeURIComponent(k.key)}`, {
-                      retired: !k.retired,
-                    }),
-                  )
-                }
-              >
-                {k.retired ? "Restore" : "Retire"}
-              </button>
-              <button
-                type="button"
-                aria-label={`Delete ${k.key}`}
-                onClick={() =>
-                  run(() =>
-                    api.send("DELETE", `${base}/${encodeURIComponent(k.key)}`),
-                  )
-                }
-              >
-                Delete
-              </button>
+              <span className={`tape${k.retired ? " retired" : ""}`}>
+                {n && n <= 9 && <kbd aria-hidden="true">{n}</kbd>}
+                {k.key}
+              </span>
+              {k.retired && <span className="muted small">retired</span>}
+              <span className="key-actions">
+                <button
+                  type="button"
+                  aria-label={`${k.retired ? "Restore" : "Retire"} ${k.key}`}
+                  onClick={() => run(() => api.send("PATCH", `${base}/${encodeURIComponent(k.key)}`, { retired: !k.retired }))}
+                >
+                  {k.retired ? "Restore" : "Retire"}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete ${k.key}`}
+                  onClick={() => run(() => api.send("DELETE", `${base}/${encodeURIComponent(k.key)}`))}
+                >
+                  Delete
+                </button>
+              </span>
             </li>
           );
         })}
@@ -361,7 +327,7 @@ function KeyEditor({
         </button>
       </div>
       {error && <p className="error">{error}</p>}
-    </section>
+    </Section>
   );
 }
 
@@ -403,37 +369,31 @@ function AddMRsSection({
   }
 
   return (
-    <section className="panel mrs" id="mrs" aria-label={t.title}>
-      <div className="panel-head">
-        <h2>{t.title}</h2>
-        <span className="muted">
-          {n} {n === 1 ? "MR" : "MRs"} in this dataset
-        </span>
-      </div>
-      <p className="muted">
-        Find more to add. MRs already in the dataset are left as they are.
-      </p>
+    <Section
+      id="mrs"
+      title={
+        <>
+          {t.title} <span className="count">{n} in this dataset</span>
+        </>
+      }
+      intro="Find more to add. Ones already in the dataset are left as they are."
+      applies="now"
+    >
       <MRFinder key={round} projects={projects} onSelection={setSelection} />
       {selection && (
         <p className="finder-add">
-          <button
-            type="button"
-            className="primary"
-            onClick={add}
-            disabled={busy}
-          >
+          <button type="button" className="primary" onClick={add} disabled={busy}>
             Add {selection.refs.length} MRs
           </button>
         </p>
       )}
       {result && (
-        <p>
-          {result}{" "}
-          <Link to={`/datasets/${dataset.id}/label`}>Start labeling</Link>
+        <p role="status">
+          {result} <Link to={`/datasets/${dataset.id}/label`}>Start labeling</Link>
         </p>
       )}
       {error && <p className="error">{error}</p>}
-    </section>
+    </Section>
   );
 }
 
@@ -462,40 +422,24 @@ function DeleteDataset({ dataset }: { dataset: Dataset }) {
   }
 
   return (
-    <section className="panel danger" aria-label="Delete dataset">
-      <div className="panel-head">
-        <h2>Delete dataset</h2>
-      </div>
+    <Section title="Delete dataset" intro="Removes it for everyone, with all its answers." tone="danger">
       {!open ? (
         <button type="button" className="danger" onClick={() => setOpen(true)}>
           Delete dataset…
         </button>
       ) : (
-        <div className="card">
+        <div className="confirm-delete">
           <p>
-            This deletes {dataset.name} with its {n} {n === 1 ? "MR" : "MRs"}{" "}
-            and every answer raters gave, its labels and its history. It can't
-            be undone.{" "}
-            <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a>{" "}
-            first if you want to keep them.
+            This deletes {dataset.name} with its {n} {n === 1 ? "MR" : "MRs"} and every answer raters gave, its labels and its
+            history. It can't be undone. <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to
+            keep them.
           </p>
           <label htmlFor="confirm-name">
             Type <code>{dataset.name}</code> to confirm
           </label>
-          <input
-            id="confirm-name"
-            autoComplete="off"
-            spellCheck={false}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-          <div className="form-actions">
-            <button
-              type="button"
-              className="danger solid"
-              disabled={busy || typed !== dataset.name}
-              onClick={remove}
-            >
+          <input id="confirm-name" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <div className="row confirm-actions">
+            <button type="button" className="danger solid" disabled={busy || typed !== dataset.name} onClick={remove}>
               Delete {dataset.name} for good
             </button>
             <button
@@ -511,6 +455,6 @@ function DeleteDataset({ dataset }: { dataset: Dataset }) {
           {error && <p className="error">{error}</p>}
         </div>
       )}
-    </section>
+    </Section>
   );
 }

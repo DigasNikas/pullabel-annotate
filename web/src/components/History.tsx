@@ -1,3 +1,4 @@
+import { Section } from "./Section";
 import { useEffect, useState } from "react";
 import { api, type HistoryEntry, type Member } from "../api";
 import { getProject, getUser } from "../gitlab";
@@ -39,10 +40,7 @@ export function History({ datasetId }: { datasetId: string }) {
   }, [datasetId]);
 
   return (
-    <section className="panel history" aria-labelledby="history-title">
-      <div className="panel-head">
-        <h2 id="history-title">History</h2>
-      </div>
+    <Section title="History" intro="Who changed what, newest first. Only owners and admins see it.">
       {error && <p className="error">{error}</p>}
       {!entries && !error && <p className="muted">Loading…</p>}
       {entries && entries.length === 0 && <p className="muted">No changes recorded yet.</p>}
@@ -65,7 +63,7 @@ export function History({ datasetId }: { datasetId: string }) {
           })}
         </ol>
       )}
-    </section>
+    </Section>
   );
 }
 

@@ -1948,82 +1948,6 @@ a.back + h1 {
   margin-right: 4px;
 }
 
-/* ---------- Dataset page: one panel per section ---------- */
-
-.dataset-page .panel {
-  margin: 0 0 16px;
-  padding: 18px 22px 20px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-container);
-}
-
-.dataset-page .panel-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0 0 6px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
-}
-
-.dataset-page .panel-head h2 {
-  margin: 0;
-  font-size: 1.08rem;
-}
-
-.dataset-page .panel-head > :last-child:not(h2) {
-  margin-left: auto;
-}
-
-.dataset-page .panel-head + p.muted {
-  margin-top: 10px;
-}
-
-.dataset-page .panel > :first-child + label {
-  margin-top: 14px;
-}
-
-.dataset-page .panel > p:last-child,
-.dataset-page .panel > :last-child > p:last-child {
-  margin-bottom: 0;
-}
-
-.dataset-page .panel.danger {
-  border-color: color-mix(in srgb, var(--error) 35%, var(--line));
-}
-
-.dataset-page section.danger {
-  margin-top: 32px;
-}
-
-/* Finding MRs: Search, then Choose, inside the MRs panel. */
-.mr-finder .step {
-  margin: 16px 0 2px;
-  font-size: 0.78rem;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-}
-
-.mr-finder .finder-filters label {
-  margin-top: 6px;
-}
-
-.mr-finder .finder-results {
-  margin-top: 16px;
-  padding-top: 2px;
-  border-top: 1px dashed var(--line-strong);
-}
-
-.mr-finder .finder-results > p:first-of-type {
-  margin-top: 8px;
-}
-
-.mrs .finder-add {
-  margin: 16px 0 0;
-}
-
 /* Save and Cancel stay in reach at the bottom of the screen. */
 .dataset-form > .form-actions {
   position: sticky;
@@ -2036,8 +1960,218 @@ a.back + h1 {
   backdrop-filter: blur(8px);
 }
 
-/* The history table draws its own top rule. */
-.dataset-page .history .panel-head {
-  border-bottom: none;
-  padding-bottom: 2px;
+/* ---------- Dataset setup sheet ---------- */
+
+main:has(.dataset-page) {
+  max-width: 1080px;
+}
+
+/* Each section is a row: what it is on the left, its controls on the right. */
+.dataset-page .sheet-row {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 40px;
+  margin: 0;
+  padding: 28px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dataset-form > .sheet-row:first-child {
+  border-top-color: var(--line-strong);
+}
+
+.dataset-page .sheet-head {
+  position: sticky;
+  top: 72px;
+  align-self: start;
+}
+
+.dataset-page .sheet-head h2 {
+  margin: 0 0 6px;
+  font-size: 1.12rem;
+  font-stretch: 112%;
+  letter-spacing: -0.005em;
+}
+
+.dataset-page .sheet-head h2 .count {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  font-stretch: 100%;
+  color: var(--muted);
+}
+
+.dataset-page .sheet-head p {
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Whether a section waits for Save or applies at once. */
+.dataset-page .sheet-head .applies {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--fg);
+}
+
+.dataset-page .sheet-head .applies::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+}
+
+.dataset-page .sheet-head .applies.now::before {
+  background: var(--accent);
+}
+
+.dataset-page .sheet-body > :first-child,
+.dataset-page .sheet-body > label:first-child {
+  margin-top: 0;
+}
+
+.dataset-page .sheet-body > :last-child {
+  margin-bottom: 0;
+}
+
+.dataset-page .sheet-body input#name {
+  width: min(100%, 420px);
+}
+
+.dataset-page .raters-add {
+  margin: 0 0 12px;
+}
+
+/* Labels, shown as the tapes raters press. */
+.dataset-page .keylist-rows li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.dataset-page .keylist-rows .tape kbd {
+  margin-right: 8px;
+  color: rgb(255 255 255 / 0.85);
+  background: rgb(0 0 0 / 0.18);
+  border-color: rgb(255 255 255 / 0.3);
+  text-shadow: none;
+}
+
+.dataset-page .tape.retired {
+  color: var(--muted);
+  text-shadow: none;
+  background: transparent;
+  box-shadow: none;
+  border: 1.5px dashed var(--line-strong);
+  text-decoration: line-through;
+}
+
+.dataset-page .key-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.dataset-page .key-actions button {
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 0.86rem;
+}
+
+/* Finding merge requests: 1 Search, then 2 Choose. */
+.mr-finder .step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.mr-finder .step span {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.mr-finder .finder-filters label {
+  margin-top: 6px;
+}
+
+.mr-finder .finder-results {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.mr-finder .finder-results > p:first-of-type {
+  margin-top: 6px;
+}
+
+.dataset-page .finder-add {
+  margin: 18px 0 0;
+}
+
+/* Delete sits apart, behind a red rule. */
+.dataset-page .sheet-row.danger {
+  margin-top: 24px;
+  border-top: 2px solid color-mix(in srgb, var(--error) 55%, transparent);
+}
+
+.dataset-page .sheet-row.danger h2 {
+  color: var(--error);
+}
+
+.dataset-page .confirm-delete {
+  max-width: 60ch;
+}
+
+.dataset-page .confirm-actions {
+  margin-top: 14px;
+}
+
+/* Save state, in the bar that stays at the bottom. */
+.dataset-form > .form-actions .save-state {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.dataset-form > .form-actions.dirty .save-state {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.dataset-form > .form-actions.dirty .save-state::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 0.05em;
+}
+
+@media (max-width: 860px) {
+  .dataset-page .sheet-row {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 22px 0;
+  }
+  .dataset-page .sheet-head {
+    position: static;
+  }
 }

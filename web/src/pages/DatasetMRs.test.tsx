@@ -134,14 +134,14 @@ test("editing a dataset adds MRs with the search, for its history", async () => 
   vi.mocked(listMergedMRs).mockResolvedValue(mrs(50));
   renderAt("/datasets/d1/edit");
   const user = userEvent.setup();
-  expect(await screen.findByText(/3 MRs in this dataset/)).toBeTruthy();
+  expect(await screen.findByText(/3 in this dataset/)).toBeTruthy();
   await user.type(screen.getByLabelText("Merged after"), "2026-01-01");
   await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/50 merged MRs found/);
   current = { ...dataset, progress: { ...dataset.progress, items: 53 } };
   await user.click(screen.getByRole("button", { name: "Add 50 MRs" }));
   await screen.findByText(/Added 50 MRs/);
-  expect(await screen.findByText(/53 MRs in this dataset/)).toBeTruthy();
+  expect(await screen.findByText(/53 in this dataset/)).toBeTruthy();
   expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ mergedAfter: "2026-01-01" }));
   expect(itemCalls()).toHaveLength(1);
   expect((itemCalls()[0][2] as { search: unknown }).search).toEqual({
@@ -272,6 +272,19 @@ test("a random sample can't ask for more MRs than were found", async () => {
   expect(howMany.value).toBe("2");
   expect(howMany.max).toBe("4");
   expect(screen.getByRole("button", { name: "Add 2 MRs" })).toBeTruthy();
+});
+
+test("the edit page says when the name, projects or raters have unsaved changes", async () => {
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("risk"));
+  const state = () => screen.getByText(/Everything is saved|Unsaved changes/);
+  await waitFor(() => expect(state().textContent).toMatch(/Everything is saved/));
+  await user.type(screen.getByLabelText("Name"), " v2");
+  expect(state().textContent).toMatch(/Unsaved changes to the name, projects or raters/);
+  await user.clear(screen.getByLabelText("Name"));
+  await user.type(screen.getByLabelText("Name"), "risk");
+  expect(state().textContent).toMatch(/Everything is saved/);
 });
 
 test("the old Add MRs address opens the dataset's edit page", async () => {
