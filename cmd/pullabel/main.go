@@ -108,8 +108,11 @@ func run() error {
 }
 
 func identityProvider(cfg config.Config) forge.IdentityProvider {
-	if cfg.Forge == "github" {
+	switch cfg.Forge {
+	case "github":
 		return forge.NewGitHub(cfg.ForgeAPIURL, nil)
+	case "gitea", "forgejo":
+		return forge.NewGitea(cfg.ForgeAPIURL, cfg.Forge == "forgejo", nil)
 	}
 	return forge.NewGitLab(cfg.ForgeURL, nil)
 }

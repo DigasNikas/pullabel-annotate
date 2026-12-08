@@ -8,12 +8,13 @@ import (
 )
 
 type Config struct {
-	// Forge is "gitlab" (the default) or "github". One forge per server.
+	// Forge is "gitlab" (the default), "github", "gitea" or "forgejo". One
+	// forge per server.
 	Forge    string
 	ForgeURL string
 	// ForgeAPIURL is where the forge's REST API is: FORGE_URL/api/v4 on
 	// GitLab, api.github.com for GitHub.com, FORGE_URL/api/v3 for GitHub
-	// Enterprise Server.
+	// Enterprise Server, FORGE_URL/api/v1 for Gitea and Forgejo.
 	ForgeAPIURL   string
 	ForgeClientID string
 	PublicURL     string
@@ -44,9 +45,19 @@ func Load(getenv func(string) string) (Config, error) {
 	switch forge {
 	case "":
 		forge = "gitlab"
-	case "gitlab", "github":
+	case "gitlab", "github", "gitea", "forgejo":
 	default:
-		return Config{}, fmt.Errorf("FORGE must be gitlab or github, got %q", get("FORGE"))
+		return Config{}, fmt.Errorf("FORGE must be gitlab, github, gitea or forgejo, got %q", get("FORGE"))
+	}
+	// Forgejo's OAuth tokens can do anything the account can, so Pullabel
+	// takes only read-only personal access tokens there.
+	if forge == "forgejo" {
+		if !allowToken {
+			return Config{}, fmt.Errorf("FORGE=forgejo signs in with personal access tokens only: set ALLOW_TOKEN_LOGIN=true")
+		}
+		if get("FORGE_CLIENT_ID") != "" {
+			return Config{}, fmt.Errorf("FORGE=forgejo can't use an OAuth app, whose tokens can't be limited to reading: leave FORGE_CLIENT_ID unset")
+		}
 	}
 	forgeURL := get("FORGE_URL")
 	if forgeURL == "" && forge == "github" {
@@ -87,6 +98,9 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.ForgeAPIURL = c.ForgeURL + "/api/v4"
+	if forge == "gitea" || forge == "forgejo" {
+		c.ForgeAPIURL = c.ForgeURL + "/api/v1"
+	}
 	if forge == "github" {
 		c.ForgeAPIURL = c.ForgeURL + "/api/v3"
 		if fu, _ := url.Parse(c.ForgeURL); strings.EqualFold(fu.Host, "github.com") {
@@ -116,9 +130,9 @@ func Load(getenv func(string) string) (Config, error) {
 }
 
 // GroupsInherit reports whether members of a group also belong to its
-// subgroups: true on GitLab; on GitHub an organization member isn't on
-// every team.
-func (c Config) GroupsInherit() bool { return c.Forge != "github" }
+// subgroups: true on GitLab; on GitHub, Gitea and Forgejo an organization
+// member isn't on every team.
+func (c Config) GroupsInherit() bool { return c.Forge == "gitlab" }
 
 // SecureCookies reports whether session cookies need the Secure flag.
 func (c Config) SecureCookies() bool {

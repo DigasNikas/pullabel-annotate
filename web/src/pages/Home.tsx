@@ -1,4 +1,4 @@
-import { GithubLogo, GitlabLogo } from "@phosphor-icons/react";
+import { GitBranch, GithubLogo, GitlabLogo } from "@phosphor-icons/react";
 
 // Home advertises Pullabel, a tool you run yourself: what it does, which
 // forges it works with, what it needs (a read-only token, nothing more) and how
@@ -39,7 +39,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           <div className="home-hero-row">
             <p className="lede">
               Pullabel Annotate is open source and self-hosted. Your team labels merged merge requests or pull requests blind, and you get
-              a dataset. It only needs read-only access to GitLab or GitHub, and it never copies your code.
+              a dataset. It only needs read-only access to GitLab, GitHub, Gitea or Forgejo, and it never copies your code.
             </p>
             <a className="button primary big" href="#self-host">
               Run it yourself
@@ -76,7 +76,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
         </section>
 
         <section className="home-forges">
-          <h2>Works with your GitLab or GitHub</h2>
+          <h2>Works with your GitLab, GitHub, Gitea or Forgejo</h2>
           <ul aria-label="Forges">
             <li>
               <GitlabLogo size={28} weight="fill" aria-hidden="true" />
@@ -104,6 +104,20 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
               <span>
                 <strong>GitHub Enterprise Server</strong>
                 <span className="muted">Supported, on your own instance</span>
+              </span>
+            </li>
+            <li>
+              <GitBranch size={28} weight="fill" aria-hidden="true" />
+              <span>
+                <strong>Gitea</strong>
+                <span className="muted">New, on gitea.com or your own instance</span>
+              </span>
+            </li>
+            <li>
+              <GitBranch size={28} weight="regular" aria-hidden="true" />
+              <span>
+                <strong>Forgejo</strong>
+                <span className="muted">New, on Codeberg or your own instance, with read-only tokens</span>
               </span>
             </li>
           </ul>
@@ -168,7 +182,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           <div>
             <h2>Run it yourself</h2>
             <p className="muted">
-              One small container serves the API and this web app. Point it at your GitLab or GitHub and a Postgres you already run,
+              One small container serves the API and this web app. Point it at your GitLab, GitHub, Gitea or Forgejo and a Postgres you already run,
               or use the bundled one. A Helm chart covers Kubernetes.
             </p>
             <p className="muted">

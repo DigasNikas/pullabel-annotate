@@ -11,7 +11,8 @@ image:
 imagePullSecrets: []
 
 config:
-  # gitlab or github. One forge per instance.
+  # gitlab, github, gitea or forgejo. One forge per instance. Forgejo needs
+  # allowTokenLogin and no forgeClientId.
   forge: gitlab
   # Your GitLab (e.g. https://gitlab.example.com), required for GitLab. For
   # GitHub, leave empty for github.com or set your GitHub Enterprise Server.

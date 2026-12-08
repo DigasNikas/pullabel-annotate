@@ -72,9 +72,10 @@ export type Note = {
 export type Discussion = { id: string; notes: Note[] };
 
 // projectURL turns a merge request's or pull request's address into its
-// project's or repository's: GitLab's …/-/merge_requests/7, GitHub's …/pull/7.
+// project's or repository's: GitLab's …/-/merge_requests/7, GitHub's
+// …/pull/7, Gitea's and Forgejo's …/pulls/7.
 export function projectURL(mrURL: string): string {
-  return mrURL.replace(/\/-\/merge_requests\/\d+$/, "").replace(/\/pull\/\d+$/, "");
+  return mrURL.replace(/\/-\/merge_requests\/\d+$/, "").replace(/\/pulls?\/\d+$/, "");
 }
 
 // commitURL is where a commit of that project shows on the forge.

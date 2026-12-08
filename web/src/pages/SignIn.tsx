@@ -67,9 +67,12 @@ export default function SignIn() {
 
   const t = terms(cfg.forge);
   const github = cfg.forge === "github";
+  const gitea = cfg.forge === "gitea" || cfg.forge === "forgejo";
   const createURL = github
     ? `${cfg.forge_url}/settings/personal-access-tokens/new`
-    : `${cfg.forge_url}/-/user_settings/personal_access_tokens?${new URLSearchParams({ name: "Pullabel", scopes: "read_api" })}`;
+    : gitea
+      ? `${cfg.forge_url}/user/settings/applications`
+      : `${cfg.forge_url}/-/user_settings/personal_access_tokens?${new URLSearchParams({ name: "Pullabel", scopes: "read_api" })}`;
 
   return (
     <main className="signin">
@@ -115,7 +118,7 @@ export default function SignIn() {
           type="password"
           autoComplete="off"
           spellCheck={false}
-          placeholder={github ? "github_pat_…" : "glpat-…"}
+          placeholder={github ? "github_pat_…" : gitea ? "" : "glpat-…"}
           value={token}
           onChange={(e) => setToken(e.target.value)}
           required
@@ -125,6 +128,10 @@ export default function SignIn() {
             <>
               Use a fine-grained token for the repositories to label, with only <strong>Pull requests</strong> and{" "}
               <strong>Contents</strong> set to read.{" "}
+            </>
+          ) : gitea ? (
+            <>
+              Give the token read access to repository, organization and user, and no other permissions.{" "}
             </>
           ) : (
             <>

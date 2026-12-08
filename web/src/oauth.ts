@@ -1,5 +1,7 @@
 // Forge sign-in, or (when the server allows it) a pasted read-only personal
-// access token. GitLab: OAuth 2.0 + PKCE, entirely in the browser. GitHub:
+// access token. GitLab and Gitea: OAuth 2.0 + PKCE, entirely in the browser.
+// Forgejo: personal access tokens only, since its OAuth tokens can't be
+// limited to reading. GitHub:
 // the device flow, where GitHub shows a short code to approve and needs no
 // client secret; its endpoints can't be called from a page, so the Pullabel
 // server relays them and keeps nothing. Either way the token lives in
@@ -7,6 +9,7 @@
 // look up who you are.
 import { api, ApiError } from "./api";
 import type { Config } from "./config";
+import { terms } from "./terms";
 
 const VERIFIER = "pullabel.pkce_verifier";
 const STATE = "pullabel.oauth_state";
@@ -15,6 +18,12 @@ const TOKEN = "pullabel.forge_token";
 const REFRESH = "pullabel.forge_refresh";
 
 const redirectURI = () => `${location.origin}/callback`;
+
+// Where each forge's OAuth endpoints are, and the scopes that only read.
+const oauthOf = (cfg: Config) =>
+  cfg.forge === "gitea"
+    ? { authorize: `${cfg.forge_url}/login/oauth/authorize`, token: `${cfg.forge_url}/login/oauth/access_token`, scope: "read:repository read:organization read:user" }
+    : { authorize: `${cfg.forge_url}/oauth/authorize`, token: `${cfg.forge_url}/oauth/token`, scope: "read_api" };
 
 function base64url(bytes: Uint8Array): string {
   let s = "";
@@ -41,7 +50,7 @@ export async function startLogin(
   returnTo: string,
   redirect: (url: string) => void = (url) => location.assign(url),
 ): Promise<void> {
-  if (cfg.token_login || cfg.forge === "github") {
+  if (cfg.token_login || cfg.forge === "github" || cfg.forge === "forgejo") {
     sessionStorage.setItem(RETURN_TO, returnTo);
     redirect("/signin");
     return;
@@ -67,8 +76,9 @@ export async function startOAuth(
     code_challenge: await challengeFor(verifier),
     code_challenge_method: "S256",
   });
-  params.set("scope", "read_api");
-  redirect(`${cfg.forge_url}/oauth/authorize?${params}`);
+  const o = oauthOf(cfg);
+  params.set("scope", o.scope);
+  redirect(`${o.authorize}?${params}`);
 }
 
 type Tokens = { access_token: string; refresh_token?: string };
@@ -76,12 +86,13 @@ type Tokens = { access_token: string; refresh_token?: string };
 // completeLogin finishes the redirect from the forge and returns where to go next.
 export async function completeLogin(cfg: Config, search: string): Promise<string> {
   const q = new URLSearchParams(search);
-  if (q.get("error")) throw new Error(`GitLab sign-in failed: ${q.get("error_description") ?? q.get("error")}`);
+  const name = terms(cfg.forge).name;
+  if (q.get("error")) throw new Error(`${name} sign-in failed: ${q.get("error_description") ?? q.get("error")}`);
   const verifier = sessionStorage.getItem(VERIFIER);
   const state = sessionStorage.getItem(STATE);
   if (!verifier || !state || q.get("state") !== state) throw new Error("Sign-in state mismatch. Please try again.");
 
-  const res = await fetch(`${cfg.forge_url}/oauth/token`, {
+  const res = await fetch(oauthOf(cfg).token, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -92,7 +103,7 @@ export async function completeLogin(cfg: Config, search: string): Promise<string
       code_verifier: verifier,
     }).toString(),
   });
-  if (!res.ok) throw new Error(`GitLab token exchange failed (${res.status})`);
+  if (!res.ok) throw new Error(`${name} token exchange failed (${res.status})`);
   await keep((await res.json()) as Tokens);
 
   const returnTo = sessionStorage.getItem(RETURN_TO) || "/";
@@ -179,16 +190,19 @@ export function clearForgeToken(): void {
 
 let refreshing: Promise<boolean> | null = null;
 
-// refreshForgeToken renews an expired GitHub App token with its refresh
-// token, relayed by the server (device-flow tokens refresh without a client
-// secret). Calls made at the same time share one refresh. It says whether
-// there's a new token.
-export function refreshForgeToken(): Promise<boolean> {
+// refreshForgeToken renews an expired token with its refresh token: at Gitea
+// itself, which refreshes PKCE tokens without a client secret, or else (a
+// GitHub App token) relayed by the server. Calls made at the same time share
+// one refresh. It says whether there's a new token.
+export function refreshForgeToken(cfg?: Config): Promise<boolean> {
   refreshing ??= (async () => {
     const refresh = sessionStorage.getItem(REFRESH);
     if (!refresh) return false;
     try {
-      const t = await api.send<Tokens>("POST", "/api/forge/refresh", { refresh_token: refresh });
+      const t =
+        cfg?.forge === "gitea"
+          ? await refreshAtForge(cfg, refresh)
+          : await api.send<Tokens>("POST", "/api/forge/refresh", { refresh_token: refresh });
       sessionStorage.setItem(TOKEN, t.access_token);
       if (t.refresh_token) sessionStorage.setItem(REFRESH, t.refresh_token);
       return true;
@@ -198,4 +212,14 @@ export function refreshForgeToken(): Promise<boolean> {
     }
   })().finally(() => (refreshing = null));
   return refreshing;
+}
+
+async function refreshAtForge(cfg: Config, refresh: string): Promise<Tokens> {
+  const res = await fetch(oauthOf(cfg).token, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh, client_id: cfg.client_id }).toString(),
+  });
+  if (!res.ok) throw new Error(`refresh failed (${res.status})`);
+  return (await res.json()) as Tokens;
 }

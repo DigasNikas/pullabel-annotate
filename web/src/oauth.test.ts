@@ -224,3 +224,55 @@ describe("oauth on GitHub", () => {
     expect(await refreshForgeToken()).toBe(false);
   });
 });
+
+describe("oauth on Gitea", () => {
+  const gt = { forge: "gitea" as const, forge_url: "https://gitea.example.com", api_url: "https://gitea.example.com/api/v1", client_id: "app-1", token_login: false };
+
+  test("startLogin goes to Gitea's authorize page, asking only to read", async () => {
+    let target = "";
+    await startLogin(gt, "/datasets/abc", (url) => (target = url));
+    const u = new URL(target);
+    expect(u.origin + u.pathname).toBe("https://gitea.example.com/login/oauth/authorize");
+    expect(u.searchParams.get("scope")).toBe("read:repository read:organization read:user");
+    expect(u.searchParams.get("code_challenge_method")).toBe("S256");
+  });
+
+  test("completeLogin exchanges the code at Gitea and keeps the refresh token", async () => {
+    await startLogin(gt, "/", () => {});
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "https://gitea.example.com/login/oauth/access_token") return jsonResponse({ access_token: "eyJ.a.b", refresh_token: "r1" });
+      if (url === "/api/session") return jsonResponse({ user: { id: 1, username: "alice", admin: false } });
+      throw new Error(`unexpected ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await completeLogin(gt, `?code=c&state=${state}`);
+    expect(forgeToken()).toBe("eyJ.a.b");
+    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("r1");
+  });
+
+  test("completeLogin names Gitea when sign-in failed", async () => {
+    await startLogin(gt, "/", () => {});
+    await expect(completeLogin(gt, "?error=access_denied")).rejects.toThrow(/^Gitea sign-in failed/);
+  });
+
+  test("refreshForgeToken renews the token at Gitea itself, without a client secret", async () => {
+    sessionStorage.setItem("pullabel.forge_token", "old");
+    sessionStorage.setItem("pullabel.forge_refresh", "r1");
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe("https://gitea.example.com/login/oauth/access_token");
+      expect(Object.fromEntries(new URLSearchParams(String(init?.body)))).toEqual({ grant_type: "refresh_token", refresh_token: "r1", client_id: "app-1" });
+      return jsonResponse({ access_token: "new", refresh_token: "r2" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await refreshForgeToken(gt)).toBe(true);
+    expect(forgeToken()).toBe("new");
+    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("r2");
+  });
+
+  test("Forgejo signs in on Pullabel's page, with a token", async () => {
+    let target = "";
+    await startLogin({ ...gt, forge: "forgejo", client_id: "", token_login: true }, "/x", (url) => (target = url));
+    expect(target).toBe("/signin");
+  });
+});

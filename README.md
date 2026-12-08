@@ -1,12 +1,12 @@
 # Pullabel Annotate
 
-Blind, multi-rater labeling of merged GitLab merge requests and GitHub pull requests, without your code ever leaving your forge.
+Blind, multi-rater labeling of merged GitLab merge requests and GitHub, Gitea or Forgejo pull requests, without your code ever leaving your forge.
 
 Your team defines its own label keys, members label merged MRs independently, and Pullabel Annotate exports the raw labels as a dataset. It's one half of Pullabel: Annotate builds the dataset, and [Pullabel Classify](https://github.com/DigasNikas/pullabel-classify) will train a model on it to label new MRs.
 
-In this README, MR means a GitLab merge request or a GitHub pull request, and project means a GitLab project or a GitHub repository. The app itself uses the words of the forge it runs against.
+In this README, MR means a GitLab merge request or a pull request, and project means a GitLab project or a repository. The app itself uses the words of the forge it runs against.
 
-> **Status:** early. Works with GitLab (GitLab.com and self-managed) and GitHub (GitHub.com and GitHub Enterprise Server), one forge per instance. GitHub support is new and covered by tests, but hasn't yet run against a real GitHub organization.
+> **Status:** early. Works with GitLab (GitLab.com and self-managed), GitHub (GitHub.com and GitHub Enterprise Server), Gitea and Forgejo, one forge per instance. GitHub support is new and covered by tests, but hasn't yet run against a real GitHub organization. Gitea and Forgejo support is newer still.
 
 ## Why
 
@@ -16,7 +16,7 @@ Pullabel Annotate never stores MR content. It stores which MR was labeled, by wh
 
 ## How it works
 
-1. A dataset owner picks the source repos, the label keys, and the raters: GitLab groups or GitHub organizations and teams, and individual people.
+1. A dataset owner picks the source repos, the label keys, and the raters: GitLab groups or GitHub, Gitea or Forgejo organizations and teams, and individual people.
 2. The owner adds merged MRs to the dataset: the first round while creating it, more later from its edit page, in as many rounds as they like. Each round searches the source repos by merge date range and target branch, then adds every match, a random sample, or MRs picked by hand from the list. The target branch starts as the projects' default branch.
 3. Every rater labels every MR once. Raters open their queue. Each item shows the MR's metadata and links to it on the forge. They pick a key and move to the next one.
 4. Labeling is blind. Raters never see each other's labels, so nobody anchors on a colleague's answer. They can change their own answers at any time.
@@ -42,10 +42,10 @@ The labeling page shows the MR itself, read from the forge in the rater's browse
 ## Security model
 
 - MR data travels from your forge straight to the rater's browser. The Pullabel server never requests MR content, and the frontend's Content Security Policy only allows connections to your forge and the Pullabel API.
-- At sign-in, the browser hands its forge token to the server once. On GitLab, the server calls exactly three endpoints with it, then drops it: `/api/v4/personal_access_tokens/self` to tell a personal access token from an OAuth token (so a personal token is refused when token sign-in is off, or when it can do more than read), then `/api/v4/user` and `/api/v4/groups` to learn who you are and which groups you're in. On GitHub it calls `/user`, `/user/orgs` and `/user/teams`. The token is never stored or logged; the server keeps its own session cookie instead.
+- At sign-in, the browser hands its forge token to the server once. On GitLab, the server calls exactly three endpoints with it, then drops it: `/api/v4/personal_access_tokens/self` to tell a personal access token from an OAuth token (so a personal token is refused when token sign-in is off, or when it can do more than read), then `/api/v4/user` and `/api/v4/groups` to learn who you are and which groups you're in. On GitHub, Gitea and Forgejo it calls `/user`, `/user/orgs` and `/user/teams`. The token is never stored or logged; the server keeps its own session cookie instead.
 - On GitHub, sign-in uses GitHub's device flow: the sign-in page shows a short code, the person approves it on GitHub, and the page notices by itself. It needs only the GitHub App's client ID, no client secret, both for the token and to refresh it (GitHub App tokens expire after eight hours). GitHub's sign-in endpoints can't be called from a web page, so the server relays those calls and hands the answers straight back, without keeping or logging them.
-- Access is read-only. GitLab's `read_api` is the narrowest scope that can read merge requests, but it covers every GET endpoint the user can already read, so be aware it's broader than "MRs only". On GitHub, the GitHub App asks only for read access to pull requests, contents and metadata (and organization members, for teams). A GitHub OAuth App couldn't do this: reading private repositories needs its `repo` scope, which also writes.
-- Pasted personal tokens: GitLab tells the server a token's scopes, so anything beyond `read_api` is refused. GitHub has no way to describe a token, so the server refuses classic tokens (`ghp_…`, which can't read private repositories without write access) and accepts fine-grained ones (`github_pat_…`), trusting the person who made it to have given it read access only.
+- Access is read-only. GitLab's `read_api` is the narrowest scope that can read merge requests, but it covers every GET endpoint the user can already read, so be aware it's broader than "MRs only". On GitHub, the GitHub App asks only for read access to pull requests, contents and metadata (and organization members, for teams). A GitHub OAuth App couldn't do this: reading private repositories needs its `repo` scope, which also writes. On Gitea, the OAuth app asks for `read:repository`, `read:organization` and `read:user`. Forgejo can't limit what an OAuth token may do (its tokens can do anything the account can), so on Forgejo, Pullabel takes only personal access tokens.
+- Pasted personal tokens: GitLab tells the server a token's scopes, so anything beyond `read_api` is refused. GitHub has no way to describe a token, so the server refuses classic tokens (`ghp_…`, which can't read private repositories without write access) and accepts fine-grained ones (`github_pat_…`), trusting the person who made it to have given it read access only. Gitea and Forgejo can't describe a token either, so the server accepts their personal tokens on the same trust; the sign-in page asks for read access only. On Forgejo it refuses OAuth tokens.
 - Forge permissions apply as they are. A rater can only load MRs from projects they can already read on the forge, so Pullabel can't show anyone code they couldn't see before. The server doesn't check project access itself: it stores the project IDs a dataset owner picks, and the forge enforces access when each rater's browser asks for the MRs.
 - You run it. It's open source, deployed on your infrastructure, writing to a database you provide.
 
@@ -53,7 +53,7 @@ The labeling page shows the MR itself, read from the forge in the rater's browse
 
 **Instance.** One deployment serves one organization. Configuration names the forge and who may sign in. There's no multi-tenancy: if two departments need isolation, they run two instances. Each forge is a tenant with its own database: on first start the database records the forge and its URL, and the server refuses to start against a database another forge set up. To switch forge, give the instance a new `DATABASE_URL`.
 
-**Teams.** Pullabel doesn't define teams. It uses your GitLab groups, or your GitHub organizations and teams (written `org` and `org/team`), read from the forge when you sign in. On GitLab, members of a group also count for its subgroups; on GitHub, an organization member isn't on every team.
+**Teams.** Pullabel doesn't define teams. It uses your GitLab groups, or your GitHub, Gitea or Forgejo organizations and teams (written `org` and `org/team`), read from the forge when you sign in. On GitLab, members of a group also count for its subgroups; elsewhere, an organization member isn't on every team.
 
 **Dataset.** The core entity, named after what it produces. A dataset has its own label keys, source repos, raters (groups, or organizations and teams, plus individuals), and the merged MRs added to it. Any signed-in user can create one; the form offers the projects they can see. Several datasets can cover the same repos, for example one labeling risk and one labeling change type.
 
@@ -92,7 +92,7 @@ Every row has the same fields. A label row has `label` and `labeled_at`; a skip 
 
 Each rater has one answer per MR, and the export holds their current one. Raters can change their mind: **Undo** (`u`) on the labeling page takes back the last answer, and **Your labels** lists all of their own answers, where they can pick another label, label something they skipped, or take an answer back so the MR returns to their queue. A changed answer replaces the earlier one, and `labeled_at` or `skipped_at` is the time of the latest. A label stays in the export after its key is retired.
 
-`forge` is `gitlab` or `github`, and `rater` is the forge name and the rater's user ID on it. On GitHub, `project_id` is the repository ID and `mr_iid` the pull request number.
+`forge` is `gitlab`, `github`, `gitea` or `forgejo`, and `rater` is the forge name and the rater's user ID on it. Outside GitLab, `project_id` is the repository ID and `mr_iid` the pull request number.
 
 Format 1 had label rows only, without the `skipped` and `skipped_at` fields.
 
@@ -121,17 +121,26 @@ On **GitHub**, a GitHub App (Settings → Developer settings → GitHub Apps, on
 
 Set `FORGE=github` and `FORGE_CLIENT_ID` to the app's client ID. That's all the server needs from GitHub, as with GitLab. A GitHub App sees private repositories only where it's installed, so a private repository missing from the dataset form usually means the app isn't installed there. Public repositories show up either way. Organizations work the same: Pullabel only learns that you belong to an organization, and to its teams, where the app is installed, so `ALLOWED_GROUPS` and organization or team raters only match those.
 
+On **Gitea**, an OAuth2 application (Settings → Applications, for your account or an organization; or Site Administration → Applications):
+
+- Redirect URI: `<PUBLIC_URL>/callback`
+- Confidential client: **unchecked**. Sign-in uses PKCE in the browser, so there's no client secret.
+
+Set `FORGE=gitea`, `FORGE_URL` to your Gitea (e.g. `https://gitea.com`) and `FORGE_CLIENT_ID` to the app's client ID. Pullabel asks for read-only scopes, which needs Gitea 1.23 or later. Gitea's tokens last an hour and the browser renews them by itself. The browser calls Gitea directly, so a self-hosted Gitea needs CORS on: `[cors] ENABLED = true` in `app.ini` (gitea.com has it on).
+
+On **Forgejo** (including Codeberg), there's no app to create: Forgejo can't limit what an OAuth token may do, so people sign in with personal access tokens that only read. Set `FORGE=forgejo`, `FORGE_URL` (e.g. `https://codeberg.org`) and `ALLOW_TOKEN_LOGIN=true`, and leave `FORGE_CLIENT_ID` empty. A self-hosted Forgejo needs CORS on, as Gitea does (Codeberg has it on).
+
 Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` and leave `FORGE_CLIENT_ID` empty. People then sign in by pasting a personal access token. On GitLab the server refuses any token whose scopes go beyond `read_api` (plus `read_user`); on GitHub it takes fine-grained tokens and refuses classic ones (see the security model). Personal tokens live much longer than OAuth tokens (up to a year, against two hours), so for a team, prefer the OAuth app. You can turn on both, and the sign-in page then offers both.
 
 **2. Configure** with environment variables:
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `FORGE` | no | `gitlab` (the default) or `github` |
-| `FORGE_URL` | yes on GitLab | Your GitLab, e.g. `https://gitlab.com`. On GitHub, leave it out for GitHub.com or set your GitHub Enterprise Server, e.g. `https://github.acme.com` |
-| `FORGE_CLIENT_ID` | yes, unless token login is on | The GitLab OAuth application ID, or the GitHub App's client ID |
+| `FORGE` | no | `gitlab` (the default), `github`, `gitea` or `forgejo` |
+| `FORGE_URL` | yes, except on GitHub.com | Your GitLab, Gitea or Forgejo, e.g. `https://gitlab.com`. On GitHub, leave it out for GitHub.com or set your GitHub Enterprise Server, e.g. `https://github.acme.com` |
+| `FORGE_CLIENT_ID` | yes, unless token login is on | The GitLab or Gitea OAuth application's client ID, or the GitHub App's. Never set on Forgejo |
 | `PUBLIC_URL` | yes | Where people open Pullabel, without a path |
-| `ALLOWED_GROUPS` | yes | Comma-separated groups allowed to sign in, or `*` for anyone on the forge. GitLab: group paths, subgroups included. GitHub: `org` or `org/team` |
+| `ALLOWED_GROUPS` | yes | Comma-separated groups allowed to sign in, or `*` for anyone on the forge. GitLab: group paths, subgroups included. GitHub, Gitea and Forgejo: `org` or `org/team` |
 | `DATABASE_URL` | yes | `postgres://…`, or `sqlite:///path/to/file.db` for a single-instance trial. One database per forge |
 | `ADMINS` | no | Comma-separated usernames who can see and manage every dataset |
 | `ALLOW_TOKEN_LOGIN` | no | `true` lets people sign in with a pasted read-only personal access token. Off by default |

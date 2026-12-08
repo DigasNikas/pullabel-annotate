@@ -107,3 +107,24 @@ test("on GitHub with token sign-in, the token form asks for a fine-grained read-
   await user.click(screen.getByRole("button", { name: "Sign in with token" }));
   expect(await screen.findByText(/classic token, which can't read private repositories/)).toBeTruthy();
 });
+
+test("on Gitea, the token form asks for read scopes and links to Gitea's token page", async () => {
+  cfg = { forge: "gitea", forge_url: "https://gitea.example.com", api_url: "https://gitea.example.com/api/v1", client_id: "", token_login: true };
+  show();
+  await screen.findByLabelText("Personal access token");
+  expect(screen.getByRole("link", { name: "Create a token on Gitea" }).getAttribute("href")).toBe("https://gitea.example.com/user/settings/applications");
+  expect(screen.getByText(/read access to repository, organization and user/)).toBeTruthy();
+});
+
+test("on Forgejo, a token that can write is explained, and no app sign-in is offered", async () => {
+  cfg = { forge: "forgejo", forge_url: "https://codeberg.org", api_url: "https://codeberg.org/api/v1", client_id: "", token_login: true };
+  show();
+  await screen.findByLabelText("Personal access token");
+  expect(screen.queryByRole("button", { name: /Sign in with Forgejo/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Create a token on Forgejo" }).getAttribute("href")).toBe("https://codeberg.org/user/settings/applications");
+  vi.stubGlobal("fetch", vi.fn(async () => json({ error: "token_scope" }, 403)));
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Personal access token"), "eyJ.a.b");
+  await user.click(screen.getByRole("button", { name: "Sign in with token" }));
+  expect(await screen.findByText(/personal access token with read access only/)).toBeTruthy();
+});

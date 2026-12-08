@@ -51,6 +51,10 @@ const byForge: Record<string, Terms> = {
   },
 };
 
+// Gitea and Forgejo speak as GitHub does.
+byForge.gitea = { ...byForge.github, name: "Gitea" };
+byForge.forgejo = { ...byForge.github, name: "Forgejo" };
+
 export function terms(forge: string | undefined): Terms {
   return byForge[forge ?? ""] ?? byForge.gitlab;
 }

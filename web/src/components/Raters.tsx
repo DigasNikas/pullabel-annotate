@@ -84,7 +84,7 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
           Raters <span className="count">{people(everyone.size)}</span>
         </>
       }
-      intro={`Everyone listed labels every ${t.long.replace(/s$/, "")} once. ${t.name === "GitHub" ? "Organizations and teams" : "Groups"} follow ${t.name}: people who join or leave later are added or removed.`}
+      intro={`Everyone listed labels every ${t.long.replace(/s$/, "")} once. ${t.groups[0].toUpperCase()}${t.groups.slice(1)} follow ${t.name}: people who join or leave later are added or removed.`}
     >
       <p className="raters-add">
         <button type="button" onClick={() => setAdding(true)} aria-expanded={adding}>

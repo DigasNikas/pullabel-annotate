@@ -2,6 +2,7 @@
 // forge this server is set up for. Data goes straight from the forge to this
 // page with the rater's own token and is never sent to the Pullabel server.
 import { getConfig } from "../config";
+import * as gitea from "./gitea";
 import * as github from "./github";
 import * as gitlab from "./gitlab";
 import type { Commit, Discussion, FileDiff, GroupRef, MergedMR, MRFilter, ProjectRef, UserRef } from "./types";
@@ -22,7 +23,9 @@ export type ForgeClient = {
   getMRDiscussions(projectId: number, iid: number): Promise<Discussion[]>;
 };
 
-const clients: Record<string, ForgeClient> = { gitlab, github };
+// Forgejo is a fork of Gitea and kept its API; the client tells them apart
+// where they differ.
+const clients: Record<string, ForgeClient> = { gitlab, github, gitea, forgejo: gitea };
 
 async function client(): Promise<ForgeClient> {
   const { forge } = await getConfig();

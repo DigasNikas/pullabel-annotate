@@ -163,8 +163,51 @@ func TestLoadForge(t *testing.T) {
 	}
 
 	bad := validEnv()
-	bad["FORGE"] = "gitea"
+	bad["FORGE"] = "bitbucket"
 	if _, err := Load(env(bad)); err == nil {
 		t.Fatal("unknown forge accepted")
+	}
+}
+
+func TestLoadGitea(t *testing.T) {
+	e := validEnv()
+	e["FORGE"] = "Gitea"
+	e["FORGE_URL"] = "https://gitea.example.com/"
+	c, err := Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Forge != "gitea" || c.ForgeURL != "https://gitea.example.com" || c.ForgeAPIURL != "https://gitea.example.com/api/v1" || c.GroupsInherit() {
+		t.Fatalf("gitea: %+v", c)
+	}
+
+	delete(e, "FORGE_URL")
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "FORGE_URL") {
+		t.Fatalf("gitea without FORGE_URL: %v", err)
+	}
+}
+
+// Forgejo's OAuth tokens can't be limited to reading, so Forgejo signs in
+// with personal access tokens only.
+func TestLoadForgejo(t *testing.T) {
+	e := validEnv()
+	e["FORGE"] = "forgejo"
+	e["FORGE_URL"] = "https://codeberg.org"
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "ALLOW_TOKEN_LOGIN") {
+		t.Fatalf("forgejo with an OAuth app: %v", err)
+	}
+
+	e["ALLOW_TOKEN_LOGIN"] = "true"
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "FORGE_CLIENT_ID") {
+		t.Fatalf("forgejo with token login and a client ID: %v", err)
+	}
+
+	delete(e, "FORGE_CLIENT_ID")
+	c, err := Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Forge != "forgejo" || c.ForgeAPIURL != "https://codeberg.org/api/v1" || c.GroupsInherit() {
+		t.Fatalf("forgejo: %+v", c)
 	}
 }
