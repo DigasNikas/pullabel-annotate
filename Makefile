@@ -3,7 +3,7 @@ RUN_GO := $(DC) run --rm go
 RUN_NODE := $(DC) run --rm node
 IMAGE ?= pullabel-annotate:dev
 
-.PHONY: help go-test web-install web-test web-build build image dev smoke down shell-go shell-node
+.PHONY: help go-test web-install web-test web-build build image dev dev-db smoke down shell-go shell-node
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -26,10 +26,14 @@ build: web-build ## Build web app and Go binary (./pullabel, linux)
 image: ## Build the production image
 	docker build -t $(IMAGE) .
 
-dev: web-build ## Run the app on :8080 against dev Postgres (reads dev/.env)
+dev: web-build dev-db ## Run the app on :8080 against dev Postgres (reads dev/.env)
 	$(DC) up app
 
-smoke: web-build ## Start the app, check endpoints and graceful shutdown
+dev-db: ## Create the per-forge dev databases if missing
+	$(DC) up -d --wait postgres
+	$(DC) exec -T postgres psql -q -U pullabel -d pullabel -f /docker-entrypoint-initdb.d/02-tenants.sql
+
+smoke: web-build dev-db ## Start the app, check endpoints and graceful shutdown
 	dev/smoke.sh
 
 down: ## Stop dev containers

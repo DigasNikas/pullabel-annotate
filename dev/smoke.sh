@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 
 dc="docker compose -f dev/compose.yml"
 id=$($dc run -d --service-ports \
-  -e FORGE_URL=https://gitlab.example.com -e ALLOW_TOKEN_LOGIN=true -e ALLOWED_GROUPS='*' app)
+  -e FORGE=gitlab -e FORGE_URL=https://gitlab.example.com -e FORGE_CLIENT_ID= -e ALLOW_TOKEN_LOGIN=true -e ALLOWED_GROUPS='*' \
+  -e DATABASE_URL='postgres://pullabel:pullabel@postgres:5432/pullabel_smoke?sslmode=disable' app)
 trap 'docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
 
 i=0
@@ -22,7 +23,7 @@ check() { # name, expected, actual
 }
 check readyz ok "$(curl -s localhost:8080/readyz)"
 check healthz ok "$(curl -s localhost:8080/healthz)"
-check config '{"forge":"gitlab","forge_url":"https://gitlab.example.com","client_id":"","token_login":true}' "$(curl -s localhost:8080/api/config)"
+check config '{"forge":"gitlab","forge_url":"https://gitlab.example.com","api_url":"https://gitlab.example.com/api/v4","client_id":"","token_login":true}' "$(curl -s localhost:8080/api/config)"
 check "me without session" 401 "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/me)"
 check "spa route" "<title>Pullabel Annotate" "$(curl -s localhost:8080/datasets/x | grep -o '<title>[^<]*')"
 check "personal token login reaches gitlab" 502 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' -d '{"access_token":"x","kind":"personal"}' localhost:8080/api/session)"

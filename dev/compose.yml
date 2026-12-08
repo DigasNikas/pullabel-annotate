@@ -47,7 +47,8 @@ services:
       GOMODCACHE: /cache/mod
       GOCACHE: /cache/build
       GOFLAGS: -buildvcs=false
-      DATABASE_URL: postgres://pullabel:pullabel@postgres:5432/pullabel?sslmode=disable
+      # Each forge is a tenant with its own database (see dev/initdb).
+      DATABASE_URL: postgres://pullabel:pullabel@postgres:5432/pullabel_${FORGE:-gitlab}?sslmode=disable
       PUBLIC_URL: http://localhost:8080
     ports:
       - "8080:8080"

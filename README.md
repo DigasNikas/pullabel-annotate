@@ -51,7 +51,7 @@ The labeling page shows the MR itself, read from the forge in the rater's browse
 
 ## Concepts
 
-**Instance.** One deployment serves one organization. Configuration names the forge and who may sign in. There's no multi-tenancy: if two departments need isolation, they run two instances.
+**Instance.** One deployment serves one organization. Configuration names the forge and who may sign in. There's no multi-tenancy: if two departments need isolation, they run two instances. Each forge is a tenant with its own database: on first start the database records the forge and its URL, and the server refuses to start against a database another forge set up. To switch forge, give the instance a new `DATABASE_URL`.
 
 **Teams.** Pullabel doesn't define teams. It uses your GitLab groups, or your GitHub organizations and teams (written `org` and `org/team`), read from the forge when you sign in. On GitLab, members of a group also count for its subgroups; on GitHub, an organization member isn't on every team.
 
@@ -132,7 +132,7 @@ Trying it out and don't want to create an app yet? Set `ALLOW_TOKEN_LOGIN=true` 
 | `FORGE_CLIENT_ID` | yes, unless token login is on | The GitLab OAuth application ID, or the GitHub App's client ID |
 | `PUBLIC_URL` | yes | Where people open Pullabel, without a path |
 | `ALLOWED_GROUPS` | yes | Comma-separated groups allowed to sign in, or `*` for anyone on the forge. GitLab: group paths, subgroups included. GitHub: `org` or `org/team` |
-| `DATABASE_URL` | yes | `postgres://…`, or `sqlite:///path/to/file.db` for a single-instance trial |
+| `DATABASE_URL` | yes | `postgres://…`, or `sqlite:///path/to/file.db` for a single-instance trial. One database per forge |
 | `ADMINS` | no | Comma-separated usernames who can see and manage every dataset |
 | `ALLOW_TOKEN_LOGIN` | no | `true` lets people sign in with a pasted read-only personal access token. Off by default |
 | `LISTEN_ADDR` | no | Defaults to `:8080` |

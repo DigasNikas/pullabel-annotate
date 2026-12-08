@@ -72,6 +72,9 @@ func run() error {
 		return fmt.Errorf("database: %w", err)
 	}
 	defer st.Close()
+	if err := st.ClaimTenant(ctx, cfg.Forge, cfg.ForgeURL); err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
 
 	ui := webui.FS()
 	if ui == nil {
