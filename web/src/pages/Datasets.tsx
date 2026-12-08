@@ -50,38 +50,84 @@ export default function Datasets() {
           </Link>
         </div>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Role</th>
-              <th>You've labeled</th>
-              <th>People labeling</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((d) => (
-              <tr key={d.id}>
-                <td>{d.name}</td>
-                <td className="muted">{d.role}</td>
-                <td className="num">{`${d.progress.mine} of ${d.progress.items}`}</td>
-                <td className="num">{d.progress.raters}</td>
-                <td className="row actions">
-                  {d.can_rate && <Link to={`/datasets/${d.id}/label`}>Label</Link>}
-                  {d.can_manage && (
-                    <>
-                      <Link to={`/datasets/${d.id}/progress`}>Progress</Link>
-                      <Link to={`/datasets/${d.id}/edit`}>Edit</Link>
-                      <a href={`/api/datasets/${d.id}/export`}>Export</a>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="dataset-list">
+          {list.map((d) => (
+            <DatasetRow key={d.id} d={d} />
+          ))}
+        </ul>
       )}
     </>
+  );
+}
+
+const roleText = { owner: "You own it", admin: "You're an admin", rater: "You're a rater" } as const;
+
+// DatasetRow is one dataset in the list: its name and your part in it, your
+// progress, and what you can do next. Labeling comes first.
+function DatasetRow({ d }: { d: DatasetSummary }) {
+  const { items, mine, raters } = d.progress;
+  const done = items > 0 && mine >= items;
+  const started = `${raters} ${raters === 1 ? "person has" : "people have"} started`;
+  return (
+    <li className="dataset-row">
+      <div className="dataset-name">
+        <h2>{d.name}</h2>
+        <p className="muted small">{roleText[d.role as keyof typeof roleText] ?? d.role}</p>
+      </div>
+      <div className="dataset-progress">
+        {items === 0 ? (
+          <p className="muted">No merge requests yet</p>
+        ) : d.can_rate ? (
+          <>
+            <div
+              className="bar"
+              role="progressbar"
+              aria-label={`Your progress in ${d.name}`}
+              aria-valuemin={0}
+              aria-valuemax={items}
+              aria-valuenow={mine}
+            >
+              <span style={{ width: `${Math.round((100 * Math.min(mine, items)) / items)}%` }} />
+            </div>
+            <p className="small">
+              <span>{done ? `All ${items} labeled` : `${mine} of ${items} labeled`}</span>{" "}
+              <span className="muted">{started}</span>
+            </p>
+          </>
+        ) : (
+          <p className="small">
+            <span>
+              {items} {items === 1 ? "merge request" : "merge requests"}
+            </span>{" "}
+            <span className="muted">{started}</span>
+          </p>
+        )}
+      </div>
+      <div className="dataset-actions">
+        {d.can_rate &&
+          items > 0 &&
+          (done ? (
+            <Link to={`/datasets/${d.id}/mine`} className="button">
+              Your labels
+            </Link>
+          ) : (
+            <Link to={`/datasets/${d.id}/label`} className="button primary">
+              Label
+            </Link>
+          ))}
+        {items === 0 && d.can_manage && (
+          <Link to={`/datasets/${d.id}/edit#mrs`} className="button">
+            Add merge requests
+          </Link>
+        )}
+        {d.can_manage && (
+          <span className="manage">
+            <Link to={`/datasets/${d.id}/progress`}>Progress</Link>
+            <Link to={`/datasets/${d.id}/edit`}>Edit</Link>
+            <a href={`/api/datasets/${d.id}/export`}>Export</a>
+          </span>
+        )}
+      </div>
+    </li>
   );
 }

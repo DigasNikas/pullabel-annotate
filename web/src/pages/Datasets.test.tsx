@@ -59,10 +59,27 @@ test("a non-member admin manages but doesn't label", async () => {
   expect(screen.getByRole("link", { name: "Export" })).toBeTruthy();
 });
 
-test("the list shows your progress and how many people are labeling", async () => {
+test("the list shows your progress and how many people have started", async () => {
   await show(row({}));
-  expect(screen.getByText("2 of 4")).toBeTruthy();
-  expect(screen.getByText("3")).toBeTruthy();
+  const bar = screen.getByRole("progressbar", { name: "Your progress in risk" });
+  expect(bar.getAttribute("aria-valuenow")).toBe("2");
+  expect(bar.getAttribute("aria-valuemax")).toBe("4");
+  expect(screen.getByText("2 of 4 labeled")).toBeTruthy();
+  expect(screen.getByText("3 people have started")).toBeTruthy();
+});
+
+test("a dataset you've finished offers your labels instead of Label", async () => {
+  await show(row({ progress: { items: 4, mine: 4, raters: 1 } }));
+  expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Your labels" }).getAttribute("href")).toBe("/datasets/d1/mine");
+  expect(screen.getByText("All 4 labeled")).toBeTruthy();
+});
+
+test("a dataset without merge requests says so, and owners can add some", async () => {
+  await show(row({ can_manage: true, progress: { items: 0, mine: 0, raters: 0 } }));
+  expect(screen.getByText("No merge requests yet")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Add merge requests" }).getAttribute("href")).toBe("/datasets/d1/edit#mrs");
+  expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
 });
 
 test("an owner who isn't listed as a rater manages but doesn't label", async () => {
