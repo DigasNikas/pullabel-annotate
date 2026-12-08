@@ -44,7 +44,7 @@ const pr = (n: number, merged_at: string | null, updated_at = merged_at ?? "2026
   head: { sha: `head${n}` },
 });
 
-beforeEach(() => sessionStorage.setItem("pullabel.gitlab_token", "ghu_tok"));
+beforeEach(() => sessionStorage.setItem("pullabel.forge_token", "ghu_tok"));
 afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -158,4 +158,20 @@ test("GitHub groups are organizations and organization/team, and members come fr
   // Collaborators need push access to list; without it the list is empty.
   expect(await listMembers({ kind: "project", ref: "42" }, "")).toEqual([]);
   expect(calls.some((c) => c.path === "/orgs/acme/teams/platform/members")).toBe(true);
+});
+
+test("GitHub: an expired token is refreshed once and the call tried again", async () => {
+  sessionStorage.setItem("pullabel.forge_refresh", "ghr_r");
+  const seen: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/forge/refresh") return json({ access_token: "ghu_new", refresh_token: "ghr_s" });
+      const auth = (init?.headers as Record<string, string>).Authorization;
+      seen.push(auth);
+      return auth === "Bearer ghu_new" ? json({ id: 42, full_name: "acme/api", html_url: "h" }) : new Response("", { status: 401 });
+    }),
+  );
+  expect((await getProject(42)).path_with_namespace).toBe("acme/api");
+  expect(seen).toEqual(["Bearer ghu_tok", "Bearer ghu_new"]);
 });

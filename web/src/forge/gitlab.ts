@@ -1,7 +1,7 @@
 // Browser-side GitLab client. MR data goes straight from GitLab to this page,
 // using the rater's own token, and is never sent to the Pullabel server.
 import { getConfig } from "../config";
-import { gitlabToken } from "../oauth";
+import { forgeToken } from "../oauth";
 import {
   ForgeError,
   unauthorized,
@@ -49,7 +49,7 @@ async function gl<T>(path: string, params?: Record<string, string>): Promise<T> 
 }
 
 async function glFetch(path: string, params?: Record<string, string>): Promise<Response> {
-  const token = gitlabToken();
+  const token = forgeToken();
   if (!token) unauthorized();
   const { forge_url } = await getConfig();
   const qs = params ? `?${new URLSearchParams(params)}` : "";

@@ -1,14 +1,18 @@
-// GitLab sign-in, done entirely in the browser: OAuth 2.0 + PKCE, or (when the
-// server allows it) a pasted read_api personal access token. Either way the
-// token lives in sessionStorage only and is handed to the Pullabel server
-// once, so it can look up who you are.
+// Forge sign-in: OAuth 2.0 + PKCE, or (when the server allows it) a pasted
+// read-only personal access token. On GitLab it's done entirely in the
+// browser. GitHub won't give a token for a code without the app's client
+// secret, so there the Pullabel server makes that one exchange (and later
+// refreshes) and passes the tokens straight back. Either way the token lives
+// in sessionStorage only and is handed to the Pullabel server once, so it can
+// look up who you are.
 import { api } from "./api";
 import type { Config } from "./config";
 
 const VERIFIER = "pullabel.pkce_verifier";
 const STATE = "pullabel.oauth_state";
 const RETURN_TO = "pullabel.return_to";
-const TOKEN = "pullabel.gitlab_token";
+const TOKEN = "pullabel.forge_token";
+const REFRESH = "pullabel.forge_refresh";
 
 const redirectURI = () => `${location.origin}/callback`;
 
@@ -60,37 +64,51 @@ export async function startOAuth(
     redirect_uri: redirectURI(),
     response_type: "code",
     state,
-    scope: "read_api",
     code_challenge: await challengeFor(verifier),
     code_challenge_method: "S256",
   });
+  if (cfg.forge === "github") {
+    // A GitHub App's read-only permissions are set on the app, not asked for here.
+    redirect(`${cfg.forge_url}/login/oauth/authorize?${params}`);
+    return;
+  }
+  params.set("scope", "read_api");
   redirect(`${cfg.forge_url}/oauth/authorize?${params}`);
 }
 
-// completeLogin finishes the redirect from GitLab and returns where to go next.
+type Tokens = { access_token: string; refresh_token?: string };
+
+// completeLogin finishes the redirect from the forge and returns where to go next.
 export async function completeLogin(cfg: Config, search: string): Promise<string> {
   const q = new URLSearchParams(search);
-  if (q.get("error")) throw new Error(`GitLab sign-in failed: ${q.get("error_description") ?? q.get("error")}`);
+  const forgeName = cfg.forge === "github" ? "GitHub" : "GitLab";
+  if (q.get("error")) throw new Error(`${forgeName} sign-in failed: ${q.get("error_description") ?? q.get("error")}`);
   const verifier = sessionStorage.getItem(VERIFIER);
   const state = sessionStorage.getItem(STATE);
   if (!verifier || !state || q.get("state") !== state) throw new Error("Sign-in state mismatch. Please try again.");
 
-  const res = await fetch(`${cfg.forge_url}/oauth/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: cfg.client_id,
-      code: q.get("code") ?? "",
-      grant_type: "authorization_code",
-      redirect_uri: redirectURI(),
-      code_verifier: verifier,
-    }).toString(),
-  });
-  if (!res.ok) throw new Error(`GitLab token exchange failed (${res.status})`);
-  const { access_token } = (await res.json()) as { access_token: string };
+  let tokens: Tokens;
+  if (cfg.forge === "github") {
+    tokens = await api.send<Tokens>("POST", "/api/forge/token", { code: q.get("code") ?? "", code_verifier: verifier });
+  } else {
+    const res = await fetch(`${cfg.forge_url}/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: cfg.client_id,
+        code: q.get("code") ?? "",
+        grant_type: "authorization_code",
+        redirect_uri: redirectURI(),
+        code_verifier: verifier,
+      }).toString(),
+    });
+    if (!res.ok) throw new Error(`GitLab token exchange failed (${res.status})`);
+    tokens = (await res.json()) as Tokens;
+  }
   // Keep the token only once the server has accepted it, as loginWithToken does.
-  await api.send("POST", "/api/session", { access_token });
-  sessionStorage.setItem(TOKEN, access_token);
+  await api.send("POST", "/api/session", { access_token: tokens.access_token });
+  sessionStorage.setItem(TOKEN, tokens.access_token);
+  if (tokens.refresh_token) sessionStorage.setItem(REFRESH, tokens.refresh_token);
 
   const returnTo = sessionStorage.getItem(RETURN_TO) || "/";
   for (const k of [VERIFIER, STATE, RETURN_TO]) sessionStorage.removeItem(k);
@@ -117,10 +135,33 @@ function takeReturnTo(): string {
   return to;
 }
 
-export function gitlabToken(): string | null {
+export function forgeToken(): string | null {
   return sessionStorage.getItem(TOKEN);
 }
 
-export function clearGitlabToken(): void {
+export function clearForgeToken(): void {
   sessionStorage.removeItem(TOKEN);
+  sessionStorage.removeItem(REFRESH);
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+// refreshForgeToken renews an expired GitHub App token with its refresh
+// token, through the server (which holds the client secret). Calls made at
+// the same time share one refresh. It says whether there's a new token.
+export function refreshForgeToken(): Promise<boolean> {
+  refreshing ??= (async () => {
+    const refresh = sessionStorage.getItem(REFRESH);
+    if (!refresh) return false;
+    try {
+      const t = await api.send<Tokens>("POST", "/api/forge/refresh", { refresh_token: refresh });
+      sessionStorage.setItem(TOKEN, t.access_token);
+      if (t.refresh_token) sessionStorage.setItem(REFRESH, t.refresh_token);
+      return true;
+    } catch {
+      sessionStorage.removeItem(REFRESH);
+      return false;
+    }
+  })().finally(() => (refreshing = null));
+  return refreshing;
 }

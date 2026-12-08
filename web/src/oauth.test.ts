@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { challengeFor, completeLogin, gitlabToken, loginWithToken, startLogin } from "./oauth";
+import { challengeFor, completeLogin, forgeToken, loginWithToken, refreshForgeToken, startLogin } from "./oauth";
 
 const cfg = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "client-1", token_login: false };
 
@@ -84,8 +84,8 @@ describe("oauth", () => {
       ),
     );
     await completeLogin(cfg, `?code=c&state=${state}`);
-    expect(gitlabToken()).toBe("glpat-x");
-    expect(sessionStorage.getItem("pullabel.gitlab_token")).toBe("glpat-x");
+    expect(forgeToken()).toBe("glpat-x");
+    expect(sessionStorage.getItem("pullabel.forge_token")).toBe("glpat-x");
     expect(localStorage.length).toBe(0);
   });
 
@@ -101,7 +101,7 @@ describe("oauth", () => {
       ),
     );
     await expect(completeLogin(cfg, `?code=c&state=${state}`)).rejects.toMatchObject({ code: "forge_unavailable" });
-    expect(gitlabToken()).toBeNull();
+    expect(forgeToken()).toBeNull();
   });
 
   test("completeLogin surfaces a GitLab error param", async () => {
@@ -130,13 +130,61 @@ describe("token sign-in", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     expect(await loginWithToken(" glpat-1 ")).toBe("/datasets/abc");
-    expect(gitlabToken()).toBe("glpat-1");
+    expect(forgeToken()).toBe("glpat-1");
     expect(sessionStorage.getItem("pullabel.return_to")).toBeNull();
   });
 
   test("loginWithToken keeps nothing when the server refuses the token", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "token_scope" }, 403)));
     await expect(loginWithToken("glpat-api")).rejects.toMatchObject({ code: "token_scope" });
-    expect(gitlabToken()).toBeNull();
+    expect(forgeToken()).toBeNull();
+  });
+});
+
+describe("oauth on GitHub", () => {
+  const gh = { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: false };
+
+  test("startLogin sends the browser to GitHub's authorize page, with PKCE and no scope", async () => {
+    let target = "";
+    await startLogin(gh, "/datasets/abc", (url) => (target = url));
+    const u = new URL(target);
+    expect(u.origin + u.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(u.searchParams.get("client_id")).toBe("Iv1.app");
+    expect(u.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(u.searchParams.get("scope")).toBeNull(); // a GitHub App's permissions are set on the app
+  });
+
+  test("completeLogin has the server trade the code, keeps the refresh token and opens a session", async () => {
+    await startLogin(gh, "/datasets/abc", () => {});
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const verifier = sessionStorage.getItem("pullabel.pkce_verifier");
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/forge/token") {
+        expect(JSON.parse(String(init?.body))).toEqual({ code: "thecode", code_verifier: verifier });
+        return jsonResponse({ access_token: "ghu_a", refresh_token: "ghr_r", expires_in: 28800 });
+      }
+      if (url === "/api/session") return jsonResponse({ user: { id: 1, username: "octo", admin: false } });
+      throw new Error(`unexpected ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await completeLogin(gh, `?code=thecode&state=${state}`)).toBe("/datasets/abc");
+    expect(forgeToken()).toBe("ghu_a");
+    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("ghr_r");
+  });
+
+  test("refreshForgeToken swaps in a new token, once for calls at the same time", async () => {
+    sessionStorage.setItem("pullabel.forge_token", "ghu_old");
+    sessionStorage.setItem("pullabel.forge_refresh", "ghr_r");
+    const fetchMock = vi.fn(async () => jsonResponse({ access_token: "ghu_new", refresh_token: "ghr_s", expires_in: 28800 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const [a, b] = await Promise.all([refreshForgeToken(), refreshForgeToken()]);
+    expect([a, b]).toEqual([true, true]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(forgeToken()).toBe("ghu_new");
+    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("ghr_s");
+  });
+
+  test("refreshForgeToken without a refresh token says no", async () => {
+    expect(await refreshForgeToken()).toBe(false);
   });
 });

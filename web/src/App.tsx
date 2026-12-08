@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } fr
 import { api, setUnauthenticatedHandler, Unauthenticated, type User } from "./api";
 import { getConfig, type Config } from "./config";
 import { setUnauthorizedHandler } from "./forge";
-import { clearGitlabToken, gitlabToken, startLogin } from "./oauth";
+import { clearForgeToken, forgeToken, startLogin } from "./oauth";
 import Access from "./pages/Access";
 import Callback from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
@@ -80,7 +80,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
       // An expired or missing GitLab token, or an expired Pullabel session,
       // sends the user through sign-in and back to this page.
       setUnauthorizedHandler(() => {
-        clearGitlabToken();
+        clearForgeToken();
         signIn();
       });
       // Not yet: a 401 from the first /api/me decides between the home page
@@ -93,7 +93,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
         // per tab: a new tab needs to sign in before it can read GitLab. On
         // GitLab.com that shows GitLab's "Authorize" screen each time, because
         // GitLab only skips it for confidential or instance-trusted apps.
-        if (!gitlabToken()) {
+        if (!forgeToken()) {
           signIn();
           return;
         }
@@ -116,7 +116,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
     // Requests still in flight will fail with 401; don't let them start sign-in.
     redirecting.current = true;
     await api.send("DELETE", "/api/session").catch(() => {});
-    clearGitlabToken();
+    clearForgeToken();
     // Land on the home page, which doesn't start sign-in by itself.
     const cfg = cfgRef.current;
     setSession(null);

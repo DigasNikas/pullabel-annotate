@@ -24,7 +24,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 beforeEach(() => {
   config = sampleConfig;
   startLogin.mockClear();
-  sessionStorage.setItem("pullabel.gitlab_token", "tok");
+  sessionStorage.setItem("pullabel.forge_token", "tok");
 });
 afterEach(() => {
   cleanup();
@@ -73,7 +73,7 @@ test("handles gitlab 401 by restarting login", async () => {
   await screen.findByText("page");
   await waitFor(() => expect(startLogin).toHaveBeenCalled());
   expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc/label");
-  expect(sessionStorage.getItem("pullabel.gitlab_token")).toBeNull();
+  expect(sessionStorage.getItem("pullabel.forge_token")).toBeNull();
 });
 
 function CallsGitLabTwice() {
@@ -149,12 +149,12 @@ test("sign out ends the session, forgets the GitLab token and lands on the home 
   // The router may commit the move to / a moment after the home page shows.
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/"));
   expect(fetchMock).toHaveBeenCalledWith("/api/session", expect.objectContaining({ method: "DELETE" }));
-  expect(sessionStorage.getItem("pullabel.gitlab_token")).toBeNull();
+  expect(sessionStorage.getItem("pullabel.forge_token")).toBeNull();
   expect(startLogin).not.toHaveBeenCalled();
 });
 
 test("a tab with a session but no GitLab token goes straight to sign-in", async () => {
-  sessionStorage.removeItem("pullabel.gitlab_token");
+  sessionStorage.removeItem("pullabel.forge_token");
   vi.stubGlobal("fetch", vi.fn(async () => json({ user: { id: 1, username: "alice", admin: false } })));
   render(
     <MemoryRouter initialEntries={["/datasets/abc"]}>

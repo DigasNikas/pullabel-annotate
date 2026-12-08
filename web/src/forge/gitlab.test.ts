@@ -37,7 +37,7 @@ function mr(iid: number, merged_at: string, extra: Record<string, unknown> = {})
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
-  sessionStorage.setItem("pullabel.gitlab_token", "tok");
+  sessionStorage.setItem("pullabel.forge_token", "tok");
   setUnauthorizedHandler(() => {});
 });
 afterEach(() => {
