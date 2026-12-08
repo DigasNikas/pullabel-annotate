@@ -18,10 +18,10 @@ All development runs in containers, so you don't need Go or Node installed. You 
 
 `dev/image-smoke.sh` checks the production image under a read-only root filesystem, and `dev/helm-check.sh` lints and renders the Helm chart. CI runs both.
 
-For `make dev`, create `dev/.env` with at least `FORGE_URL` and `ALLOWED_GROUPS`, plus either `FORGE_CLIENT_ID` (register `http://localhost:8080/callback` as a redirect URI on your GitLab OAuth application) or `ALLOW_TOKEN_LOGIN=true` to sign in with a `read_api` personal access token.
+For `make dev`, create `dev/.env` with at least `FORGE_URL` (GitLab) and `ALLOWED_GROUPS`, plus either `FORGE_CLIENT_ID` (register `http://localhost:8080/callback` as a redirect URI on your GitLab OAuth application) or `ALLOW_TOKEN_LOGIN=true` to sign in with a `read_api` personal access token. For GitHub, set `FORGE=github`, leave `FORGE_URL` empty for github.com, and give a GitHub App's `FORGE_CLIENT_ID` and `FORGE_CLIENT_SECRET` (callback `http://localhost:8080/callback`), or use token sign-in with a fine-grained read-only token.
 
 ## Ground rules
 
-- The server must never request or store MR content. `internal/forge` is the only server code that talks to GitLab, and it calls only `/api/v4/personal_access_tokens/self`, `/api/v4/user` and `/api/v4/groups`. MR data is fetched in the browser.
+- The server must never request or store MR content. `internal/forge` is the only server code that talks to the forge. On GitLab it calls only `/api/v4/personal_access_tokens/self`, `/api/v4/user` and `/api/v4/groups`; on GitHub only `/user`, `/user/orgs`, `/user/teams`, and the sign-in token endpoint (`/login/oauth/access_token`) to trade a code or refresh token. MR data is fetched in the browser, through `web/src/forge`.
 - Write the failing test first.
 - Release images are built and signed only by CI on `v*` tags. Don't push images from your machine.

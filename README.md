@@ -4,19 +4,21 @@ Blind, multi-rater labeling of merged GitLab merge requests and GitHub pull requ
 
 Your team defines its own label keys, members label merged MRs independently, and Pullabel Annotate exports the raw labels as a dataset. It's one half of Pullabel: Annotate builds the dataset, and [Pullabel Classify](https://github.com/DigasNikas/pullabel-classify) will train a model on it to label new MRs.
 
+In this README, MR means a GitLab merge request or a GitHub pull request, and project means a GitLab project or a GitHub repository. The app itself uses the words of the forge it runs against.
+
 > **Status:** early. Works with GitLab (GitLab.com and self-managed) and GitHub (GitHub.com and GitHub Enterprise Server), one forge per instance. GitHub support is new and covered by tests, but hasn't yet run against a real GitHub organization.
 
 ## Why
 
 General-purpose labeling tools such as Label Studio expect you to import the data you want labeled. For code, that means copying merge requests (diffs, titles, descriptions) into another system, and most companies won't allow that.
 
-Pullabel Annotate never stores MR content. It stores which MR was labeled, by whom, and with which key. Everything else is fetched live from GitLab, in the rater's browser, using the rater's own access.
+Pullabel Annotate never stores MR content. It stores which MR was labeled, by whom, and with which key. Everything else is fetched live from your forge, in the rater's browser, using the rater's own access.
 
 ## How it works
 
-1. A dataset owner picks the source repos, the label keys, and the raters: GitLab groups and individual people.
+1. A dataset owner picks the source repos, the label keys, and the raters: GitLab groups or GitHub organizations and teams, and individual people.
 2. The owner adds merged MRs to the dataset: the first round while creating it, more later from its edit page, in as many rounds as they like. Each round searches the source repos by merge date range and target branch, then adds every match, a random sample, or MRs picked by hand from the list. The target branch starts as the projects' default branch.
-3. Every rater labels every MR once. Raters open their queue. Each item shows the MR's metadata and links to it on GitLab. They pick a key and move to the next one.
+3. Every rater labels every MR once. Raters open their queue. Each item shows the MR's metadata and links to it on the forge. They pick a key and move to the next one.
 4. Labeling is blind. Raters never see each other's labels, so nobody anchors on a colleague's answer. They can change their own answers at any time.
 5. The owner exports the raw labels, one row per rater per MR.
 
@@ -33,18 +35,18 @@ Label keys are free-form strings. `low` / `medium` / `high`, `1` to `4`, `featur
 | Skips, with whether the rater couldn't open the MR | |
 | The dataset's history: who changed what, and the search used to add MRs | |
 
-Each MR is stored with the SHA of the commit it merged as, and every exported label carries it. A merged MR's diff no longer changes, but its title and description can be edited. The labeling page shows the MR as GitLab has it now, together with the stored commit, linked to its diff on GitLab, and warns the rater if GitLab now reports a different commit for that MR. The label always refers to the stored commit.
+Each MR is stored with the SHA of the commit it merged as, and every exported label carries it. A merged MR's diff no longer changes, but its title and description can be edited. The labeling page shows the MR as the forge has it now, together with the stored commit, linked to its diff on the forge, and warns the rater if the forge now reports a different commit for that MR. The label always refers to the stored commit.
 
-The labeling page shows the MR itself, read from GitLab in the rater's browser with their own access: its description, its changes (a file tree with counts and a filter, inline or side-by-side diffs with syntax colouring, more context on demand, files to mark as viewed or fold), its commits and its comment threads. The **Open in GitLab** button stays at the top of the screen and the labels stay at the bottom while the rater reads. Keys: `d` switches between description and changes, `n`/`p` move between files, `o` opens the MR on GitLab.
+The labeling page shows the MR itself, read from the forge in the rater's browser with their own access: its description, its changes (a file tree with counts and a filter, inline or side-by-side diffs with syntax colouring, more context on demand, files to mark as viewed or fold), its commits and its comment threads. The **Open in GitLab** (or **Open in GitHub**) button stays at the top of the screen and the labels stay at the bottom while the rater reads. Keys: `d` switches between description and changes, `n`/`p` move between files, `o` opens the MR on the forge.
 
 ## Security model
 
 - MR data travels from your forge straight to the rater's browser. The Pullabel server never requests MR content, and the frontend's Content Security Policy only allows connections to your forge and the Pullabel API.
-- At sign-in, the browser hands its forge token to the server once. On GitLab: The server calls exactly three endpoints with it, then drops it: `/api/v4/personal_access_tokens/self` to tell a personal access token from an OAuth token (so a personal token is refused when token sign-in is off, or when it can do more than read), then `/api/v4/user` and `/api/v4/groups` to learn who you are and which groups you're in. On GitHub it calls `/user`, `/user/orgs` and `/user/teams`. The token is never stored or logged; the server keeps its own session cookie instead.
+- At sign-in, the browser hands its forge token to the server once. On GitLab, the server calls exactly three endpoints with it, then drops it: `/api/v4/personal_access_tokens/self` to tell a personal access token from an OAuth token (so a personal token is refused when token sign-in is off, or when it can do more than read), then `/api/v4/user` and `/api/v4/groups` to learn who you are and which groups you're in. On GitHub it calls `/user`, `/user/orgs` and `/user/teams`. The token is never stored or logged; the server keeps its own session cookie instead.
 - On GitHub, sign-in also passes through the server once more: GitHub won't hand out a token for a sign-in code without the GitHub App's client secret, and its token endpoint can't be called from a browser. So the server trades the code (and later refresh tokens, since GitHub App tokens expire after eight hours) and hands the tokens straight back to the browser, without keeping or logging them. The client secret stays on the server.
 - Access is read-only. GitLab's `read_api` is the narrowest scope that can read merge requests, but it covers every GET endpoint the user can already read, so be aware it's broader than "MRs only". On GitHub, the GitHub App asks only for read access to pull requests, contents and metadata (and organization members, for teams). A GitHub OAuth App couldn't do this: reading private repositories needs its `repo` scope, which also writes.
 - Pasted personal tokens: GitLab tells the server a token's scopes, so anything beyond `read_api` is refused. GitHub has no way to describe a token, so the server refuses classic tokens (`ghp_…`, which can't read private repositories without write access) and accepts fine-grained ones (`github_pat_…`), trusting the person who made it to have given it read access only.
-- GitLab permissions apply as they are. A rater can only load MRs from repos they can already read on GitLab, so Pullabel can't show anyone code they couldn't see before. The server doesn't check repo access itself: it stores the project IDs a dataset owner picks, and GitLab enforces access when each rater's browser asks for the MRs.
+- Forge permissions apply as they are. A rater can only load MRs from projects they can already read on the forge, so Pullabel can't show anyone code they couldn't see before. The server doesn't check project access itself: it stores the project IDs a dataset owner picks, and the forge enforces access when each rater's browser asks for the MRs.
 - You run it. It's open source, deployed on your infrastructure, writing to a database you provide.
 
 ## Concepts
@@ -53,13 +55,13 @@ The labeling page shows the MR itself, read from GitLab in the rater's browser w
 
 **Teams.** Pullabel doesn't define teams. It uses your GitLab groups, or your GitHub organizations and teams (written `org` and `org/team`), read from the forge when you sign in. On GitLab, members of a group also count for its subgroups; on GitHub, an organization member isn't on every team.
 
-**Dataset.** The core entity, named after what it produces. A dataset has its own label keys, source repos, raters (GitLab groups plus individuals), and the merged MRs added to it. Any signed-in user can create one; the form offers the projects they're a member of. Several datasets can cover the same repos, for example one labeling risk and one labeling change type.
+**Dataset.** The core entity, named after what it produces. A dataset has its own label keys, source repos, raters (groups, or organizations and teams, plus individuals), and the merged MRs added to it. Any signed-in user can create one; the form offers the projects they can see. Several datasets can cover the same repos, for example one labeling risk and one labeling change type.
 
 **History.** Each dataset keeps its story, shown to its owner and to admins on its edit page: who created it, who renamed it, changed its projects or raters, added or retired labels, and who added MRs and how they were found (projects, merge dates, target branch, all or a random sample of how many). It's written together with each change and never appears in the export. Re-running a recorded search later won't give the same MRs, since new ones get merged and old ones deleted; the list of MRs in the dataset stays the record of what was chosen.
 
 **Deleting a dataset.** The owner or an admin can delete a dataset from the bottom of its edit page, after typing its name back. It removes everything in it (MRs, answers, labels and history) and can't be undone, so export first if you want to keep the labels. The server log records who deleted which dataset.
 
-**Progress.** The owner and admins see how far labeling has got: who's finished, who hasn't started, which MRs have no labels yet, which ones several people skipped, and which ones some raters couldn't open on GitLab. It shows counts only, never what anyone answered.
+**Progress.** The owner and admins see how far labeling has got: who's finished, who hasn't started, which MRs have no labels yet, which ones several people skipped, and which ones some raters couldn't open on the forge. It shows counts only, never what anyone answered.
 
 **Label keys.** Once a key has been used it can't be renamed, because a rename would change the meaning of earlier labels. Keys can be added, or retired: a retired key is hidden from raters and kept in the data.
 
@@ -89,6 +91,8 @@ Every row has the same fields. A label row has `label` and `labeled_at`; a skip 
 `merge_sha` is the commit that landed on the target branch: the merge commit when there is one (including squash merges that also create a merge commit), otherwise the squash commit, otherwise, for fast-forward merges, the MR's head commit.
 
 Each rater has one answer per MR, and the export holds their current one. Raters can change their mind: **Undo** (`u`) on the labeling page takes back the last answer, and **Your labels** lists all of their own answers, where they can pick another label, label something they skipped, or take an answer back so the MR returns to their queue. A changed answer replaces the earlier one, and `labeled_at` or `skipped_at` is the time of the latest. A label stays in the export after its key is retired.
+
+`forge` is `gitlab` or `github`, and `rater` is the forge name and the rater's user ID on it. On GitHub, `project_id` is the repository ID and `mr_iid` the pull request number.
 
 Format 1 had label rows only, without the `skipped` and `skipped_at` fields.
 
@@ -158,5 +162,5 @@ Migrations run at startup and are safe when several replicas start at once.
 
 - Predicting labels for new MRs. That's [Pullabel Classify](https://github.com/DigasNikas/pullabel-classify).
 - Consensus, agreement scores, or any interpretation of labels.
-- Writing labels back to GitLab.
+- Writing labels back to the forge.
 - Evaluating people. Pullabel labels changes, not their authors.

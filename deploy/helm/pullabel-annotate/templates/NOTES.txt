@@ -1,9 +1,18 @@
 Pullabel Annotate is starting.
+{{- if eq (.Values.config.forge | default "gitlab") "github" }}
+
+Open {{ .Values.config.publicUrl }} and sign in with GitHub.
+
+The GitHub App needs callback URL {{ .Values.config.publicUrl }}/callback,
+read-only Contents and Pull requests (and Members, for teams), and must be
+installed on the organizations or repositories to label.
+{{- else }}
 
 Open {{ .Values.config.publicUrl }} and sign in with GitLab.
 
 The GitLab OAuth application must be non-confidential, use scope read_api,
 and have redirect URI {{ .Values.config.publicUrl }}/callback.
+{{- end }}
 {{- if and .Values.database.existingSecret (gt (int .Values.replicaCount) 1) }}
 
 The database URL comes from Secret {{ .Values.database.existingSecret }}. If it

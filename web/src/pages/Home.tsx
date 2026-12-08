@@ -38,7 +38,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           </h1>
           <div className="home-hero-row">
             <p className="lede">
-              Pullabel Annotate is open source and self-hosted. Your team labels merged merge requests blind, and you get
+              Pullabel Annotate is open source and self-hosted. Your team labels merged merge requests or pull requests blind, and you get
               a dataset. It only needs read-only access to GitLab or GitHub, and it never copies your code.
             </p>
             <a className="button primary big" href="#self-host">
