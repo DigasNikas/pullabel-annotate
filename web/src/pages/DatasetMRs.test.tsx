@@ -57,7 +57,11 @@ beforeEach(() => {
   vi.mocked(listMembers).mockResolvedValue([]);
   vi.mocked(getUser).mockResolvedValue({ id: 1, username: "olivia" });
   vi.mocked(api.send).mockImplementation(async (_m, path, body) =>
-    path === "/api/datasets" ? { ...dataset, id: "new1" } : { added: (body as { items: ItemRef[] }).items.length, skipped: 0 },
+    path === "/api/datasets"
+      ? { ...dataset, id: "new1" }
+      : String(path).endsWith("/items")
+        ? { added: (body as { items: ItemRef[] }).items.length, skipped: 0 }
+        : undefined,
   );
 });
 afterEach(() => {
@@ -138,10 +142,11 @@ test("editing a dataset adds MRs with the search, for its history", async () => 
   await user.type(screen.getByLabelText("Merged after"), "2026-01-01");
   await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/50 merged MRs found/);
-  current = { ...dataset, progress: { ...dataset.progress, items: 53 } };
-  await user.click(screen.getByRole("button", { name: "Add 50 MRs" }));
-  await screen.findByText(/Added 50 MRs/);
-  expect(await screen.findByText(/53 in this dataset/)).toBeTruthy();
+  // Nothing is sent until Save changes.
+  expect(screen.getByText(/Unsaved changes: 50 merge requests to add/)).toBeTruthy();
+  expect(itemCalls()).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("home");
   expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ mergedAfter: "2026-01-01" }));
   expect(itemCalls()).toHaveLength(1);
   expect((itemCalls()[0][2] as { search: unknown }).search).toEqual({
@@ -159,8 +164,8 @@ test("adding MRs sends up to 10,000 per request and numbers the parts", async ()
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/25000 merged MRs found/);
-  await user.click(screen.getByRole("button", { name: "Add 25000 MRs" }));
-  await screen.findByText(/Added 25000/);
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("home");
   const bodies = itemCalls().map((c) => c[2] as { items: ItemRef[]; search: { part?: number; parts?: number } });
   expect(bodies.map((b) => b.items.length)).toEqual([10000, 10000, 5000]);
   expect(bodies.map((b) => [b.search.part, b.search.parts])).toEqual([
@@ -192,8 +197,8 @@ test("MRs without a commit SHA are left out, and the page says so", async () => 
   await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/2 merged MRs found/);
   expect(screen.getByText(/1 MR has no commit SHA/)).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Add 2 MRs" }));
-  await screen.findByText(/Added 2/);
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("home");
   expect((itemCalls()[0][2] as { items: ItemRef[] }).items.map((i) => i.mr_iid)).toEqual([1, 3]);
 });
 
@@ -248,11 +253,12 @@ test("MRs can be picked by hand from the ones found", async () => {
   await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/4 merged MRs found/);
   await user.selectOptions(screen.getByLabelText("Sampling"), "manual");
-  expect(screen.queryByRole("button", { name: /^Add \d+ MRs/ })).toBeNull(); // nothing picked yet
+  expect(screen.queryByText(/merge requests? to add/)).toBeNull(); // nothing picked yet
   await user.click(screen.getByRole("checkbox", { name: /!2 t1/ }));
   await user.click(screen.getByRole("checkbox", { name: /!4 t3/ }));
-  await user.click(screen.getByRole("button", { name: "Add 2 MRs" }));
-  await screen.findByText(/Added 2 MRs/);
+  expect(screen.getByText(/2 merge requests to add/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("home");
   const body = itemCalls()[0][2] as { items: ItemRef[]; search: unknown };
   expect(body.items.map((i) => [i.mr_iid, i.sampled_by])).toEqual([
     [2, "manual"],
@@ -271,7 +277,7 @@ test("a random sample can't ask for more MRs than were found", async () => {
   const howMany = screen.getByLabelText("How many") as HTMLInputElement;
   expect(howMany.value).toBe("2");
   expect(howMany.max).toBe("4");
-  expect(screen.getByRole("button", { name: "Add 2 MRs" })).toBeTruthy();
+  expect(screen.getByText(/2 merge requests to add/)).toBeTruthy();
 });
 
 test("the edit page says when the name, projects or raters have unsaved changes", async () => {
@@ -281,7 +287,7 @@ test("the edit page says when the name, projects or raters have unsaved changes"
   const state = () => screen.getByText(/Everything is saved|Unsaved changes/);
   await waitFor(() => expect(state().textContent).toMatch(/Everything is saved/));
   await user.type(screen.getByLabelText("Name"), " v2");
-  expect(state().textContent).toMatch(/Unsaved changes to the name, projects or raters/);
+  expect(state().textContent).toMatch(/Unsaved changes: the name, projects or raters/);
   await user.clear(screen.getByLabelText("Name"));
   await user.type(screen.getByLabelText("Name"), "risk");
   expect(state().textContent).toMatch(/Everything is saved/);
@@ -291,4 +297,34 @@ test("the old Add MRs address opens the dataset's edit page", async () => {
   renderAt("/datasets/d1/add");
   expect(await screen.findByRole("button", { name: "Find merged MRs" })).toBeTruthy();
   await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/Edit risk/));
+});
+
+test("saving an edit sends the details first, then labels in their order, then merge requests", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(2));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("risk"));
+  await user.type(screen.getByLabelText("Name"), " v2");
+  await user.type(screen.getByLabelText("New label"), "high{Enter}");
+  await user.click(screen.getByRole("button", { name: "Retire low" }));
+  await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/2 merged MRs found/);
+  expect(screen.getByText(/Unsaved changes: the name, projects or raters, 2 label changes and 2 merge requests to add/)).toBeTruthy();
+  expect(api.send).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("home");
+  expect(vi.mocked(api.send).mock.calls.map((c) => `${c[0]} ${c[1]}`)).toEqual([
+    "PATCH /api/datasets/d1",
+    "PATCH /api/datasets/d1/keys/low",
+    "POST /api/datasets/d1/keys",
+    "POST /api/datasets/d1/items",
+  ]);
+});
+
+test("a label added and removed again before saving sends nothing", async () => {
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("New label"), "high{Enter}");
+  await user.click(screen.getByRole("button", { name: "Delete high" }));
+  expect(screen.getByText(/Everything is saved/)).toBeTruthy();
 });

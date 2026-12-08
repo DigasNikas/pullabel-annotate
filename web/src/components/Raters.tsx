@@ -10,7 +10,6 @@ type Props = {
   users: Option[]; // value: user ID, label: @username
   onGroups: (g: Option[]) => void;
   onUsers: (u: Option[]) => void;
-  applies?: "save" | "now";
 };
 
 const MEMBER_LIMIT = 100;
@@ -18,7 +17,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 // Raters is the dataset's member list: one "+ Add" for groups and people,
 // groups expandable to show who's in them, and a count of distinct people.
-export function Raters({ projectIds, groups, users, onGroups, onUsers, applies }: Props) {
+export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) {
   const [adding, setAdding] = useState(false);
   const [members, setMembers] = useState<Record<string, UserRef[] | "error">>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -84,7 +83,6 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers, applies }
         </>
       }
       intro="Everyone listed labels every merge request once. Groups follow GitLab: people who join or leave later are added or removed."
-      applies={applies}
     >
       <p className="raters-add">
         <button type="button" onClick={() => setAdding(true)} aria-expanded={adding}>

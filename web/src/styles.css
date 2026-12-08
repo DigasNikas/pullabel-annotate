@@ -2009,28 +2009,6 @@ main:has(.dataset-page) {
   color: var(--muted);
 }
 
-/* Whether a section waits for Save or applies at once. */
-.dataset-page .sheet-head .applies {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  font-size: 0.8rem;
-  color: var(--fg);
-}
-
-.dataset-page .sheet-head .applies::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  border: 1.5px solid var(--accent);
-}
-
-.dataset-page .sheet-head .applies.now::before {
-  background: var(--accent);
-}
-
 .dataset-page .sheet-body > :first-child,
 .dataset-page .sheet-body > label:first-child {
   margin-top: 0;
@@ -2174,4 +2152,19 @@ main:has(.dataset-page) {
   .dataset-page .sheet-head {
     position: static;
   }
+}
+
+/* A label change waiting for Save. */
+.dataset-page .key-note {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.dataset-page .key-note.pending {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dataset-page .keylist-rows li.deleted .tape {
+  opacity: 0.55;
 }
