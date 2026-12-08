@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type DatasetSummary } from "../api";
+import { Bar } from "../components/Bar";
 
 export default function Datasets() {
   const [list, setList] = useState<DatasetSummary[] | null>(null);
@@ -79,16 +80,7 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
           <p className="muted">No merge requests yet</p>
         ) : d.can_rate ? (
           <>
-            <div
-              className="bar"
-              role="progressbar"
-              aria-label={`Your progress in ${d.name}`}
-              aria-valuemin={0}
-              aria-valuemax={items}
-              aria-valuenow={mine}
-            >
-              <span style={{ width: `${Math.round((100 * Math.min(mine, items)) / items)}%` }} />
-            </div>
+            <Bar label={`Your progress in ${d.name}`} value={mine} max={items} />
             <p className="small">
               <span>{done ? `All ${items} labeled` : `${mine} of ${items} labeled`}</span>{" "}
               <span className="muted">{started}</span>

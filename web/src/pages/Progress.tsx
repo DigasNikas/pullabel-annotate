@@ -1,21 +1,24 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { BackLink } from "../components/BackLink";
 import { api, type Dataset, type MRProgress, type ProgressReport } from "../api";
+import { BackLink } from "../components/BackLink";
+import { Bar } from "../components/Bar";
+import { pageOf, Pager } from "../components/Pager";
+import { Section } from "../components/Section";
 import { getMR, getUser, listMembers, type MergedMR } from "../gitlab";
-
-const SHOWN = 20; // MRs listed per section; the counts cover all of them
 
 type Person = { id: number; username: string | null; listed: boolean };
 
 // Progress shows a dataset's owner how far labeling has got: who is done,
-// which MRs nobody has labeled, and which ones people skip or can't open.
-// Counts only: it never shows what anyone answered.
+// which merge requests nobody has labeled, and which ones people skip or
+// can't open. Counts only: it never shows what anyone answered. Long lists
+// are paged, and titles are fetched from GitLab for the page on screen only.
 export default function Progress() {
   const { id } = useParams();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [report, setReport] = useState<ProgressReport | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
+  const [peoplePage, setPeoplePage] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +47,7 @@ export default function Progress() {
         const u = await getUser(x.rater_id).catch(() => null);
         byId.set(x.rater_id, { id: x.rater_id, username: u?.username ?? null, listed: false });
       }
-      if (!cancelled) setPeople([...byId.values()]);
+      if (!cancelled) setPeople([...byId.values()].sort((a, b) => (a.username ?? "").localeCompare(b.username ?? "")));
     })().catch((e) => !cancelled && setError(String(e)));
     return () => {
       cancelled = true;
@@ -55,93 +58,140 @@ export default function Progress() {
 
   const answers = new Map(report.raters.map((x) => [x.rater_id, x]));
   const unlabeled = report.mrs.filter((m) => m.labels === 0);
+  const labeled = report.items - unlabeled.length;
   const oftenSkipped = report.mrs.filter((m) => m.skips >= 2).sort((a, b) => b.skips - a.skips);
   const blocked = report.mrs.filter((m) => m.no_access > 0).sort((a, b) => b.no_access - a.no_access);
-  const finished = (people ?? []).filter((p) => {
+  const listed = (people ?? []).filter((p) => p.listed);
+  const finished = listed.filter((p) => {
     const a = answers.get(p.id);
-    return p.listed && a && a.labeled + a.skipped >= report.items;
+    return a && a.labeled + a.skipped >= report.items;
   }).length;
-  const listed = (people ?? []).filter((p) => p.listed).length;
 
   return (
-    <>
+    <div className="dataset-page">
       <BackLink />
       <h1>Progress of {dataset.name}</h1>
-      <p>
-        {unlabeled.length} of {report.items} MRs {unlabeled.length === 1 ? "has" : "have"} no labels yet.
-        {people && ` ${finished} of ${listed} ${listed === 1 ? "person" : "people"} listed ${finished === 1 ? "has" : "have"} finished.`}
-      </p>
-      <p className="muted">Counts only. What people answered stays in the export.</p>
-      {error && <p className="error">{error}</p>}
 
-      <h2>People</h2>
-      {!people ? (
-        <p className="muted">Loading the raters from GitLab…</p>
-      ) : people.length === 0 ? (
-        <p className="muted">Nobody is listed as a rater yet. Add groups or people on the dataset's edit page.</p>
-      ) : (
-        <table aria-label="Raters">
-          <thead>
-            <tr>
-              <th>Rater</th>
-              <th>Labeled</th>
-              <th>Skipped</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...people]
-              .sort((a, b) => (a.username ?? "").localeCompare(b.username ?? ""))
-              .map((p) => {
-                const a = answers.get(p.id) ?? { labeled: 0, skipped: 0 };
-                const left = report.items - a.labeled - a.skipped;
-                const status = !p.listed
-                  ? "No longer listed"
-                  : left <= 0
-                    ? "Finished"
-                    : a.labeled + a.skipped === 0
-                      ? "Not started"
-                      : `${left} left`;
-                return (
-                  <tr key={p.id}>
-                    <td>{p.username ? `@${p.username}` : `user #${p.id}`}</td>
-                    <td className="num">{a.labeled}</td>
-                    <td className="num">{a.skipped}</td>
-                    <td className={status === "Finished" ? undefined : "muted"}>{status}</td>
-                  </tr>
-                );
-              })}
-          </tbody>
-        </table>
-      )}
+      <Section title="Overview" intro="Counts only. What people answered stays in the export.">
+        <div className="overview">
+          <div>
+            <Bar label="Merge requests with a label" value={labeled} max={report.items} />
+            <p>
+              {labeled} of {report.items} have at least one label
+            </p>
+          </div>
+          <div>
+            <Bar label="People finished" value={people ? finished : 0} max={listed.length} />
+            <p>
+              {people
+                ? `${finished} of ${listed.length} ${listed.length === 1 ? "person" : "people"} finished`
+                : "Loading the raters from GitLab…"}
+            </p>
+          </div>
+        </div>
+        {error && <p className="error">{error}</p>}
+      </Section>
 
-      <MRSection title="No labels yet" mrs={unlabeled} empty="Every MR has at least one label." note={() => ""} />
+      <Section
+        title={
+          <>
+            People <span className="count">{listed.length} listed</span>
+          </>
+        }
+        intro="Everyone expected to label, and anyone who answered before being taken off the list."
+        label="People"
+        aside={people && <Pager page={peoplePage} total={people.length} onPage={setPeoplePage} />}
+      >
+        {!people ? (
+          <p className="muted">Loading the raters from GitLab…</p>
+        ) : people.length === 0 ? (
+          <p className="muted">Nobody is listed as a rater yet. Add groups or people on the dataset's edit page.</p>
+        ) : (
+          <>
+            <table aria-label="Raters" className="plain">
+              <thead>
+                <tr>
+                  <th>Rater</th>
+                  <th className="num">Labeled</th>
+                  <th className="num">Skipped</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageOf(people, peoplePage).map((p) => {
+                  const a = answers.get(p.id) ?? { labeled: 0, skipped: 0 };
+                  const left = report.items - a.labeled - a.skipped;
+                  const status = !p.listed
+                    ? "No longer listed"
+                    : left <= 0
+                      ? "Finished"
+                      : a.labeled + a.skipped === 0
+                        ? "Not started"
+                        : `${left} left`;
+                  return (
+                    <tr key={p.id}>
+                      <td>{p.username ? `@${p.username}` : `user #${p.id}`}</td>
+                      <td className="num">{a.labeled}</td>
+                      <td className="num">{a.skipped}</td>
+                      <td className={status === "Finished" ? "done" : "muted"}>{status}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </>
+        )}
+      </Section>
+
+      <MRSection
+        title="No labels yet"
+        intro="Nobody has labeled these yet."
+        mrs={unlabeled}
+        empty={`All ${report.items} have at least one label.`}
+        note={() => ""}
+      />
       <MRSection
         title="Skipped by 2 or more people"
+        intro="Often a sign a merge request is hard to judge, or too big."
         mrs={oftenSkipped}
-        empty="No MR has been skipped by more than one person."
+        empty="None has been skipped by more than one person."
         note={(m) => `${m.skips} skipped, ${m.labels} labeled`}
       />
       <MRSection
         title="Some people couldn't open them"
+        intro="Raters without access to the project on GitLab have to skip these. Check their access."
         mrs={blocked}
-        empty="Everyone could open every MR they reached."
+        empty="Everyone could open every one they reached."
         note={(m) => `${m.no_access} couldn't open it on GitLab`}
       />
-    </>
+    </div>
   );
 }
 
-function MRSection({ title, mrs, empty, note }: { title: string; mrs: MRProgress[]; empty: string; note: (m: MRProgress) => string }) {
+function MRSection({
+  title,
+  intro,
+  mrs,
+  empty,
+  note,
+}: {
+  title: string;
+  intro: string;
+  mrs: MRProgress[];
+  empty: string;
+  note: (m: MRProgress) => string;
+}) {
+  const [page, setPage] = useState(0);
   const [details, setDetails] = useState<Record<string, MergedMR | "noaccess">>({});
-  const shown = mrs.slice(0, SHOWN);
+  const shown = pageOf(mrs, page);
   const key = (m: MRProgress) => `${m.project_id}/${m.mr_iid}`;
   const shownKeys = shown.map(key).join(",");
 
-  // Titles come from GitLab, in the browser, for the MRs on screen only.
+  // Titles come from GitLab, in the browser, for the page on screen only.
   useEffect(() => {
     let cancelled = false;
     for (const m of shown) {
+      if (details[key(m)]) continue;
       getMR(m.project_id, m.mr_iid).then(
         (d) => !cancelled && setDetails((p) => ({ ...p, [key(m)]: d })),
         () => !cancelled && setDetails((p) => ({ ...p, [key(m)]: "noaccess" })),
@@ -154,35 +204,42 @@ function MRSection({ title, mrs, empty, note }: { title: string; mrs: MRProgress
   }, [shownKeys]);
 
   return (
-    <section className="progress-section" aria-label={title}>
-      <h2>
-        {title} <span className="muted">· {mrs.length}</span>
-      </h2>
+    <Section
+      title={
+        <>
+          {title} <span className="count">{mrs.length}</span>
+        </>
+      }
+      intro={intro}
+      label={title}
+      aside={<Pager page={page} total={mrs.length} onPage={setPage} />}
+    >
       {mrs.length === 0 ? (
         <p className="muted">{empty}</p>
       ) : (
-        <ul className="mr-list">
-          {shown.map((m) => {
-            const d = details[key(m)];
-            return (
-              <li key={key(m)}>
-                <span>
-                  {d && d !== "noaccess" ? (
-                    <a href={d.web_url} target="_blank" rel="noopener noreferrer">
-                      {d.title}
-                    </a>
-                  ) : (
-                    <span className="muted">{d === "noaccess" ? "You can't open this MR on GitLab" : "Loading…"}</span>
-                  )}{" "}
-                  <span className="muted">!{m.mr_iid}</span>
-                </span>
-                <span className="muted">{note(m)}</span>
-              </li>
-            );
-          })}
-          {mrs.length > SHOWN && <li className="muted">and {mrs.length - SHOWN} more</li>}
-        </ul>
+        <>
+          <ul className="mr-list">
+            {shown.map((m) => {
+              const d = details[key(m)];
+              return (
+                <li key={key(m)}>
+                  <span>
+                    <span className="muted iid">!{m.mr_iid}</span>{" "}
+                    {d && d !== "noaccess" ? (
+                      <a href={d.web_url} target="_blank" rel="noopener noreferrer">
+                        {d.title}
+                      </a>
+                    ) : (
+                      <span className="muted">{d === "noaccess" ? "You can't open this one on GitLab" : "Loading…"}</span>
+                    )}
+                  </span>
+                  <span className="muted small">{note(m)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
-    </section>
+    </Section>
   );
 }

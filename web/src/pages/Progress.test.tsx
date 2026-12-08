@@ -1,4 +1,5 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset, type ProgressReport } from "../api";
@@ -93,7 +94,7 @@ test("Progress lists everyone expected to label, with where each of them is", as
 
 test("Progress points at the MRs that need attention", async () => {
   show();
-  expect(await screen.findByText(/1 of 3 MRs has no labels yet/)).toBeTruthy();
+  expect(await screen.findByText(/2 of 3 have at least one label/)).toBeTruthy();
   const unlabeled = await screen.findByRole("region", { name: "No labels yet" });
   await waitFor(() => expect(within(unlabeled).getByText("Title 2")).toBeTruthy());
   expect(within(unlabeled).queryByText("Title 1")).toBeNull();
@@ -103,4 +104,34 @@ test("Progress points at the MRs that need attention", async () => {
   await waitFor(() => expect(within(blocked).getByText(/1 couldn't open/)).toBeTruthy());
   // Counts only: nobody's label is shown.
   expect(screen.queryByText("low")).toBeNull();
+});
+
+test("Progress pages long lists and asks GitLab only for the page on screen", async () => {
+  const many: ProgressReport = {
+    items: 60,
+    raters: [],
+    mrs: Array.from({ length: 60 }, (_, i) => ({ project_id: 42, mr_iid: i + 1, merge_sha: "abcdef1", labels: 0, skips: 0, no_access: 0 })),
+  };
+  vi.mocked(api.get).mockImplementation(async (path: string) => (path.endsWith("/progress") ? many : dataset));
+  show();
+  const unlabeled = await screen.findByRole("region", { name: "No labels yet" });
+  await waitFor(() => expect(within(unlabeled).getByText("Title 25")).toBeTruthy());
+  expect(within(unlabeled).queryByText("Title 26")).toBeNull();
+  expect(within(unlabeled).getByText("1–25 of 60")).toBeTruthy();
+  expect(vi.mocked(getMR).mock.calls.length).toBe(25);
+  await userEvent.setup().click(within(unlabeled).getByRole("button", { name: "Next page" }));
+  await waitFor(() => expect(within(unlabeled).getByText("Title 26")).toBeTruthy());
+  expect(within(unlabeled).getByText("26–50 of 60")).toBeTruthy();
+  expect(within(unlabeled).queryByText("Title 1")).toBeNull();
+  expect((within(unlabeled).getByRole("button", { name: "Previous page" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("Progress shows labeling so far as bars", async () => {
+  show();
+  const labeled = await screen.findByRole("progressbar", { name: "Merge requests with a label" });
+  expect(labeled.getAttribute("aria-valuenow")).toBe("2");
+  expect(labeled.getAttribute("aria-valuemax")).toBe("3");
+  const finished = await screen.findByRole("progressbar", { name: "People finished" });
+  await waitFor(() => expect(finished.getAttribute("aria-valuenow")).toBe("1"));
+  expect(finished.getAttribute("aria-valuemax")).toBe("3");
 });
