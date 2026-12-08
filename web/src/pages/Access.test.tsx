@@ -1,12 +1,12 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { listMyGroups, listMyProjects } from "../gitlab";
+import { listMyGroups, listMyProjects } from "../forge";
 import { SessionContext } from "../session";
 import Access from "./Access";
 
-vi.mock("../gitlab", async (orig) => ({
-  ...(await orig<typeof import("../gitlab")>()),
+vi.mock("../forge", async (orig) => ({
+  ...(await orig<typeof import("../forge")>()),
   listMyGroups: vi.fn(),
   listMyProjects: vi.fn(),
 }));

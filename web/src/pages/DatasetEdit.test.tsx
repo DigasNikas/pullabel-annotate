@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset } from "../api";
-import { getProject, getUser, GitLabError, listMembers, listMyGroups, listMyProjects } from "../gitlab";
+import { getProject, getUser, ForgeError, listMembers, listMyGroups, listMyProjects } from "../forge";
 import { SessionContext } from "../session";
 import DatasetEdit from "./DatasetEdit";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
-vi.mock("../gitlab", async (orig) => ({
-  ...(await orig<typeof import("../gitlab")>()),
+vi.mock("../forge", async (orig) => ({
+  ...(await orig<typeof import("../forge")>()),
   getProject: vi.fn(),
   listMyProjects: vi.fn(),
   listMyGroups: vi.fn(),
@@ -34,7 +34,7 @@ beforeEach(() => {
   );
   vi.mocked(getProject).mockImplementation(async (p) => {
     if (p === 42) return { id: 42, path_with_namespace: "acme/api", web_url: "" };
-    throw new GitLabError(404);
+    throw new ForgeError(404);
   });
   vi.mocked(getUser).mockResolvedValue({ id: 200, username: "uma" });
 });

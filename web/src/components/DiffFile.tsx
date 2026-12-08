@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { highlightLines, languageFor } from "../diff/highlight";
 import { contextAfter, contextBetween, parseDiff, sideBySide, stats, type Gap, type Hunk, type Line } from "../diff/parse";
-import { getRawFile, type FileDiff } from "../gitlab";
+import { getRawFile, type FileDiff } from "../forge";
 
 export type ViewMode = "unified" | "split";
 

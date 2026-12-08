@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset } from "../api";
-import { getProject, getUser, listMyGroups, listMyProjects } from "../gitlab";
+import { getProject, getUser, listMyGroups, listMyProjects } from "../forge";
 import Access from "../pages/Access";
 import DatasetEdit from "../pages/DatasetEdit";
 import Mine from "../pages/Mine";
@@ -12,8 +12,8 @@ import { SessionContext } from "../session";
 // Every page below the datasets list has a back link above its title.
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
-vi.mock("../gitlab", async (orig) => ({
-  ...(await orig<typeof import("../gitlab")>()),
+vi.mock("../forge", async (orig) => ({
+  ...(await orig<typeof import("../forge")>()),
   getProject: vi.fn(),
   getUser: vi.fn(),
   getMR: vi.fn(),

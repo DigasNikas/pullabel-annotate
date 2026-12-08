@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listMembers, listMyGroups, type UserRef } from "../gitlab";
+import { listMembers, listMyGroups, type UserRef } from "../forge";
 import { Picker, type Option } from "./Picker";
 import { Section } from "./Section";
 

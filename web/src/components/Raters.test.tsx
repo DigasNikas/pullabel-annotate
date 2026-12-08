@@ -2,12 +2,12 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { listMembers, listMyGroups } from "../gitlab";
+import { listMembers, listMyGroups } from "../forge";
 import type { Option } from "./Picker";
 import { Raters } from "./Raters";
 
-vi.mock("../gitlab", async (orig) => ({
-  ...(await orig<typeof import("../gitlab")>()),
+vi.mock("../forge", async (orig) => ({
+  ...(await orig<typeof import("../forge")>()),
   listMembers: vi.fn(),
   listMyGroups: vi.fn(),
 }));

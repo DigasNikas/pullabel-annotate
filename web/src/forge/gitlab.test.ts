@@ -3,7 +3,6 @@ import {
   getMR,
   getProject,
   getUser,
-  GitLabUnauthorized,
   listMergedMRs,
   listMyGroups,
   listMyProjects,
@@ -13,10 +12,10 @@ import {
   getMRDiscussions,
   getRawFile,
   listMembers,
-  setUnauthorizedHandler,
 } from "./gitlab";
+import { ForgeUnauthorized, setUnauthorizedHandler } from "./types";
 
-vi.mock("./config", () => ({
+vi.mock("../config", () => ({
   getConfig: async () => ({ forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false }),
 }));
 
@@ -105,11 +104,11 @@ test("getMR maps a single MR", async () => {
   expect(m).toMatchObject({ iid: 9, changes_count: "12", merge_sha: "sss1111", title: "MR 9" });
 });
 
-test("401 throws GitLabUnauthorized and calls the handler", async () => {
+test("401 throws ForgeUnauthorized and calls the handler", async () => {
   const handler = vi.fn();
   setUnauthorizedHandler(handler);
   vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 401 })));
-  await expect(getProject(42)).rejects.toBeInstanceOf(GitLabUnauthorized);
+  await expect(getProject(42)).rejects.toBeInstanceOf(ForgeUnauthorized);
   expect(handler).toHaveBeenCalledOnce();
 });
 
@@ -119,7 +118,7 @@ test("missing token is treated as unauthorized without calling GitLab", async ()
   setUnauthorizedHandler(handler);
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  await expect(getProject(42)).rejects.toBeInstanceOf(GitLabUnauthorized);
+  await expect(getProject(42)).rejects.toBeInstanceOf(ForgeUnauthorized);
   expect(handler).toHaveBeenCalledOnce();
   expect(fetchMock).not.toHaveBeenCalled();
 });

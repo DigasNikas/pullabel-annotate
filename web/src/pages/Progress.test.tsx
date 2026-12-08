@@ -3,12 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset, type ProgressReport } from "../api";
-import { getMR, getUser, listMembers, type MergedMR } from "../gitlab";
+import { getMR, getUser, listMembers, type MergedMR } from "../forge";
 import Progress from "./Progress";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
-vi.mock("../gitlab", async (orig) => ({
-  ...(await orig<typeof import("../gitlab")>()),
+vi.mock("../forge", async (orig) => ({
+  ...(await orig<typeof import("../forge")>()),
   getMR: vi.fn(),
   getUser: vi.fn(),
   listMembers: vi.fn(),

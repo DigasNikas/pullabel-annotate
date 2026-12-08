@@ -1,0 +1,72 @@
+// What every forge client returns, in the shapes the pages use. A forge's
+// own vocabulary (projects or repositories, MRs or PRs) is mapped to these.
+
+export class ForgeUnauthorized extends Error {
+  constructor() {
+    super("Your forge session expired");
+  }
+}
+
+export class ForgeError extends Error {
+  constructor(public status: number) {
+    super(`The forge returned ${status}`);
+  }
+}
+
+let onUnauthorized: () => void = () => {};
+
+// The signed-in shell registers this to send the user back through sign-in.
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+export function unauthorized(): never {
+  onUnauthorized();
+  throw new ForgeUnauthorized();
+}
+
+export type MergedMR = {
+  project_id: number;
+  iid: number;
+  title: string;
+  author: { id: number; username: string };
+  merged_at: string;
+  web_url: string;
+  merge_sha: string;
+  changes_count: string | null;
+  description?: string;
+  head_sha?: string; // the MR's last commit, which its diff shows
+};
+
+export type ProjectRef = { id: number; path_with_namespace: string; web_url: string };
+export type GroupRef = { id: number; full_path: string; web_url: string };
+export type UserRef = { id: number; username: string; name: string };
+
+export type MRFilter = { mergedAfter?: string; mergedBefore?: string; targetBranch?: string };
+
+// One file's change in an MR, as GitLab reports it. diff is a unified diff
+// without the file headers; too_large or collapsed mean GitLab left it out.
+export type FileDiff = {
+  old_path: string;
+  new_path: string;
+  diff: string;
+  new_file?: boolean;
+  renamed_file?: boolean;
+  deleted_file?: boolean;
+  too_large?: boolean;
+  collapsed?: boolean;
+  generated_file?: boolean;
+};
+
+export type Commit = { id: string; short_id: string; title: string; author_name: string; created_at: string; web_url: string };
+
+export type Note = {
+  id: number;
+  body: string;
+  author: { username: string };
+  created_at: string;
+  system: boolean;
+  resolved?: boolean;
+  position?: { new_path?: string; new_line?: number | null; old_path?: string; old_line?: number | null } | null;
+};
+export type Discussion = { id: string; notes: Note[] };

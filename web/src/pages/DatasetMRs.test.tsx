@@ -3,15 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset, type ItemRef } from "../api";
-import { getProject, getUser, listMembers, listMergedMRs, listMyGroups, listMyProjects, type MergedMR } from "../gitlab";
+import { getProject, getUser, listMembers, listMergedMRs, listMyGroups, listMyProjects, type MergedMR } from "../forge";
 import { SessionContext } from "../session";
 import DatasetEdit from "./DatasetEdit";
 
 // Finding MRs and adding them to a dataset, while creating it and while editing it.
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
-vi.mock("../gitlab", async (orig) => ({
-  ...(await orig<typeof import("../gitlab")>()),
+vi.mock("../forge", async (orig) => ({
+  ...(await orig<typeof import("../forge")>()),
   getProject: vi.fn(),
   getUser: vi.fn(),
   listMyProjects: vi.fn(),

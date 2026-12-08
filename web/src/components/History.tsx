@@ -1,7 +1,7 @@
 import { Section } from "./Section";
 import { useEffect, useState } from "react";
 import { api, type HistoryEntry, type Member } from "../api";
-import { getProject, getUser } from "../gitlab";
+import { getProject, getUser } from "../forge";
 
 // History tells the dataset's story: who created it, changed its labels,
 // projects and raters, and added MRs, and how those MRs were found. The

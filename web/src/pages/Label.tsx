@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { LabelDone } from "../components/LabelDone";
 import { api, ApiError, type Dataset, type ItemRef } from "../api";
-import { getMR, GitLabError, GitLabUnauthorized, type MergedMR } from "../gitlab";
+import { getMR, ForgeError, ForgeUnauthorized, type MergedMR } from "../forge";
 import { shortcutFor } from "../keys";
 
 type View =
@@ -208,8 +208,8 @@ export default function Label() {
         setView({ state: "ready", mr });
       },
       (e) => {
-        if (cancelled || e instanceof GitLabUnauthorized) return;
-        if (e instanceof GitLabError && (e.status === 403 || e.status === 404)) setView({ state: "noaccess" });
+        if (cancelled || e instanceof ForgeUnauthorized) return;
+        if (e instanceof ForgeError && (e.status === 403 || e.status === 404)) setView({ state: "noaccess" });
         else setView({ state: "error", message: String(e) });
       },
     );

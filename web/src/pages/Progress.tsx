@@ -5,7 +5,7 @@ import { BackLink } from "../components/BackLink";
 import { Bar } from "../components/Bar";
 import { pageOf, Pager } from "../components/Pager";
 import { Section } from "../components/Section";
-import { getMR, getUser, listMembers, type MergedMR } from "../gitlab";
+import { getMR, getUser, listMembers, type MergedMR } from "../forge";
 
 type Person = { id: number; username: string | null; listed: boolean };
 

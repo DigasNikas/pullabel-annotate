@@ -8,7 +8,7 @@ import { addMRs, MRFinder, type MRSelection } from "../components/MRFinder";
 import { Picker, type Option } from "../components/Picker";
 import { Raters } from "../components/Raters";
 import { Section } from "../components/Section";
-import { getProject, getUser, listMyProjects } from "../gitlab";
+import { getProject, getUser, listMyProjects } from "../forge";
 import { useTerms } from "../terms";
 
 // A label as it will be once saved. `saved` is how the server has it now

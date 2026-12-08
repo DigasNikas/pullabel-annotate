@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Answer, type Dataset } from "../api";
-import { getMR, type MergedMR } from "../gitlab";
+import { getMR, type MergedMR } from "../forge";
 
 const refKey = (a: { project_id: number; mr_iid: number }) => `${a.project_id}/${a.mr_iid}`;
 

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import App, { SignedIn } from "./App";
 import { api } from "./api";
-import { getProject } from "./gitlab";
+import { getProject } from "./forge";
 
 const startLogin = vi.fn(async () => {});
 vi.mock("./oauth", async (orig) => ({ ...(await orig<typeof import("./oauth")>()), startLogin: (...a: unknown[]) => startLogin(...(a as [])) }));
@@ -146,7 +146,8 @@ test("sign out ends the session, forgets the GitLab token and lands on the home 
   );
   await userEvent.setup().click(await screen.findByRole("button", { name: "Sign out" }));
   await screen.findByRole("link", { name: "Run it yourself" });
-  expect(screen.getByTestId("where").textContent).toBe("/");
+  // The router may commit the move to / a moment after the home page shows.
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/"));
   expect(fetchMock).toHaveBeenCalledWith("/api/session", expect.objectContaining({ method: "DELETE" }));
   expect(sessionStorage.getItem("pullabel.gitlab_token")).toBeNull();
   expect(startLogin).not.toHaveBeenCalled();

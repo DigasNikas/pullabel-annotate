@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, setUnauthenticatedHandler, Unauthenticated, type User } from "./api";
 import { getConfig, type Config } from "./config";
-import { setUnauthorizedHandler } from "./gitlab";
+import { setUnauthorizedHandler } from "./forge";
 import { clearGitlabToken, gitlabToken, startLogin } from "./oauth";
 import Access from "./pages/Access";
 import Callback from "./pages/Callback";

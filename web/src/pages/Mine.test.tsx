@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Answer, type Dataset } from "../api";
-import { getMR, type MergedMR } from "../gitlab";
+import { getMR, type MergedMR } from "../forge";
 import Mine from "./Mine";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
-vi.mock("../gitlab", async (orig) => ({ ...(await orig<typeof import("../gitlab")>()), getMR: vi.fn() }));
+vi.mock("../forge", async (orig) => ({ ...(await orig<typeof import("../forge")>()), getMR: vi.fn() }));
 
 const dataset: Dataset = {
   id: "d1",

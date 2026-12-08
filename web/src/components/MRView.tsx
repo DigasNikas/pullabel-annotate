@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getMRCommits, getMRDiffs, getMRDiscussions, type Commit, type Discussion, type FileDiff, type MergedMR } from "../gitlab";
+import { getMRCommits, getMRDiffs, getMRDiscussions, type Commit, type Discussion, type FileDiff, type MergedMR } from "../forge";
 import { DiffFile, fileStats, fileTitle, startsFolded, type ViewMode } from "./DiffFile";
 import { Markdown } from "./Markdown";
 

@@ -1,39 +1,19 @@
 // Browser-side GitLab client. MR data goes straight from GitLab to this page,
 // using the rater's own token, and is never sent to the Pullabel server.
-import { getConfig } from "./config";
-import { gitlabToken } from "./oauth";
-
-export class GitLabUnauthorized extends Error {
-  constructor() {
-    super("GitLab session expired");
-  }
-}
-
-export class GitLabError extends Error {
-  constructor(public status: number) {
-    super(`GitLab returned ${status}`);
-  }
-}
-
-let onUnauthorized: () => void = () => {};
-
-// The signed-in shell registers this to send the user back through sign-in.
-export function setUnauthorizedHandler(fn: () => void) {
-  onUnauthorized = fn;
-}
-
-export type MergedMR = {
-  project_id: number;
-  iid: number;
-  title: string;
-  author: { id: number; username: string };
-  merged_at: string;
-  web_url: string;
-  merge_sha: string;
-  changes_count: string | null;
-  description?: string;
-  head_sha?: string; // the MR's last commit, which its diff shows
-};
+import { getConfig } from "../config";
+import { gitlabToken } from "../oauth";
+import {
+  ForgeError,
+  unauthorized,
+  type Commit,
+  type Discussion,
+  type FileDiff,
+  type GroupRef,
+  type MergedMR,
+  type MRFilter,
+  type ProjectRef,
+  type UserRef,
+} from "./types";
 
 type RawMR = Omit<MergedMR, "merge_sha" | "changes_count" | "head_sha"> & {
   merge_commit_sha: string | null;
@@ -70,18 +50,12 @@ async function gl<T>(path: string, params?: Record<string, string>): Promise<T> 
 
 async function glFetch(path: string, params?: Record<string, string>): Promise<Response> {
   const token = gitlabToken();
-  if (!token) {
-    onUnauthorized();
-    throw new GitLabUnauthorized();
-  }
+  if (!token) unauthorized();
   const { forge_url } = await getConfig();
   const qs = params ? `?${new URLSearchParams(params)}` : "";
   const res = await fetch(`${forge_url}/api/v4${path}${qs}`, { headers: { Authorization: `Bearer ${token}` } });
-  if (res.status === 401) {
-    onUnauthorized();
-    throw new GitLabUnauthorized();
-  }
-  if (!res.ok) throw new GitLabError(res.status);
+  if (res.status === 401) unauthorized();
+  if (!res.ok) throw new ForgeError(res.status);
   return res;
 }
 
@@ -90,10 +64,6 @@ export function getProject(idOrPath: number | string) {
     `/projects/${encodeURIComponent(String(idOrPath))}`,
   );
 }
-
-export type ProjectRef = { id: number; path_with_namespace: string; web_url: string };
-export type GroupRef = { id: number; full_path: string; web_url: string };
-export type UserRef = { id: number; username: string; name: string };
 
 const LIST_LIMIT = "100";
 
@@ -128,8 +98,6 @@ export async function getUser(id: number): Promise<{ id: number; username: strin
   const u = await gl<{ id: number; username: string }>(`/users/${id}`);
   return { id: u.id, username: u.username };
 }
-
-export type MRFilter = { mergedAfter?: string; mergedBefore?: string; targetBranch?: string };
 
 const PER_PAGE = 100;
 
@@ -168,20 +136,6 @@ export async function getMR(projectId: number, iid: number): Promise<MergedMR> {
   return toMergedMR(await gl<RawMR>(`/projects/${projectId}/merge_requests/${iid}`));
 }
 
-// One file's change in an MR, as GitLab reports it. diff is a unified diff
-// without the file headers; too_large or collapsed mean GitLab left it out.
-export type FileDiff = {
-  old_path: string;
-  new_path: string;
-  diff: string;
-  new_file?: boolean;
-  renamed_file?: boolean;
-  deleted_file?: boolean;
-  too_large?: boolean;
-  collapsed?: boolean;
-  generated_file?: boolean;
-};
-
 const DIFF_PAGE = 50;
 
 // getMRDiffs returns every file's diff in an MR. GitLab before 15.7 has no
@@ -198,7 +152,7 @@ export async function getMRDiffs(projectId: number, iid: number): Promise<FileDi
       if (batch.length < DIFF_PAGE) return out;
     }
   } catch (e) {
-    if (!(e instanceof GitLabError && e.status === 404) || out.length) throw e;
+    if (!(e instanceof ForgeError && e.status === 404) || out.length) throw e;
     const r = await gl<{ changes: FileDiff[] }>(`/projects/${projectId}/merge_requests/${iid}/changes`);
     return r.changes;
   }
@@ -209,22 +163,9 @@ export async function getRawFile(projectId: number, path: string, ref: string): 
   return (await glFetch(`/projects/${projectId}/repository/files/${encodeURIComponent(path)}/raw`, { ref })).text();
 }
 
-export type Commit = { id: string; short_id: string; title: string; author_name: string; created_at: string; web_url: string };
-
 export function getMRCommits(projectId: number, iid: number): Promise<Commit[]> {
   return gl<Commit[]>(`/projects/${projectId}/merge_requests/${iid}/commits`, { per_page: "100" });
 }
-
-export type Note = {
-  id: number;
-  body: string;
-  author: { username: string };
-  created_at: string;
-  system: boolean;
-  resolved?: boolean;
-  position?: { new_path?: string; new_line?: number | null; old_path?: string; old_line?: number | null } | null;
-};
-export type Discussion = { id: string; notes: Note[] };
 
 // getMRDiscussions returns the MR's comment threads, without GitLab's
 // automatic notes ("added 1 commit", "approved this merge request").

@@ -3,12 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Answer, type Dataset, type ItemRef } from "../api";
-import { getMR, GitLabError, type MergedMR } from "../gitlab";
+import { getMR, ForgeError, type MergedMR } from "../forge";
 import { SessionContext } from "../session";
 import Label from "./Label";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
-vi.mock("../gitlab", async (orig) => ({ ...(await orig<typeof import("../gitlab")>()), getMR: vi.fn() }));
+vi.mock("../forge", async (orig) => ({ ...(await orig<typeof import("../forge")>()), getMR: vi.fn() }));
 
 const ME = 1;
 
@@ -143,7 +143,7 @@ test("Label asks for the queue without an exclude list", async () => {
 });
 
 test("Label shows access message on 403 from GitLab", async () => {
-  setup(dataset(), [[ref(1)]], { 1: new GitLabError(403) });
+  setup(dataset(), [[ref(1)]], { 1: new ForgeError(403) });
   await screen.findByText(/don't have access to this MR on GitLab/);
   expect(screen.queryByRole("button", { name: /low/ })).toBeNull();
   await userEvent.setup().click(screen.getByRole("button", { name: "Skip" }));

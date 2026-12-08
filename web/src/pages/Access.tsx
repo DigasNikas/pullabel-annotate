@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BackLink } from "../components/BackLink";
-import { listMyGroups, listMyProjects, type GroupRef, type ProjectRef } from "../gitlab";
+import { listMyGroups, listMyProjects, type GroupRef, type ProjectRef } from "../forge";
 import { useSession } from "../session";
 
 // Access shows who you're signed in as, on which forge, and the groups and

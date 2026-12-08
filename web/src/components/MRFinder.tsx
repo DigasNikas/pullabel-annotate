@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type ItemRef } from "../api";
-import { getProject, listMergedMRs, type MergedMR } from "../gitlab";
+import { getProject, listMergedMRs, type MergedMR } from "../forge";
 import { sampleAll, sampleRandom } from "../sampling";
 
 // The server takes up to 10,000 MRs per request; one request makes one
