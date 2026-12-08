@@ -1029,10 +1029,6 @@ a.button.big {
   flex-direction: column;
 }
 
-.home-forges li.planned {
-  opacity: 0.7;
-}
-
 @media (max-width: 860px) {
   .home-forges ul {
     grid-template-columns: 1fr;

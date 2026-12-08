@@ -202,7 +202,8 @@ test("a signed-out visitor at / sees the home page instead of being sent to GitL
   const forges = screen.getByRole("list", { name: "Forges" });
   expect(forges.textContent).toMatch(/GitLab\.com/);
   expect(forges.textContent).toMatch(/Self-managed GitLab/);
-  expect(forges.textContent).toMatch(/GitHub.*planned/);
+  expect(forges.textContent).toMatch(/GitHub\.com/);
+  expect(forges.textContent).toMatch(/GitHub Enterprise Server/);
   // Links to the source live in the footer only.
   const repoLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.includes("DigasNikas/pullabel-annotate"));
   expect(repoLinks).toHaveLength(1);

@@ -39,7 +39,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           <div className="home-hero-row">
             <p className="lede">
               Pullabel Annotate is open source and self-hosted. Your team labels merged merge requests blind, and you get
-              a dataset. It only needs read-only access to GitLab, and it never copies your code.
+              a dataset. It only needs read-only access to GitLab or GitHub, and it never copies your code.
             </p>
             <a className="button primary big" href="#self-host">
               Run it yourself
@@ -76,7 +76,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
         </section>
 
         <section className="home-forges">
-          <h2>Works with your GitLab</h2>
+          <h2>Works with your GitLab or GitHub</h2>
           <ul aria-label="Forges">
             <li>
               <GitlabLogo size={28} weight="fill" aria-hidden="true" />
@@ -92,11 +92,18 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
                 <span className="muted">Supported, on your own instance</span>
               </span>
             </li>
-            <li className="planned">
-              <GithubLogo size={28} aria-hidden="true" />
+            <li>
+              <GithubLogo size={28} weight="fill" aria-hidden="true" />
               <span>
-                <strong>GitHub</strong>
-                <span className="muted">Support is planned</span>
+                <strong>GitHub.com</strong>
+                <span className="muted">Supported, through a GitHub App</span>
+              </span>
+            </li>
+            <li>
+              <GithubLogo size={28} weight="regular" aria-hidden="true" />
+              <span>
+                <strong>GitHub Enterprise Server</strong>
+                <span className="muted">Supported, on your own instance</span>
               </span>
             </li>
           </ul>
@@ -131,9 +138,10 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
         <section className="home-privacy">
           <h2>A read-only token, nothing else</h2>
           <p className="muted">
-            Pullabel reads GitLab with each person's own read-only token (<code>read_api</code>), through an OAuth app or
-            a personal access token. No write access, no webhooks, no admin rights, no bot account. MR details go from
-            GitLab straight to the browser; the server keeps only references and labels.
+            Pullabel reads your forge with each person's own read-only token: <code>read_api</code> on GitLab, a GitHub
+            App with read-only permissions on GitHub, or a read-only personal access token. No write access, no
+            webhooks, no admin rights, no bot account. Merge request details go from the forge straight to the
+            browser; the server keeps only references and labels.
           </p>
           <div className="ledger">
             <div>
@@ -141,7 +149,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
               <ul>
                 <li>Dataset settings and labels</li>
                 <li>Project ID, MR number, merge commit</li>
-                <li>Each person's GitLab user ID and the label they chose</li>
+                <li>Each person's forge user ID and the label they chose</li>
                 <li>Each dataset's history: who changed what, and when</li>
               </ul>
             </div>
@@ -150,7 +158,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
               <ul>
                 <li>Code, diffs, file contents</li>
                 <li>MR titles, descriptions, comments</li>
-                <li>GitLab passwords or tokens</li>
+                <li>Forge passwords or tokens</li>
               </ul>
             </div>
           </div>
@@ -160,13 +168,13 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           <div>
             <h2>Run it yourself</h2>
             <p className="muted">
-              One small container serves the API and this web app. Point it at your GitLab and a Postgres you already run,
+              One small container serves the API and this web app. Point it at your GitLab or GitHub and a Postgres you already run,
               or use the bundled one. A Helm chart covers Kubernetes.
             </p>
             <p className="muted">
-              From GitLab it needs one thing: a non-confidential OAuth app with the <code>read_api</code> scope. To try it
-              first, skip the app and sign in with a read-only personal access token. The full setup guide is in the
-              project's README.
+              From GitLab it needs a non-confidential OAuth app with the <code>read_api</code> scope; from GitHub, a GitHub
+              App with read-only access to pull requests and contents. To try it first, skip the app and sign in with a
+              read-only personal access token. The full setup guide is in the project's README.
             </p>
           </div>
           <pre className="code" tabIndex={0}>

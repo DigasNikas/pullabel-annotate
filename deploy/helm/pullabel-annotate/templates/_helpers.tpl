@@ -35,10 +35,22 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default (printf "%s-db" (include "pullabel.fullname" .)) .Values.database.existingSecret -}}
 {{- end -}}
 
+{{/* Non-empty when a GitHub App signs people in, which needs its client secret. */}}
+{{- define "pullabel.githubApp" -}}
+{{- if and (eq (.Values.config.forge | default "gitlab") "github") .Values.config.forgeClientId -}}true{{- end -}}
+{{- end -}}
+
+{{- define "pullabel.forgeSecretName" -}}
+{{- default (printf "%s-forge" (include "pullabel.fullname" .)) .Values.config.forgeClientSecretExistingSecret -}}
+{{- end -}}
+
 {{/* Fails the render on settings that can't work. */}}
 {{- define "pullabel.validate" -}}
 {{- if and (not .Values.database.url) (not .Values.database.existingSecret) -}}
 {{- fail "set database.url or database.existingSecret" -}}
+{{- end -}}
+{{- if and (include "pullabel.githubApp" .) (not .Values.config.forgeClientSecret) (not .Values.config.forgeClientSecretExistingSecret) -}}
+{{- fail "a GitHub App needs config.forgeClientSecret or config.forgeClientSecretExistingSecret" -}}
 {{- end -}}
 {{- if and (not .Values.config.forgeClientId) (not .Values.config.allowTokenLogin) -}}
 {{- fail "set config.forgeClientId, or config.allowTokenLogin: true" -}}

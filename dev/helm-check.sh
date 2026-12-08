@@ -28,5 +28,13 @@ helm template t "$chart" -f ci-values.yaml --set database.url=sqlite:///data/p.d
 echo "ok   sqlite with 1 replica renders"
 helm template t "$chart" -f ci-values.yaml --set config.forgeClientId= --set config.allowTokenLogin=true | grep -A1 'name: ALLOW_TOKEN_LOGIN' | grep -q '"true"'
 echo "ok   token login without oauth app"
+expect_fail "github app without a client secret" "config.forgeClientSecret or config.forgeClientSecretExistingSecret" --set config.forge=github
+helm template t "$chart" -f ci-values.yaml --set config.forge=github --set config.forgeUrl= --set config.forgeClientSecret=shh > /tmp/gh.yaml
+grep -A1 'name: FORGE$' /tmp/gh.yaml | grep -q '"github"'
+grep -q 'FORGE_CLIENT_SECRET: "shh"' /tmp/gh.yaml
+grep -A3 'name: FORGE_CLIENT_SECRET' /tmp/gh.yaml | grep -q 'secretKeyRef'
+echo "ok   github app, its secret kept in a Secret, forge url optional"
+helm template t "$chart" -f ci-values.yaml --set config.forge=github --set config.forgeClientSecretExistingSecret=gh-app | grep -A3 'name: FORGE_CLIENT_SECRET' | grep -q 'name: gh-app'
+echo "ok   github app secret from an existing Secret"
 helm template t "$chart" -f ci-values.yaml --set image.digest=sha256:abc | grep -q 'image: "ghcr.io/digasnikas/pullabel-annotate@sha256:abc"'
 echo "ok   digest pinning"

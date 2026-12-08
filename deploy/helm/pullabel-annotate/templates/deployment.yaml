@@ -35,10 +35,23 @@ spec:
             - name: http
               containerPort: 8080
           env:
+            - name: FORGE
+              value: {{ .Values.config.forge | default "gitlab" | quote }}
             - name: FORGE_URL
+              {{- if eq (.Values.config.forge | default "gitlab") "github" }}
+              value: {{ .Values.config.forgeUrl | quote }}
+              {{- else }}
               value: {{ required "config.forgeUrl is required" .Values.config.forgeUrl | quote }}
+              {{- end }}
             - name: FORGE_CLIENT_ID
               value: {{ .Values.config.forgeClientId | quote }}
+            {{- if include "pullabel.githubApp" . }}
+            - name: FORGE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "pullabel.forgeSecretName" . }}
+                  key: FORGE_CLIENT_SECRET
+            {{- end }}
             - name: ALLOW_TOKEN_LOGIN
               value: {{ .Values.config.allowTokenLogin | toString | quote }}
             - name: PUBLIC_URL

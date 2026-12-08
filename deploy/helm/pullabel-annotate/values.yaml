@@ -11,16 +11,26 @@ image:
 imagePullSecrets: []
 
 config:
-  # Required. Your GitLab, e.g. https://gitlab.example.com
+  # gitlab or github. One forge per instance.
+  forge: gitlab
+  # Your GitLab (e.g. https://gitlab.example.com), required for GitLab. For
+  # GitHub, leave empty for github.com or set your GitHub Enterprise Server.
   forgeUrl: ""
-  # Application ID of a non-confidential GitLab OAuth app (scope read_api,
-  # redirect URI <publicUrl>/callback). Required unless allowTokenLogin is true.
+  # GitLab: application ID of a non-confidential OAuth app (scope read_api,
+  # redirect URI <publicUrl>/callback). GitHub: the GitHub App's client ID.
+  # Required unless allowTokenLogin is true.
   forgeClientId: ""
-  # Let people sign in by pasting a read_api personal access token.
+  # GitHub only: the GitHub App's client secret, kept in a Secret created by
+  # the chart. Or name your own Secret (key FORGE_CLIENT_SECRET).
+  forgeClientSecret: ""
+  forgeClientSecretExistingSecret: ""
+  # Let people sign in by pasting a read-only personal access token
+  # (GitLab: read_api; GitHub: fine-grained, read-only).
   allowTokenLogin: false
   # Required. Where people open Pullabel, e.g. https://pullabel.example.com
   publicUrl: ""
-  # Required. Comma-separated group paths allowed to sign in, or "*".
+  # Required. Comma-separated groups allowed to sign in, or "*". On GitHub,
+  # organizations and organization/team.
   allowedGroups: ""
   # Comma-separated usernames with access to every dataset.
   admins: ""
