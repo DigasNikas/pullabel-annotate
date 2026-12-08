@@ -1947,3 +1947,97 @@ a.back + h1 {
   font-family: var(--font);
   margin-right: 4px;
 }
+
+/* ---------- Dataset page: one panel per section ---------- */
+
+.dataset-page .panel {
+  margin: 0 0 16px;
+  padding: 18px 22px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-container);
+}
+
+.dataset-page .panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dataset-page .panel-head h2 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+.dataset-page .panel-head > :last-child:not(h2) {
+  margin-left: auto;
+}
+
+.dataset-page .panel-head + p.muted {
+  margin-top: 10px;
+}
+
+.dataset-page .panel > :first-child + label {
+  margin-top: 14px;
+}
+
+.dataset-page .panel > p:last-child,
+.dataset-page .panel > :last-child > p:last-child {
+  margin-bottom: 0;
+}
+
+.dataset-page .panel.danger {
+  border-color: color-mix(in srgb, var(--error) 35%, var(--line));
+}
+
+.dataset-page section.danger {
+  margin-top: 32px;
+}
+
+/* Finding MRs: Search, then Choose, inside the MRs panel. */
+.mr-finder .step {
+  margin: 16px 0 2px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.mr-finder .finder-filters label {
+  margin-top: 6px;
+}
+
+.mr-finder .finder-results {
+  margin-top: 16px;
+  padding-top: 2px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.mr-finder .finder-results > p:first-of-type {
+  margin-top: 8px;
+}
+
+.mrs .finder-add {
+  margin: 16px 0 0;
+}
+
+/* Save and Cancel stay in reach at the bottom of the screen. */
+.dataset-form > .form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin: 8px 0 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+/* The history table draws its own top rule. */
+.dataset-page .history .panel-head {
+  border-bottom: none;
+  padding-bottom: 2px;
+}

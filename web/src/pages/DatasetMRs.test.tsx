@@ -134,14 +134,14 @@ test("editing a dataset adds MRs with the search, for its history", async () => 
   vi.mocked(listMergedMRs).mockResolvedValue(mrs(50));
   renderAt("/datasets/d1/edit");
   const user = userEvent.setup();
-  expect(await screen.findByText(/This dataset has 3 MRs/)).toBeTruthy();
+  expect(await screen.findByText(/3 MRs in this dataset/)).toBeTruthy();
   await user.type(screen.getByLabelText("Merged after"), "2026-01-01");
   await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/50 merged MRs found/);
   current = { ...dataset, progress: { ...dataset.progress, items: 53 } };
   await user.click(screen.getByRole("button", { name: "Add 50 MRs" }));
   await screen.findByText(/Added 50 MRs/);
-  expect(await screen.findByText(/This dataset has 53 MRs/)).toBeTruthy();
+  expect(await screen.findByText(/53 MRs in this dataset/)).toBeTruthy();
   expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ mergedAfter: "2026-01-01" }));
   expect(itemCalls()).toHaveLength(1);
   expect((itemCalls()[0][2] as { search: unknown }).search).toEqual({

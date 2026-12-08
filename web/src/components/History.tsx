@@ -39,8 +39,10 @@ export function History({ datasetId }: { datasetId: string }) {
   }, [datasetId]);
 
   return (
-    <section className="history" aria-labelledby="history-title">
-      <h2 id="history-title">History</h2>
+    <section className="panel history" aria-labelledby="history-title">
+      <div className="panel-head">
+        <h2 id="history-title">History</h2>
+      </div>
       {error && <p className="error">{error}</p>}
       {!entries && !error && <p className="muted">Loading…</p>}
       {entries && entries.length === 0 && <p className="muted">No changes recorded yet.</p>}

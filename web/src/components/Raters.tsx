@@ -75,8 +75,8 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
   }
 
   return (
-    <section className="raters">
-      <div className="row spread">
+    <section className="panel raters">
+      <div className="panel-head">
         <h2>
           Raters <span className="muted">· {people(everyone.size)}</span>
         </h2>
