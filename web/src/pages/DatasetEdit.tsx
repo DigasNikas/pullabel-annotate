@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useTerms } from "../terms";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Dataset, type Member } from "../api";
@@ -23,6 +24,7 @@ export default function DatasetEdit() {
   const { id } = useParams();
   const navigate = useNavigate();
   const editing = Boolean(id);
+  const t = useTerms();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [name, setName] = useState("");
   const [projects, setProjects] = useState<Option[]>([]);
@@ -194,7 +196,7 @@ export default function DatasetEdit() {
         ) : (
           <section className="panel mrs">
             <div className="panel-head">
-              <h2>MRs</h2>
+              <h2>{t.title}</h2>
             </div>
             <p className="muted">
               Find the merged MRs to label now, or create the dataset empty and
@@ -373,6 +375,7 @@ function AddMRsSection({
   projects: FinderProject[];
   onChange: (d: Dataset) => void;
 }) {
+  const t = useTerms();
   const [selection, setSelection] = useState<MRSelection | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
@@ -400,14 +403,16 @@ function AddMRsSection({
   }
 
   return (
-    <section className="panel mrs" id="mrs" aria-label="MRs">
+    <section className="panel mrs" id="mrs" aria-label={t.title}>
       <div className="panel-head">
-        <h2>MRs</h2>
+        <h2>{t.title}</h2>
         <span className="muted">
           {n} {n === 1 ? "MR" : "MRs"} in this dataset
         </span>
       </div>
-      <p className="muted">Find more to add. MRs already in the dataset are left as they are.</p>
+      <p className="muted">
+        Find more to add. MRs already in the dataset are left as they are.
+      </p>
       <MRFinder key={round} projects={projects} onSelection={setSelection} />
       {selection && (
         <p className="finder-add">

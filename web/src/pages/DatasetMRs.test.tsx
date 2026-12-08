@@ -210,7 +210,7 @@ test("Enter in the MR search runs the search and doesn't save the dataset", asyn
 test("the MRs section comes right after the projects", async () => {
   renderAt("/datasets/new");
   const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent?.trim());
-  expect(headings.indexOf("MRs")).toBeLessThan(headings.findIndex((h) => h?.startsWith("Raters")));
+  expect(headings.indexOf("Merge requests")).toBeLessThan(headings.findIndex((h) => h?.startsWith("Raters")));
 });
 
 test("Cancel leaves without saving, while creating and while editing", async () => {

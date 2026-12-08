@@ -325,6 +325,6 @@ test("Label's done screen offers the progress view to whoever manages the datase
 
 test("Label says when a dataset has no MRs yet", async () => {
   setup(dataset({ can_manage: true, progress: { items: 0, mine: 0, raters: 1 } }), [[]], {});
-  await screen.findByText(/no MRs to label yet/);
+  await screen.findByText(/no merge requests to label yet/);
   expect(screen.getByRole("link", { name: "Add MRs" }).getAttribute("href")).toBe("/datasets/d1/edit#mrs");
 });

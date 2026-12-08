@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Answer, type Dataset } from "../api";
+import { useTerms } from "../terms";
 
 // LabelDone is what the labeling page shows once the rater has answered every
 // MR: a summary of their own answers (never anyone else's, labeling stays
@@ -8,6 +9,7 @@ import { api, type Answer, type Dataset } from "../api";
 export function LabelDone({ dataset, onUndo }: { dataset: Dataset; onUndo?: () => void }) {
   const [answers, setAnswers] = useState<Answer[] | null>(null);
   const items = dataset.progress.items;
+  const t = useTerms();
 
   useEffect(() => {
     if (items === 0) return;
@@ -17,7 +19,7 @@ export function LabelDone({ dataset, onUndo }: { dataset: Dataset; onUndo?: () =
   if (items === 0)
     return (
       <section className="card done">
-        <h2>This dataset has no MRs to label yet.</h2>
+        <h2>This dataset has no {t.long} to label yet.</h2>
         <p className="muted">
           {dataset.can_manage ? "Find and add merged MRs from the dataset's edit page." : "Its owner hasn't added any MRs yet."}
         </p>
