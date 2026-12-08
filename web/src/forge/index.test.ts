@@ -15,6 +15,6 @@ test("the forge client goes to the configured forge", async () => {
 });
 
 test("the forge client says so when the forge isn't supported", async () => {
-  vi.mocked(getConfig).mockResolvedValue({ forge: "gitea" as "gitlab", forge_url: "https://x", client_id: "", token_login: true });
+  vi.mocked(getConfig).mockResolvedValue({ forge: "gitea" as "github", forge_url: "https://x", client_id: "", token_login: true });
   await expect(getUser(1)).rejects.toThrow(/doesn't support the forge "gitea"/);
 });

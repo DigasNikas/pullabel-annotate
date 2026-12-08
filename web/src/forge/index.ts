@@ -2,6 +2,7 @@
 // forge this server is set up for. Data goes straight from the forge to this
 // page with the rater's own token and is never sent to the Pullabel server.
 import { getConfig } from "../config";
+import * as github from "./github";
 import * as gitlab from "./gitlab";
 import type { Commit, Discussion, FileDiff, GroupRef, MergedMR, MRFilter, ProjectRef, UserRef } from "./types";
 
@@ -21,7 +22,7 @@ export type ForgeClient = {
   getMRDiscussions(projectId: number, iid: number): Promise<Discussion[]>;
 };
 
-const clients: Record<string, ForgeClient> = { gitlab };
+const clients: Record<string, ForgeClient> = { gitlab, github };
 
 async function client(): Promise<ForgeClient> {
   const { forge } = await getConfig();
