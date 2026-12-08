@@ -9,26 +9,41 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/httpx"
 )
 
-// forgeOAuthRoutes finishes GitHub App sign-in for the browser: GitHub needs
-// the client secret to hand out tokens, and only the server has it. The
-// tokens go straight back to the browser and aren't stored or logged; the
-// browser then opens a session with POST /api/session, as on GitLab.
-func (s *server) forgeOAuthRoutes(mux *http.ServeMux) {
-	if s.cfg.Forge != "github" || s.cfg.ForgeClientID == "" || s.cfg.ForgeClientSecret == "" {
+// forgeSignInRoutes relays GitHub's device flow for the browser: GitHub's
+// sign-in endpoints can't be called from a web page. Only the app's client
+// ID is involved, no secret. Codes and tokens go straight back to the
+// browser and aren't stored or logged; the browser then opens a session with
+// POST /api/session, as on GitLab.
+func (s *server) forgeSignInRoutes(mux *http.ServeMux) {
+	if s.cfg.Forge != "github" || s.cfg.ForgeClientID == "" {
 		return
 	}
-	o := forge.NewGitHubOAuth(s.cfg.ForgeURL, s.cfg.ForgeClientID, s.cfg.ForgeClientSecret, nil)
-	mux.HandleFunc("POST /api/forge/token", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Code         string `json:"code"`
-			CodeVerifier string `json:"code_verifier"`
+	d := forge.NewGitHubDevice(s.cfg.ForgeURL, s.cfg.ForgeClientID, nil)
+	mux.HandleFunc("POST /api/forge/device", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		code, err := d.Start(r.Context())
+		if err != nil {
+			log.Printf("forge sign-in: device code: %v", err)
+			httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
+			return
 		}
-		if err := httpx.ReadJSON(r, &in); err != nil || in.Code == "" || in.CodeVerifier == "" {
+		httpx.WriteJSON(w, http.StatusOK, code)
+	})
+	mux.HandleFunc("POST /api/forge/device/token", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			DeviceCode string `json:"device_code"`
+		}
+		if err := httpx.ReadJSON(r, &in); err != nil || in.DeviceCode == "" {
 			httpx.WriteError(w, http.StatusBadRequest, "invalid")
 			return
 		}
-		// The redirect address is the server's own, never one from the request.
-		tok, err := o.Exchange(r.Context(), in.Code, in.CodeVerifier, s.cfg.PublicURL+"/callback")
+		tok, err := d.Poll(r.Context(), in.DeviceCode)
+		var pending forge.ErrPending
+		if errors.As(err, &pending) {
+			w.Header().Set("Cache-Control", "no-store")
+			httpx.WriteJSON(w, http.StatusAccepted, map[string]any{"status": "pending", "interval": pending.Interval})
+			return
+		}
 		writeToken(w, tok, err)
 	})
 	mux.HandleFunc("POST /api/forge/refresh", func(w http.ResponseWriter, r *http.Request) {
@@ -39,17 +54,19 @@ func (s *server) forgeOAuthRoutes(mux *http.ServeMux) {
 			httpx.WriteError(w, http.StatusBadRequest, "invalid")
 			return
 		}
-		tok, err := o.Refresh(r.Context(), in.RefreshToken)
+		tok, err := d.Refresh(r.Context(), in.RefreshToken)
 		writeToken(w, tok, err)
 	})
 }
 
+// writeToken answers with a token, GitHub's refusal code (expired_token,
+// access_denied, …) as a 400, or forge_unavailable.
 func writeToken(w http.ResponseWriter, tok forge.OAuthToken, err error) {
 	w.Header().Set("Cache-Control", "no-store")
 	var refused forge.ErrOAuth
 	switch {
 	case errors.As(err, &refused):
-		httpx.WriteError(w, http.StatusBadRequest, "sign_in_refused")
+		httpx.WriteError(w, http.StatusBadRequest, refused.Code)
 	case err != nil:
 		log.Printf("forge sign-in: %v", err)
 		httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")

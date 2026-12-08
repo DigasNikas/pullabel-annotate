@@ -104,8 +104,7 @@ func TestReadyz(t *testing.T) {
 	}
 }
 
-// On GitHub the browser talks to api.github.com, and the client secret, which
-// only the server uses, never reaches the page.
+// On GitHub the browser talks to api.github.com.
 func TestGitHubConfigAndCSP(t *testing.T) {
 	st, err := store.Open(context.Background(), "sqlite::memory:")
 	if err != nil {
@@ -114,7 +113,7 @@ func TestGitHubConfigAndCSP(t *testing.T) {
 	defer st.Close()
 	cfg := config.Config{
 		Forge: "github", ForgeURL: "https://github.com", ForgeAPIURL: "https://api.github.com",
-		ForgeClientID: "Iv1.abc", ForgeClientSecret: "very-secret", PublicURL: origin, AllowAll: true,
+		ForgeClientID: "Iv1.abc", PublicURL: origin, AllowAll: true,
 	}
 	ts := httptest.NewServer(NewServer(cfg, st, tokenIdP{}, nil))
 	defer ts.Close()
@@ -123,7 +122,7 @@ func TestGitHubConfigAndCSP(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := readBody(t, res)
-	if strings.Contains(body, "very-secret") || !strings.Contains(body, `"forge":"github"`) || !strings.Contains(body, `"api_url":"https://api.github.com"`) {
+	if !strings.Contains(body, `"forge":"github"`) || !strings.Contains(body, `"api_url":"https://api.github.com"`) {
 		t.Fatalf("config = %s", body)
 	}
 	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "connect-src 'self' https://github.com https://api.github.com;") {

@@ -2,47 +2,80 @@ package forge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
-func TestGitHubOAuthExchangeAndRefresh(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/login/oauth/access_token" || r.Method != "POST" || r.Header.Get("Accept") != "application/json" {
-			t.Errorf("%s %s accept=%q", r.Method, r.URL.Path, r.Header.Get("Accept"))
-		}
+// fakeGitHubLogin answers GitHub's device flow endpoints. It fails any
+// request that carries a client secret: device flow doesn't need one.
+func fakeGitHubLogin(t *testing.T) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
-		if r.Form.Get("client_id") != "Iv1.app" || r.Form.Get("client_secret") != "shh" {
-			t.Errorf("client = %q %q", r.Form.Get("client_id"), r.Form.Get("client_secret"))
+		if r.Method != "POST" || r.Header.Get("Accept") != "application/json" || r.Form.Get("client_id") != "Iv1.app" {
+			t.Errorf("%s %s accept=%q form=%v", r.Method, r.URL.Path, r.Header.Get("Accept"), r.Form)
 		}
-		switch {
-		case r.Form.Get("code") == "good":
-			if r.Form.Get("code_verifier") != "v" || r.Form.Get("redirect_uri") != "https://pullabel.example.com/callback" {
-				t.Errorf("form = %v", r.Form)
+		if r.Form.Has("client_secret") {
+			t.Errorf("a client secret was sent to %s", r.URL.Path)
+		}
+		switch r.URL.Path {
+		case "/login/device/code":
+			fmt.Fprint(w, `{"device_code":"dev123","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}`)
+		case "/login/oauth/access_token":
+			switch {
+			case r.Form.Get("grant_type") == "urn:ietf:params:oauth:grant-type:device_code" && r.Form.Get("device_code") == "approved":
+				fmt.Fprint(w, `{"access_token":"ghu_a","refresh_token":"ghr_r","expires_in":28800}`)
+			case r.Form.Get("device_code") == "waiting":
+				fmt.Fprint(w, `{"error":"authorization_pending"}`)
+			case r.Form.Get("device_code") == "fast":
+				fmt.Fprint(w, `{"error":"slow_down","interval":10}`)
+			case r.Form.Get("device_code") == "old":
+				fmt.Fprint(w, `{"error":"expired_token","error_description":"This 'device_code' has expired."}`)
+			case r.Form.Get("grant_type") == "refresh_token" && r.Form.Get("refresh_token") == "ghr_r":
+				fmt.Fprint(w, `{"access_token":"ghu_b","refresh_token":"ghr_s","expires_in":28800}`)
+			default:
+				fmt.Fprint(w, `{"error":"bad_refresh_token","error_description":"The refresh token passed is incorrect or expired."}`)
 			}
-			fmt.Fprint(w, `{"access_token":"ghu_a","refresh_token":"ghr_r","expires_in":28800,"token_type":"bearer"}`)
-		case r.Form.Get("grant_type") == "refresh_token" && r.Form.Get("refresh_token") == "ghr_r":
-			fmt.Fprint(w, `{"access_token":"ghu_b","refresh_token":"ghr_s","expires_in":28800}`)
 		default:
-			// GitHub reports OAuth errors with status 200.
-			fmt.Fprint(w, `{"error":"bad_verification_code","error_description":"The code passed is incorrect or expired."}`)
+			w.WriteHeader(404)
 		}
 	}))
+}
+
+func TestGitHubDeviceFlow(t *testing.T) {
+	srv := fakeGitHubLogin(t)
 	defer srv.Close()
-	o := NewGitHubOAuth(srv.URL, "Iv1.app", "shh", srv.Client())
+	d := NewGitHubDevice(srv.URL, "Iv1.app", srv.Client())
 	ctx := context.Background()
 
-	tok, err := o.Exchange(ctx, "good", "v", "https://pullabel.example.com/callback")
-	if err != nil || tok.AccessToken != "ghu_a" || tok.RefreshToken != "ghr_r" || tok.ExpiresIn != 28800 {
-		t.Fatalf("exchange = %+v, %v", tok, err)
+	code, err := d.Start(ctx)
+	if err != nil || code.DeviceCode != "dev123" || code.UserCode != "WDJB-MJHT" || code.VerificationURI != "https://github.com/login/device" || code.Interval != 5 || code.ExpiresIn != 900 {
+		t.Fatalf("start = %+v, %v", code, err)
 	}
-	tok, err = o.Refresh(ctx, "ghr_r")
+
+	tok, err := d.Poll(ctx, "approved")
+	if err != nil || tok.AccessToken != "ghu_a" || tok.RefreshToken != "ghr_r" {
+		t.Fatalf("approved = %+v, %v", tok, err)
+	}
+	var pending ErrPending
+	if _, err := d.Poll(ctx, "waiting"); !errors.As(err, &pending) || pending.Interval != 0 {
+		t.Fatalf("waiting: %v", err)
+	}
+	if _, err := d.Poll(ctx, "fast"); !errors.As(err, &pending) || pending.Interval != 10 {
+		t.Fatalf("slow down: %v", err)
+	}
+	var refused ErrOAuth
+	if _, err := d.Poll(ctx, "old"); !errors.As(err, &refused) || refused.Code != "expired_token" {
+		t.Fatalf("expired: %v", err)
+	}
+
+	tok, err = d.Refresh(ctx, "ghr_r")
 	if err != nil || tok.AccessToken != "ghu_b" || tok.RefreshToken != "ghr_s" {
 		t.Fatalf("refresh = %+v, %v", tok, err)
 	}
-	if _, err := o.Exchange(ctx, "stale", "v", "x"); err == nil || err.Error() != "The code passed is incorrect or expired." {
-		t.Fatalf("bad code: %v", err)
+	if _, err := d.Refresh(ctx, "nope"); !errors.As(err, &refused) {
+		t.Fatalf("bad refresh: %v", err)
 	}
 }

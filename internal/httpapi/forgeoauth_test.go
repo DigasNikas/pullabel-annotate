@@ -21,7 +21,7 @@ func githubServer(t *testing.T, forgeURL string) *httptest.Server {
 	t.Cleanup(func() { st.Close() })
 	cfg := config.Config{
 		Forge: "github", ForgeURL: forgeURL, ForgeAPIURL: forgeURL + "/api/v3",
-		ForgeClientID: "Iv1.app", ForgeClientSecret: "shh", PublicURL: origin, AllowAll: true,
+		ForgeClientID: "Iv1.app", PublicURL: origin, AllowAll: true,
 	}
 	ts := httptest.NewServer(NewServer(cfg, st, tokenIdP{}, nil))
 	t.Cleanup(ts.Close)
@@ -40,43 +40,60 @@ func post(t *testing.T, url, body string) (int, string, http.Header) {
 	return res.StatusCode, readBody(t, res), res.Header
 }
 
-func TestForgeTokenExchange(t *testing.T) {
+// The server relays GitHub's device flow, which a page can't call itself,
+// and needs only the app's client ID for it.
+func TestForgeDeviceSignIn(t *testing.T) {
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
+		if r.Form.Has("client_secret") {
+			t.Errorf("client secret sent")
+		}
 		switch {
-		case r.Form.Get("code") == "good" && r.Form.Get("redirect_uri") == origin+"/callback":
+		case r.URL.Path == "/login/device/code":
+			fmt.Fprint(w, `{"device_code":"dev123","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}`)
+		case r.Form.Get("device_code") == "approved":
 			fmt.Fprint(w, `{"access_token":"ghu_a","refresh_token":"ghr_r","expires_in":28800}`)
+		case r.Form.Get("device_code") == "dev123":
+			fmt.Fprint(w, `{"error":"authorization_pending"}`)
+		case r.Form.Get("device_code") == "old":
+			fmt.Fprint(w, `{"error":"expired_token"}`)
 		case r.Form.Get("refresh_token") == "ghr_r":
 			fmt.Fprint(w, `{"access_token":"ghu_b","refresh_token":"ghr_s","expires_in":28800}`)
 		default:
-			fmt.Fprint(w, `{"error":"bad_verification_code"}`)
+			fmt.Fprint(w, `{"error":"bad_refresh_token"}`)
 		}
 	}))
 	defer gh.Close()
 	ts := githubServer(t, gh.URL)
 
-	code, body, h := post(t, ts.URL+"/api/forge/token", `{"code":"good","code_verifier":"v"}`)
-	if code != 200 || !strings.Contains(body, `"access_token":"ghu_a"`) || !strings.Contains(body, `"refresh_token":"ghr_r"`) {
-		t.Fatalf("exchange: %d %s", code, body)
+	code, body, h := post(t, ts.URL+"/api/forge/device", `{}`)
+	if code != 200 || !strings.Contains(body, `"user_code":"WDJB-MJHT"`) || !strings.Contains(body, `"device_code":"dev123"`) || !strings.Contains(body, `"interval":5`) {
+		t.Fatalf("start: %d %s", code, body)
 	}
 	if h.Get("Cache-Control") != "no-store" {
 		t.Errorf("Cache-Control = %q", h.Get("Cache-Control"))
 	}
+	if code, body, _ := post(t, ts.URL+"/api/forge/device/token", `{"device_code":"dev123"}`); code != 202 || !strings.Contains(body, `"pending"`) {
+		t.Fatalf("pending: %d %s", code, body)
+	}
+	if code, body, _ := post(t, ts.URL+"/api/forge/device/token", `{"device_code":"approved"}`); code != 200 || !strings.Contains(body, `"access_token":"ghu_a"`) {
+		t.Fatalf("approved: %d %s", code, body)
+	}
+	if code, body, _ := post(t, ts.URL+"/api/forge/device/token", `{"device_code":"old"}`); code != 400 || !strings.Contains(body, `"expired_token"`) {
+		t.Fatalf("expired: %d %s", code, body)
+	}
 	if code, body, _ := post(t, ts.URL+"/api/forge/refresh", `{"refresh_token":"ghr_r"}`); code != 200 || !strings.Contains(body, "ghu_b") {
 		t.Fatalf("refresh: %d %s", code, body)
 	}
-	if code, body, _ := post(t, ts.URL+"/api/forge/token", `{"code":"stale","code_verifier":"v"}`); code != 400 || !strings.Contains(body, "sign_in_refused") {
-		t.Fatalf("refused: %d %s", code, body)
-	}
-	if code, _, _ := post(t, ts.URL+"/api/forge/token", `{"code":"good","code_verifier":"v","redirect_uri":"https://evil.example"}`); code != 400 {
-		t.Fatalf("a redirect address from the request must be rejected: %d", code)
+	if code, _, _ := post(t, ts.URL+"/api/forge/refresh", `{"refresh_token":"nope"}`); code != 400 {
+		t.Fatalf("bad refresh: %d", code)
 	}
 }
 
-// GitLab signs in from the browser alone; the exchange doesn't exist there.
-func TestForgeTokenExchangeOnlyOnGitHub(t *testing.T) {
+// GitLab signs in from the browser alone; the relay doesn't exist there.
+func TestForgeDeviceSignInOnlyOnGitHub(t *testing.T) {
 	ts, _, _ := newTestServer(t)
-	if code, _, _ := post(t, ts.URL+"/api/forge/token", `{"code":"good","code_verifier":"v"}`); code != 404 {
+	if code, _, _ := post(t, ts.URL+"/api/forge/device", `{}`); code != 404 {
 		t.Fatalf("status %d", code)
 	}
 }

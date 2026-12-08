@@ -34,7 +34,7 @@ func NewServer(cfg config.Config, st *store.Store, idp forge.IdentityProvider, u
 	mux.HandleFunc("GET /readyz", s.readyz)
 	mux.HandleFunc("GET /api/config", s.config)
 	mux.HandleFunc("POST /api/session", s.auth.Login)
-	s.forgeOAuthRoutes(mux)
+	s.forgeSignInRoutes(mux)
 	mux.Handle("DELETE /api/session", req(http.HandlerFunc(s.auth.Logout)))
 	mux.Handle("GET /api/me", req(http.HandlerFunc(s.auth.Me)))
 	s.routes(mux, req)

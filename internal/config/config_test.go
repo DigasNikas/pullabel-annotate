@@ -142,16 +142,12 @@ func TestLoadForge(t *testing.T) {
 	gh := validEnv()
 	gh["FORGE"] = "GitHub"
 	delete(gh, "FORGE_URL")
-	gh["FORGE_CLIENT_SECRET"] = "s3cret"
 	c, err = Load(env(gh))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.Forge != "github" || c.ForgeURL != "https://github.com" || c.ForgeAPIURL != "https://api.github.com" || c.GroupsInherit() {
 		t.Fatalf("github.com: %+v", c)
-	}
-	if c.ForgeClientSecret != "s3cret" {
-		t.Errorf("secret not loaded")
 	}
 
 	gh["FORGE_URL"] = "https://ghe.acme.com/"
@@ -160,10 +156,6 @@ func TestLoadForge(t *testing.T) {
 		t.Fatalf("enterprise: %+v %v", c, err)
 	}
 
-	delete(gh, "FORGE_CLIENT_SECRET")
-	if _, err := Load(env(gh)); err == nil || !strings.Contains(err.Error(), "FORGE_CLIENT_SECRET") {
-		t.Fatalf("github without a client secret: %v", err)
-	}
 	gh["ALLOW_TOKEN_LOGIN"] = "true"
 	delete(gh, "FORGE_CLIENT_ID")
 	if _, err := Load(env(gh)); err != nil {
