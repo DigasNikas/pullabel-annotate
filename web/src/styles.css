@@ -2336,3 +2336,29 @@ main:has(.dataset-page) {
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+/* GitHub device sign-in: the code to type on GitHub. */
+.signin .device {
+  margin-bottom: 24px;
+}
+
+.signin .device-code {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+
+.signin .device-code code {
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  padding: 8px 14px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+
+.signin .device .link {
+  margin-top: 4px;
+}

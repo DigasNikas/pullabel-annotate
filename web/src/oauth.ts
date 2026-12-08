@@ -1,11 +1,11 @@
-// Forge sign-in: OAuth 2.0 + PKCE, or (when the server allows it) a pasted
-// read-only personal access token. On GitLab it's done entirely in the
-// browser. GitHub won't give a token for a code without the app's client
-// secret, so there the Pullabel server makes that one exchange (and later
-// refreshes) and passes the tokens straight back. Either way the token lives
-// in sessionStorage only and is handed to the Pullabel server once, so it can
+// Forge sign-in, or (when the server allows it) a pasted read-only personal
+// access token. GitLab: OAuth 2.0 + PKCE, entirely in the browser. GitHub:
+// the device flow, where GitHub shows a short code to approve and needs no
+// client secret; its endpoints can't be called from a page, so the Pullabel
+// server relays them and keeps nothing. Either way the token lives in
+// sessionStorage only and is handed to the Pullabel server once, so it can
 // look up who you are.
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { Config } from "./config";
 
 const VERIFIER = "pullabel.pkce_verifier";
@@ -41,7 +41,7 @@ export async function startLogin(
   returnTo: string,
   redirect: (url: string) => void = (url) => location.assign(url),
 ): Promise<void> {
-  if (cfg.token_login) {
+  if (cfg.token_login || cfg.forge === "github") {
     sessionStorage.setItem(RETURN_TO, returnTo);
     redirect("/signin");
     return;
@@ -67,11 +67,6 @@ export async function startOAuth(
     code_challenge: await challengeFor(verifier),
     code_challenge_method: "S256",
   });
-  if (cfg.forge === "github") {
-    // A GitHub App's read-only permissions are set on the app, not asked for here.
-    redirect(`${cfg.forge_url}/login/oauth/authorize?${params}`);
-    return;
-  }
   params.set("scope", "read_api");
   redirect(`${cfg.forge_url}/oauth/authorize?${params}`);
 }
@@ -81,38 +76,76 @@ type Tokens = { access_token: string; refresh_token?: string };
 // completeLogin finishes the redirect from the forge and returns where to go next.
 export async function completeLogin(cfg: Config, search: string): Promise<string> {
   const q = new URLSearchParams(search);
-  const forgeName = cfg.forge === "github" ? "GitHub" : "GitLab";
-  if (q.get("error")) throw new Error(`${forgeName} sign-in failed: ${q.get("error_description") ?? q.get("error")}`);
+  if (q.get("error")) throw new Error(`GitLab sign-in failed: ${q.get("error_description") ?? q.get("error")}`);
   const verifier = sessionStorage.getItem(VERIFIER);
   const state = sessionStorage.getItem(STATE);
   if (!verifier || !state || q.get("state") !== state) throw new Error("Sign-in state mismatch. Please try again.");
 
-  let tokens: Tokens;
-  if (cfg.forge === "github") {
-    tokens = await api.send<Tokens>("POST", "/api/forge/token", { code: q.get("code") ?? "", code_verifier: verifier });
-  } else {
-    const res = await fetch(`${cfg.forge_url}/oauth/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: cfg.client_id,
-        code: q.get("code") ?? "",
-        grant_type: "authorization_code",
-        redirect_uri: redirectURI(),
-        code_verifier: verifier,
-      }).toString(),
-    });
-    if (!res.ok) throw new Error(`GitLab token exchange failed (${res.status})`);
-    tokens = (await res.json()) as Tokens;
-  }
-  // Keep the token only once the server has accepted it, as loginWithToken does.
-  await api.send("POST", "/api/session", { access_token: tokens.access_token });
-  sessionStorage.setItem(TOKEN, tokens.access_token);
-  if (tokens.refresh_token) sessionStorage.setItem(REFRESH, tokens.refresh_token);
+  const res = await fetch(`${cfg.forge_url}/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: cfg.client_id,
+      code: q.get("code") ?? "",
+      grant_type: "authorization_code",
+      redirect_uri: redirectURI(),
+      code_verifier: verifier,
+    }).toString(),
+  });
+  if (!res.ok) throw new Error(`GitLab token exchange failed (${res.status})`);
+  await keep((await res.json()) as Tokens);
 
   const returnTo = sessionStorage.getItem(RETURN_TO) || "/";
   for (const k of [VERIFIER, STATE, RETURN_TO]) sessionStorage.removeItem(k);
   return returnTo;
+}
+
+// keep opens a session with a forge token, and keeps the token (and any
+// refresh token) only once the server has accepted it.
+async function keep(tokens: Tokens): Promise<void> {
+  await api.send("POST", "/api/session", { access_token: tokens.access_token });
+  sessionStorage.setItem(TOKEN, tokens.access_token);
+  if (tokens.refresh_token) sessionStorage.setItem(REFRESH, tokens.refresh_token);
+}
+
+export type DeviceCode = { device_code: string; user_code: string; verification_uri: string; expires_in: number; interval: number };
+
+// startDeviceSignIn asks GitHub, through the server, for a code the user
+// approves at verification_uri.
+export function startDeviceSignIn(): Promise<DeviceCode> {
+  return api.send<DeviceCode>("POST", "/api/forge/device", {});
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+// finishDeviceSignIn checks every few seconds whether the user approved the
+// code, as GitHub asks, then opens a session and returns where to go next.
+export async function finishDeviceSignIn(
+  code: DeviceCode,
+  opts: { wait?: (ms: number) => Promise<void>; signal?: AbortSignal } = {},
+): Promise<string> {
+  const wait = opts.wait ?? sleep;
+  let interval = Math.max(code.interval, 1);
+  const deadline = Date.now() + code.expires_in * 1000;
+  for (;;) {
+    await wait(interval * 1000);
+    if (opts.signal?.aborted) throw new Error("Sign-in cancelled.");
+    if (Date.now() > deadline) throw new Error("The code expired before it was approved. Start again for a new one.");
+    let answer: Tokens & { status?: string; interval?: number };
+    try {
+      answer = await api.send("POST", "/api/forge/device/token", { device_code: code.device_code });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "expired_token") throw new Error("The code expired before it was approved. Start again for a new one.");
+      if (e instanceof ApiError && e.code === "access_denied") throw new Error("The sign-in was declined on GitHub.");
+      throw e;
+    }
+    if (answer.status === "pending") {
+      if (answer.interval) interval = answer.interval;
+      continue;
+    }
+    await keep(answer);
+    return takeReturnTo();
+  }
 }
 
 // loginWithToken opens a session with a pasted personal access token and

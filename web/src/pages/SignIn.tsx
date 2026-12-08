@@ -1,22 +1,54 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { getConfig, type Config } from "../config";
-import { loginWithToken, returnToAfterSignIn, startOAuth } from "../oauth";
+import { finishDeviceSignIn, loginWithToken, returnToAfterSignIn, startDeviceSignIn, startOAuth, type DeviceCode } from "../oauth";
 import { explainSignInError } from "../signinErrors";
 import { terms } from "../terms";
 
-// SignIn is shown when the server allows personal access token sign-in. It
-// also offers OAuth when an OAuth app is configured.
+// SignIn offers the forge's app sign-in when one is configured, and pasting a
+// personal access token when the server allows it. On GitHub the app sign-in
+// is a device code: the page shows it, the user approves it on GitHub, and
+// the page notices by itself.
 export default function SignIn() {
   const navigate = useNavigate();
   const [cfg, setCfg] = useState<Config | null>(null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [device, setDevice] = useState<DeviceCode | null>(null);
+  const [copied, setCopied] = useState(false);
+  const stop = useRef<AbortController | null>(null);
 
   useEffect(() => {
     getConfig().then(setCfg, (e) => setError(String(e)));
+    return () => stop.current?.abort();
   }, []);
+
+  async function signInWithDevice() {
+    setError(null);
+    stop.current?.abort();
+    const ctrl = new AbortController();
+    stop.current = ctrl;
+    try {
+      const code = await startDeviceSignIn();
+      setDevice(code);
+      navigate(await finishDeviceSignIn(code, { signal: ctrl.signal }), { replace: true });
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+      setDevice(null);
+      setError(explainSignInError(err, cfg?.forge));
+    }
+  }
+
+  function cancelDevice() {
+    stop.current?.abort();
+    setDevice(null);
+  }
+
+  async function copyCode(code: string) {
+    await navigator.clipboard?.writeText(code).catch(() => {});
+    setCopied(true);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -42,14 +74,39 @@ export default function SignIn() {
   return (
     <main className="signin">
       <h1>Sign in to Pullabel Annotate</h1>
-      {cfg.client_id && (
+      {device ? (
+        <section className="device" aria-label="Approve on GitHub">
+          <p>Enter this code on GitHub to sign in:</p>
+          <p className="device-code">
+            <code>{device.user_code}</code>
+            <button type="button" onClick={() => copyCode(device.user_code)}>
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </p>
+          <a className="button primary wide" href={device.verification_uri} target="_blank" rel="noopener noreferrer">
+            Open GitHub to approve
+          </a>
+          <p className="muted small" role="status">
+            Waiting for you to approve it on GitHub. This page signs you in by itself.
+          </p>
+          <button type="button" className="link" onClick={cancelDevice}>
+            Cancel
+          </button>
+        </section>
+      ) : null}
+      {cfg.client_id && !device && (
         <>
-          <button type="button" className="primary wide" onClick={() => startOAuth(cfg, returnToAfterSignIn())}>
+          <button
+            type="button"
+            className="primary wide"
+            onClick={() => (github ? signInWithDevice() : startOAuth(cfg, returnToAfterSignIn()))}
+          >
             Sign in with {t.name}
           </button>
-          <p className="or muted">or paste a personal access token</p>
+          {cfg.token_login && <p className="or muted">or paste a personal access token</p>}
         </>
       )}
+      {cfg.token_login && !device && (
       <form onSubmit={submit}>
         <label htmlFor="pat">Personal access token</label>
         <input
@@ -84,6 +141,8 @@ export default function SignIn() {
           Sign in with token
         </button>
       </form>
+      )}
+      {!cfg.token_login && error && <p className="error">{error}</p>}
     </main>
   );
 }

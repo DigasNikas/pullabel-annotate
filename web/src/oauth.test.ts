@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { challengeFor, completeLogin, forgeToken, loginWithToken, refreshForgeToken, startLogin } from "./oauth";
+import {
+  challengeFor,
+  completeLogin,
+  finishDeviceSignIn,
+  forgeToken,
+  loginWithToken,
+  refreshForgeToken,
+  startDeviceSignIn,
+  startLogin,
+} from "./oauth";
 
 const cfg = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "client-1", token_login: false };
 
@@ -143,33 +152,60 @@ describe("token sign-in", () => {
 
 describe("oauth on GitHub", () => {
   const gh = { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: false };
+  const code = { device_code: "dev123", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 };
 
-  test("startLogin sends the browser to GitHub's authorize page, with PKCE and no scope", async () => {
+  test("startLogin goes to Pullabel's sign-in page, where GitHub's device code is shown", async () => {
     let target = "";
     await startLogin(gh, "/datasets/abc", (url) => (target = url));
-    const u = new URL(target);
-    expect(u.origin + u.pathname).toBe("https://github.com/login/oauth/authorize");
-    expect(u.searchParams.get("client_id")).toBe("Iv1.app");
-    expect(u.searchParams.get("code_challenge_method")).toBe("S256");
-    expect(u.searchParams.get("scope")).toBeNull(); // a GitHub App's permissions are set on the app
+    expect(target).toBe("/signin");
+    expect(sessionStorage.getItem("pullabel.return_to")).toBe("/datasets/abc");
   });
 
-  test("completeLogin has the server trade the code, keeps the refresh token and opens a session", async () => {
-    await startLogin(gh, "/datasets/abc", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
-    const verifier = sessionStorage.getItem("pullabel.pkce_verifier");
+  test("device sign-in waits for approval, slows down when asked, then opens a session", async () => {
+    sessionStorage.setItem("pullabel.return_to", "/datasets/abc");
+    const answers = [
+      jsonResponse({ status: "pending", interval: 0 }, 202),
+      jsonResponse({ status: "pending", interval: 10 }, 202),
+      jsonResponse({ access_token: "ghu_a", refresh_token: "ghr_r", expires_in: 28800 }),
+    ];
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === "/api/forge/token") {
-        expect(JSON.parse(String(init?.body))).toEqual({ code: "thecode", code_verifier: verifier });
-        return jsonResponse({ access_token: "ghu_a", refresh_token: "ghr_r", expires_in: 28800 });
+      if (url === "/api/forge/device") return jsonResponse(code);
+      if (url === "/api/forge/device/token") {
+        expect(JSON.parse(String(init?.body))).toEqual({ device_code: "dev123" });
+        return answers.shift()!;
       }
-      if (url === "/api/session") return jsonResponse({ user: { id: 1, username: "octo", admin: false } });
+      if (url === "/api/session") {
+        expect(JSON.parse(String(init?.body))).toEqual({ access_token: "ghu_a" });
+        return jsonResponse({ user: { id: 1, username: "octo", admin: false } });
+      }
       throw new Error(`unexpected ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    expect(await completeLogin(gh, `?code=thecode&state=${state}`)).toBe("/datasets/abc");
+    const waits: number[] = [];
+    const started = await startDeviceSignIn();
+    expect(started.user_code).toBe("WDJB-MJHT");
+    const returnTo = await finishDeviceSignIn(started, { wait: async (ms) => void waits.push(ms) });
+    expect(returnTo).toBe("/datasets/abc");
+    expect(waits).toEqual([5000, 5000, 10000]);
     expect(forgeToken()).toBe("ghu_a");
     expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("ghr_r");
+  });
+
+  test("device sign-in says so when the code expired or was declined", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "expired_token" }, 400)));
+    await expect(finishDeviceSignIn(code, { wait: async () => {} })).rejects.toThrow(/code expired/);
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "access_denied" }, 400)));
+    await expect(finishDeviceSignIn(code, { wait: async () => {} })).rejects.toThrow(/declined/);
+  });
+
+  test("device sign-in stops when cancelled", async () => {
+    const ctrl = new AbortController();
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ status: "pending", interval: 0 }, 202)));
+    const p = finishDeviceSignIn(code, {
+      wait: async () => ctrl.abort(),
+      signal: ctrl.signal,
+    });
+    await expect(p).rejects.toThrow(/cancelled/);
   });
 
   test("refreshForgeToken swaps in a new token, once for calls at the same time", async () => {

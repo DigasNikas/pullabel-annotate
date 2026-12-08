@@ -69,11 +69,35 @@ test("offers the OAuth button only when an OAuth app is configured", async () =>
   expect(screen.getByText(/or paste a personal access token/i)).toBeTruthy();
 });
 
-test("on GitHub, sign-in names GitHub and asks for a fine-grained read-only token", async () => {
-  cfg = { forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: true };
+test("on GitHub, sign-in shows a code to approve on GitHub, then signs in by itself", async () => {
+  cfg = { forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: false };
+  let approved = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url === "/api/forge/device")
+        return json({ device_code: "dev123", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 0 });
+      if (url === "/api/forge/device/token") return approved ? json({ access_token: "ghu_a" }) : json({ status: "pending", interval: 0 }, 202);
+      if (url === "/api/session") return json({ user: { id: 1, username: "octo", admin: false } });
+      throw new Error(url);
+    }),
+  );
   show();
-  expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeTruthy();
-  expect(screen.getByPlaceholderText("github_pat_…")).toBeTruthy();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Sign in with GitHub" }));
+  expect(await screen.findByText("WDJB-MJHT")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open GitHub to approve" }).getAttribute("href")).toBe("https://github.com/login/device");
+  // Without token sign-in, there's no token form.
+  expect(screen.queryByLabelText("Personal access token")).toBeNull();
+  approved = true;
+  expect(await screen.findByText("landed", {}, { timeout: 4000 })).toBeTruthy();
+  expect(sessionStorage.getItem("pullabel.forge_token")).toBe("ghu_a");
+});
+
+test("on GitHub with token sign-in, the token form asks for a fine-grained read-only token", async () => {
+  cfg = { forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "", token_login: true };
+  show();
+  expect(await screen.findByPlaceholderText("github_pat_…")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Create a token on GitHub" }).getAttribute("href")).toBe(
     "https://github.com/settings/personal-access-tokens/new",
   );
