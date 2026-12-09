@@ -161,3 +161,47 @@ func TestDeleteDatasetRemovesEverythingInIt(t *testing.T) {
 		}
 	})
 }
+
+// Listing reads every dataset's keys, members and progress in a fixed number
+// of queries, and each dataset gets its own.
+func TestListDatasetsWithProgress(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		a := seedDataset(t, s, "low", "high")
+		b := seedDataset(t, s, "yes")
+		b.Members = []Member{{Kind: "group", Ref: "acme"}, {Kind: "user", Ref: "7"}}
+		must(t, s.UpdateDataset(ctx, b))
+		empty := seedDataset(t, s, "x")
+		s.AddItems(ctx, a.ID, []Item{item(1), item(2), item(3)})
+		s.AddItems(ctx, b.ID, []Item{item(1)})
+		must(t, s.SetLabel(ctx, a.ID, 42, 1, 7, "low", t0))
+		must(t, s.SetLabel(ctx, a.ID, 42, 2, 7, "high", t0))
+		must(t, s.SetLabel(ctx, a.ID, 42, 1, 8, "low", t0))
+		must(t, s.SetLabel(ctx, b.ID, 42, 1, 8, "yes", t0))
+
+		all, err := s.ListDatasets(ctx)
+		must(t, err)
+		byID := map[string]Dataset{}
+		for _, d := range all {
+			byID[d.ID] = d
+		}
+		if len(byID[a.ID].Keys) != 2 || len(byID[b.ID].Keys) != 1 || byID[b.ID].Keys[0].Key != "yes" {
+			t.Errorf("keys: a=%v b=%v", byID[a.ID].Keys, byID[b.ID].Keys)
+		}
+		if !reflect.DeepEqual(byID[b.ID].Members, b.Members) || len(byID[a.ID].Members) != 0 {
+			t.Errorf("members: a=%v b=%v", byID[a.ID].Members, byID[b.ID].Members)
+		}
+
+		progress, err := s.ProgressAll(ctx, 7)
+		must(t, err)
+		for _, d := range []Dataset{a, b, empty} {
+			want, err := s.Progress(ctx, d.ID, 7)
+			must(t, err)
+			if progress[d.ID] != want {
+				t.Errorf("%s: ProgressAll = %+v, Progress = %+v", d.Name, progress[d.ID], want)
+			}
+		}
+		if progress[a.ID] != (Progress{Items: 3, Mine: 2, Raters: 2}) {
+			t.Errorf("a = %+v", progress[a.ID])
+		}
+	})
+}

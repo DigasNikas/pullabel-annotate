@@ -216,6 +216,42 @@ func (s *Store) Progress(ctx context.Context, datasetID string, raterID int64) (
 	return p, err
 }
 
+// ProgressAll is Progress for every dataset at once, keyed by dataset ID, in
+// three queries. Datasets with no items are missing; their progress is zero.
+func (s *Store) ProgressAll(ctx context.Context, raterID int64) (map[string]Progress, error) {
+	out := map[string]Progress{}
+	count := func(query string, set func(p *Progress, n int), args ...any) error {
+		rows, err := s.db.QueryContext(ctx, s.q(query), args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var (
+				id string
+				n  int
+			)
+			if err := rows.Scan(&id, &n); err != nil {
+				return err
+			}
+			p := out[id]
+			set(&p, n)
+			out[id] = p
+		}
+		return rows.Err()
+	}
+	if err := count("SELECT dataset_id, COUNT(*) FROM items GROUP BY dataset_id", func(p *Progress, n int) { p.Items = n }); err != nil {
+		return nil, err
+	}
+	if err := count("SELECT dataset_id, COUNT(*) FROM labels WHERE rater_id = ? GROUP BY dataset_id", func(p *Progress, n int) { p.Mine = n }, raterID); err != nil {
+		return nil, err
+	}
+	if err := count("SELECT dataset_id, COUNT(DISTINCT rater_id) FROM labels GROUP BY dataset_id", func(p *Progress, n int) { p.Raters = n }); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ExportRows streams every label and every skip, ordered by project, MR and
 // rater; a label comes before a skip by the same rater on the same MR.
 func (s *Store) ExportRows(ctx context.Context, datasetID string, fn func(ExportRow) error) error {

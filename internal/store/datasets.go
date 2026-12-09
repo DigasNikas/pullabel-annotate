@@ -118,46 +118,63 @@ func (s *Store) queryDatasets(ctx context.Context, where string, args ...any) ([
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for i := range out {
-		if err := s.loadKeysAndMembers(ctx, &out[i]); err != nil {
-			return nil, err
-		}
+	if err := s.loadKeysAndMembers(ctx, out, where, args...); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
 
-func (s *Store) loadKeysAndMembers(ctx context.Context, d *Dataset) error {
-	rows, err := s.db.QueryContext(ctx, s.q("SELECT key, retired FROM label_keys WHERE dataset_id = ? ORDER BY position"), d.ID)
+// loadKeysAndMembers fills in the keys and members of datasets, which were
+// read with the same where clause: two queries, however many datasets.
+func (s *Store) loadKeysAndMembers(ctx context.Context, datasets []Dataset, where string, args ...any) error {
+	byID := make(map[string]*Dataset, len(datasets))
+	for i := range datasets {
+		datasets[i].Keys, datasets[i].Members = nil, nil
+		byID[datasets[i].ID] = &datasets[i]
+	}
+	if len(datasets) == 0 {
+		return nil
+	}
+	in := "(SELECT id FROM datasets " + where + ")"
+	rows, err := s.db.QueryContext(ctx, s.q("SELECT dataset_id, key, retired FROM label_keys WHERE dataset_id IN "+in+" ORDER BY dataset_id, position"), args...)
 	if err != nil {
 		return err
 	}
-	d.Keys = nil
 	for rows.Next() {
-		var k Key
-		var retired int
-		if err := rows.Scan(&k.Key, &retired); err != nil {
+		var (
+			id      string
+			k       Key
+			retired int
+		)
+		if err := rows.Scan(&id, &k.Key, &retired); err != nil {
 			rows.Close()
 			return err
 		}
 		k.Retired = retired == 1
-		d.Keys = append(d.Keys, k)
+		if d := byID[id]; d != nil {
+			d.Keys = append(d.Keys, k)
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	rows, err = s.db.QueryContext(ctx, s.q("SELECT kind, ref FROM dataset_members WHERE dataset_id = ? ORDER BY kind, ref"), d.ID)
+	rows, err = s.db.QueryContext(ctx, s.q("SELECT dataset_id, kind, ref FROM dataset_members WHERE dataset_id IN "+in+" ORDER BY dataset_id, kind, ref"), args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	d.Members = nil
 	for rows.Next() {
-		var m Member
-		if err := rows.Scan(&m.Kind, &m.Ref); err != nil {
+		var (
+			id string
+			m  Member
+		)
+		if err := rows.Scan(&id, &m.Kind, &m.Ref); err != nil {
 			return err
 		}
-		d.Members = append(d.Members, m)
+		if d := byID[id]; d != nil {
+			d.Members = append(d.Members, m)
+		}
 	}
 	return rows.Err()
 }

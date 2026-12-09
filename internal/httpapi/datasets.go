@@ -125,18 +125,18 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 		CanRate   bool           `json:"can_rate"`
 		Progress  store.Progress `json:"progress"`
 	}
+	progress, err := s.st.ProgressAll(r.Context(), u.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	out := []entry{}
 	for _, d := range all {
 		role := roleFor(u, d)
 		if role == "" {
 			continue
 		}
-		p, err := s.st.Progress(r.Context(), d.ID, u.ID)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), canRate(u, d), p})
+		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), canRate(u, d), progress[d.ID]})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
