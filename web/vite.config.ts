@@ -22,5 +22,7 @@ export default defineConfig({
     environment: "jsdom",
     restoreMocks: true,
     setupFiles: ["./src/test-setup.ts"],
+    // Above the 5s that findBy and waitFor give a page to settle.
+    testTimeout: 15000,
   },
 });

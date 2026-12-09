@@ -228,7 +228,9 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
   renderAt("/datasets/d1/edit");
   const section = await screen.findByRole("region", { name: "History" });
   await waitFor(() => expect(section.textContent).toMatch(/Added 238 MRs \(2 were already in the dataset\)/));
-  expect(section.textContent).toMatch(/from acme\/api/);
+  // Project and user names come from the forge after the history itself.
+  await waitFor(() => expect(section.textContent).toMatch(/from acme\/api/));
+  await waitFor(() => expect(section.textContent).toMatch(/Added @uma as a rater/));
   expect(section.textContent).toMatch(/merged 2026-01-01 to 2026-04-01/);
   expect(section.textContent).toMatch(/target branch main/);
   expect(section.textContent).toMatch(/random sample of 240 out of 1180 found/);
