@@ -1,0 +1,23 @@
+/* ---------- Finding MRs (dataset create and edit) ---------- */
+
+section.mrs {
+  margin-top: 32px;
+}
+
+.mr-finder > p {
+  margin: 16px 0;
+}
+
+.mr-finder .card p:first-child {
+  margin-top: 0;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}

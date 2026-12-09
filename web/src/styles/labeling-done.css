@@ -1,0 +1,59 @@
+/* ---------- Labeling done ---------- */
+
+.done {
+  padding: 24px;
+}
+
+.done h2 {
+  font-size: 1.3rem;
+  margin: 0 0 12px;
+}
+
+.done-check {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  background: #1a7f37;
+  color: #fff;
+  font-size: 0.85em;
+  vertical-align: 0.1em;
+}
+
+.done-tapes {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 0;
+  margin: 8px 0 16px;
+}
+
+.done-tapes li {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.done-actions {
+  margin: 20px 0 0;
+  gap: 10px;
+}
+
+.done-tapes .tape {
+  font-family: var(--font);
+  margin-right: 4px;
+}
+
+/* Save and Cancel stay in reach at the bottom of the screen. */
+.dataset-form > .form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin: 8px 0 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+}

@@ -1,0 +1,27 @@
+/* Pullabel Annotate's styles, one file per part of the app. Order matters:
+   later files build on earlier ones and may override them, so add new rules
+   to the file they belong to rather than here. Tokens (colours, type,
+   shapes) come first. */
+@import "./tokens.css";
+@import "./layout.css";
+@import "./header.css";
+@import "./controls.css";
+@import "./containers.css";
+@import "./labeling.css";
+@import "./picker.css";
+@import "./dataset-form.css";
+@import "./access.css";
+@import "./home.css";
+@import "./history.css";
+@import "./mine.css";
+@import "./progress.css";
+@import "./mr-view.css";
+@import "./sign-in.css";
+@import "./mr-finder.css";
+@import "./dataset-delete.css";
+@import "./labeling-feedback.css";
+@import "./labeling-done.css";
+@import "./dataset-setup.css";
+@import "./datasets.css";
+@import "./progress-report.css";
+@import "./sign-in-device.css";

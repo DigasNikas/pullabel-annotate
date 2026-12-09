@@ -1,0 +1,116 @@
+/* ---------- dataset form: raters ---------- */
+
+.raters,
+.labels {
+  margin-top: 28px;
+}
+
+.add-rater {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.add-rater .picker {
+  flex: 1;
+}
+
+.rater-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-container);
+  background: var(--surface);
+}
+
+.rater-list > li {
+  padding: 10px 14px;
+}
+
+.rater-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.rater-list .spread > :first-child {
+  flex: 1;
+}
+
+.rater-list .nested {
+  list-style: none;
+  margin: 8px 0 2px;
+  padding-left: 22px;
+}
+
+.rater-list .nested li {
+  padding: 2px 0;
+}
+
+button.link {
+  min-height: 0;
+  border: none;
+  padding: 0;
+  background: transparent;
+  font-weight: 500;
+}
+
+/* ---------- dataset form: labels ---------- */
+
+.keylist ol,
+.keylist-rows {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 12px;
+}
+
+.keylist li,
+.keylist-rows li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.keylist li input {
+  flex: 1;
+  max-width: 340px;
+}
+
+.keylist li button {
+  border-color: transparent;
+  background: transparent;
+  padding: 6px 10px;
+}
+
+.keylist kbd,
+.keylist-rows kbd {
+  margin: 0;
+}
+
+.keylist-rows .key-name {
+  flex: 1;
+}
+
+.keylist-rows li.retired .key-name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-container);
+}
+
+.preview-key kbd {
+  color: rgb(255 255 255 / 0.85);
+  background: rgb(0 0 0 / 0.18);
+  border-color: rgb(255 255 255 / 0.3);
+  text-shadow: none;
+}

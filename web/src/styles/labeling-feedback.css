@@ -1,0 +1,147 @@
+/* ---------- Labeling feedback ---------- */
+
+a.back {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 0.9rem;
+}
+
+/* The title right under a back link keeps its usual size, closer to it. */
+a.back + h1 {
+  margin-top: 0;
+}
+
+.keys button,
+.label-bar p > button {
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out,
+    opacity 160ms ease-out,
+    filter 160ms ease-out;
+}
+
+/* Pressing a tape pushes it into the page. */
+.keys button:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    inset 0 -1px 0 rgb(0 0 0 / 0.2),
+    0 0 0 rgb(0 0 0 / 0);
+}
+
+/* The chosen tape is stamped: pressed in, ringed, with a check. */
+.keys button.chosen {
+  animation: stamp 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.keys button.chosen::after {
+  content: "✓";
+  margin-left: auto;
+  font-size: 1.15rem;
+  animation: check-in 240ms 80ms both ease-out;
+}
+
+.keys button.dimmed,
+.label-bar p > button.dimmed {
+  opacity: 0.35;
+  filter: saturate(0.4);
+}
+
+.label-bar p > button.chosen-skip {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
+  transform: translateY(1px);
+}
+
+@keyframes stamp {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  25% {
+    transform: translateY(3px) scale(0.96);
+  }
+  60% {
+    transform: translateY(0) scale(1.03);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* The MR card slides out after an answer, and the next one slides in. */
+.mr {
+  animation: mr-in 260ms ease-out;
+  transition:
+    opacity 170ms ease-in,
+    transform 170ms ease-in;
+}
+
+.mr.leaving {
+  opacity: 0;
+  transform: translateX(-24px);
+}
+
+@keyframes mr-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* What was just saved, next to Skip. */
+.saved {
+  color: var(--muted);
+  font-size: 0.92rem;
+  animation: saved-in 320ms ease-out;
+}
+
+.saved > span {
+  color: #1a7f37;
+  font-weight: 700;
+}
+
+@keyframes saved-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keys button.chosen,
+  .keys button.chosen::after,
+  .mr,
+  .saved {
+    animation: none;
+  }
+  .mr,
+  .keys button,
+  .label-bar p > button {
+    transition: none;
+  }
+}
+
+.mr-finder .branch-hint {
+  margin: 6px 0 0;
+}

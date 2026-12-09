@@ -1,0 +1,380 @@
+/* ---------- home page (signed out) ---------- */
+
+.home {
+  max-width: 1080px;
+}
+
+.home-hero {
+  padding: 48px 0 96px;
+}
+
+.home-hero h1 {
+  font-size: clamp(2.3rem, 1.2rem + 3.6vw, 4.1rem);
+  line-height: 1.02;
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: -0.025em;
+  margin-bottom: 28px;
+}
+
+.home-hero-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px 40px;
+  flex-wrap: wrap;
+}
+
+.lede {
+  font-size: 1.15rem;
+  color: var(--muted);
+  max-width: 44ch;
+  margin: 0;
+}
+
+button.big {
+  min-height: 46px;
+  padding: 10px 22px;
+  font-size: 1rem;
+}
+
+/* The merge log: merged MRs with labels stuck on them. */
+.log {
+  list-style: none;
+  padding: 0;
+  margin: 56px 0 14px;
+  border-top: 2px solid var(--fg);
+}
+
+.log li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 150px 250px;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.log .iid {
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.log .title {
+  font-weight: 500;
+  font-size: 1.02rem;
+}
+
+.log .who {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.log .tapes {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+.log-note {
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin: 0;
+}
+
+.tilt-a {
+  --t: -2.5deg;
+}
+.tilt-b {
+  --t: 1.5deg;
+}
+.tilt-c {
+  --t: -1deg;
+}
+.tilt-d {
+  --t: 2.5deg;
+}
+
+.log .tape {
+  transform: rotate(var(--t, 0deg));
+}
+
+/* One moment on load: the tapes press onto the log, one after another. */
+@media (prefers-reduced-motion: no-preference) {
+  .log .tape {
+    animation: press 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .log li:nth-child(1) .tape {
+    animation-delay: 0.15s;
+  }
+  .log li:nth-child(2) .tape {
+    animation-delay: 0.3s;
+  }
+  .log li:nth-child(3) .tape {
+    animation-delay: 0.45s;
+  }
+  .log li:nth-child(4) .tape {
+    animation-delay: 0.6s;
+  }
+  .log .tape + .tape {
+    animation-delay: inherit;
+  }
+}
+
+@keyframes press {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) rotate(var(--t, 0deg)) scale(1.08);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(var(--t, 0deg));
+  }
+}
+
+.shot {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-container);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.home-how {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 56px;
+  align-items: start;
+  padding: 72px 0 88px;
+  border-top: 1px solid var(--line);
+}
+
+.home h2 {
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 1.9rem);
+  font-weight: 700;
+  font-stretch: 112%;
+  margin-bottom: 18px;
+}
+
+.steps {
+  margin: 0;
+}
+
+.steps dt {
+  font-weight: 600;
+  margin-top: 18px;
+}
+
+.steps dt:first-child {
+  margin-top: 0;
+}
+
+.steps dd {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.home-privacy {
+  border-top: 1px solid var(--line);
+  padding-top: 72px;
+}
+
+.home-privacy > .muted {
+  max-width: 60ch;
+  margin-bottom: 28px;
+}
+
+.ledger {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+}
+
+.ledger h3 {
+  font-size: 1rem;
+  font-weight: 650;
+  margin: 0 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--fg);
+}
+
+.ledger > div + div h3 {
+  border-bottom-color: var(--line-strong);
+}
+
+.ledger ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ledger li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger > div + div li {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.9rem;
+  margin-top: 20px;
+}
+
+a.button.big {
+  min-height: 46px;
+  padding: 10px 22px;
+  font-size: 1rem;
+}
+
+.home-self-host {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 56px;
+  align-items: start;
+  margin-top: 72px;
+  padding-top: 72px;
+  border-top: 1px solid var(--line);
+}
+
+.home-self-host p {
+  max-width: 52ch;
+}
+
+.forge-needs {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 20px;
+  margin: 24px 0 0;
+  max-width: 52ch;
+}
+
+.forge-needs dt,
+.forge-needs dt:first-child,
+.forge-needs dd {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.code {
+  margin: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-container);
+  background: var(--surface);
+  font-size: 0.85rem;
+  line-height: 1.7;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.code .c {
+  color: var(--muted);
+}
+
+.home-footer {
+  width: calc(100% - 40px);
+  max-width: 1040px;
+  margin: 72px auto 0;
+  padding: 24px 0 40px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.footer-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.footer-icon:hover {
+  color: var(--accent);
+}
+
+.home-forges {
+  padding: 0 0 72px;
+}
+
+.home-forges ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.home-forges li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.home-forges li > span {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 860px) {
+  .home-forges ul {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .home-self-host {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .home-how {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .home-hero h1 br {
+    display: none;
+  }
+
+  .home-hero h1 {
+    font-size: 2.1rem;
+    font-stretch: 106%;
+  }
+
+  .log li {
+    grid-template-columns: 56px minmax(0, 1fr);
+    row-gap: 10px;
+  }
+
+  .log .who {
+    display: none;
+  }
+
+  .log .tapes {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .ledger {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}

@@ -1,0 +1,37 @@
+/* ---------- dataset history ---------- */
+
+.history {
+  margin-top: 36px;
+}
+
+.history-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.history-list li {
+  display: grid;
+  grid-template-columns: 170px 130px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.94rem;
+}
+
+.history-list time {
+  font-variant-numeric: tabular-nums;
+}
+
+.block {
+  display: block;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .history-list li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

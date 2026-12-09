@@ -1,0 +1,80 @@
+/* ---------- Progress ---------- */
+
+.overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.overview p {
+  margin: 0;
+}
+
+.dataset-page table.plain {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.dataset-page table.plain th {
+  background: transparent;
+  border-bottom: 1px solid var(--line-strong);
+  padding-left: 0;
+}
+
+.dataset-page table.plain td {
+  padding-left: 0;
+}
+
+.dataset-page table.plain td.done {
+  color: #1a7f37;
+  font-weight: 500;
+}
+
+.dataset-page .mr-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.dataset-page .mr-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dataset-page .mr-list .iid {
+  display: inline-block;
+  min-width: 3.2em;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.pager button {
+  min-width: 36px;
+  min-height: 32px;
+  padding: 2px 10px;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+@media (max-width: 640px) {
+  .overview {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dataset-page .mr-list li > span:last-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

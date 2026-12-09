@@ -1,0 +1,64 @@
+/* Pullabel Annotate design tokens: CSS variables, light and dark
+   from the system setting.
+   Identity: label-maker tape. Labels (the values raters pick) look like
+   embossed tape everywhere they appear; everything else stays quiet.
+   Type: Archivo (its width axis widens headings), JetBrains Mono only for
+   MR numbers, shortcuts and code.
+   Shape: controls 4px, containers 6px, tape 3px. One accent, tape blue,
+   for tape, primary actions and focus. */
+
+:root {
+  --bg: #eef0f2;
+  --surface: #f8f9fa;
+  --fg: #16181b;
+  --muted: #565b63;
+  --line: #d5d9de;
+  --line-strong: #bcc2ca;
+  --accent: #2347c5;
+  --accent-hover: #1c3ba8;
+  --accent-fg: #ffffff;
+  --accent-soft: #e1e7f8;
+  --error: #b42318;
+  --error-soft: #fbeceb;
+  --backing: #dde1e6;
+  --shadow: 0 1px 2px rgb(22 24 27 / 0.06), 0 10px 28px rgb(22 24 27 / 0.12);
+  --r-control: 4px;
+  --r-container: 6px;
+  --font: "Archivo Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--fg);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c;
+    --surface: #1a1e24;
+    --fg: #e7eaee;
+    --muted: #9ca3ad;
+    --line: #2a3038;
+    --line-strong: #3a424d;
+    --accent: #3f5fe0;
+    --accent-hover: #5574ea;
+    --accent-fg: #ffffff;
+    --accent-soft: #1e2742;
+    --error: #f08b7f;
+    --error-soft: #2a1715;
+    --backing: #2b313a;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.4);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}

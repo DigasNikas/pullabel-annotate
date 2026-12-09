@@ -1,0 +1,90 @@
+/* ---------- Datasets list ---------- */
+
+.dataset-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.dataset-row {
+  display: grid;
+  /* Fixed tracks so the bars and buttons line up from row to row. */
+  grid-template-columns: minmax(0, 1fr) 250px 330px;
+  align-items: center;
+  gap: 32px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dataset-name h2 {
+  margin: 0 0 2px;
+  font-size: 1.15rem;
+  font-stretch: 112%;
+  overflow-wrap: anywhere;
+}
+
+.dataset-name p,
+.dataset-progress p {
+  margin: 0;
+}
+
+/* A thin progress bar, wherever progress shows. */
+.bar {
+  height: 6px;
+  margin-bottom: 8px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.dataset-progress p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+/* The main action always sits in the same spot, links after it. */
+.dataset-actions {
+  display: grid;
+  grid-template-columns: 170px 160px;
+  align-items: center;
+  justify-content: end;
+  gap: 18px;
+}
+
+.dataset-actions > .button {
+  grid-column: 1;
+  justify-self: end;
+}
+
+.dataset-actions > .manage {
+  grid-column: 2;
+}
+
+.dataset-actions .button {
+  min-width: 96px;
+  justify-content: center;
+}
+
+.dataset-actions .manage {
+  display: inline-flex;
+  gap: 14px;
+  font-size: 0.92rem;
+}
+
+@media (max-width: 760px) {
+  .dataset-row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .dataset-actions {
+    justify-content: start;
+  }
+}

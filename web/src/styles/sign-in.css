@@ -1,0 +1,45 @@
+/* ---------- Sign-in ---------- */
+
+.signin {
+  max-width: 420px;
+}
+
+.signin h1 {
+  margin-bottom: 24px;
+}
+
+button.wide {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.signin .or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 8px;
+}
+
+.signin .or::before,
+.signin .or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line-strong);
+}
+
+.signin label {
+  margin-top: 8px;
+}
+
+.signin input.token {
+  width: 100%;
+  min-height: 44px;
+  font-family: var(--mono);
+  font-size: 16px; /* 16px stops iOS zooming in on focus */
+}
+
+.signin form > p.muted {
+  margin: 8px 0 20px;
+  line-height: 1.5;
+}
