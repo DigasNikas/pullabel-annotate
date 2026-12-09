@@ -1,20 +1,20 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Answer, type Dataset } from "../api";
+import { useLoad } from "../hooks";
 import { useTerms } from "../terms";
 
 // LabelDone is what the labeling page shows once the rater has answered every
 // MR: a summary of their own answers (never anyone else's, labeling stays
 // blind) and where to go next.
 export function LabelDone({ dataset, onUndo }: { dataset: Dataset; onUndo?: () => void }) {
-  const [answers, setAnswers] = useState<Answer[] | null>(null);
   const items = dataset.progress.items;
   const t = useTerms();
-
-  useEffect(() => {
-    if (items === 0) return;
-    api.get<Answer[]>(`/api/datasets/${dataset.id}/mine`).then(setAnswers, () => setAnswers([]));
-  }, [dataset.id, items]);
+  // Without the answers, the summary just leaves them out.
+  const answers =
+    useLoad(
+      () => (items === 0 ? Promise.resolve([]) : api.get<Answer[]>(`/api/datasets/${dataset.id}/mine`).catch(() => [])),
+      [dataset.id, items],
+    ).data ?? null;
 
   if (items === 0)
     return (

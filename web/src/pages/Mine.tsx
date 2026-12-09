@@ -1,13 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTerms } from "../terms";
 import { useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Answer, type Dataset } from "../api";
 import { pageOf, Pager } from "../components/Pager";
-import { getMR, type MergedMR } from "../forge";
-import { forgeLookups } from "../limit";
-
-const refKey = (a: { project_id: number; mr_iid: number }) => `${a.project_id}/${a.mr_iid}`;
+import { mrKey as refKey, useLoad, useMRDetails } from "../hooks";
 
 // Mine lists the rater's own labels and skips in a dataset, so they can change
 // their mind: pick another label, label something they skipped, or take an
@@ -15,49 +12,20 @@ const refKey = (a: { project_id: number; mr_iid: number }) => `${a.project_id}/$
 export default function Mine() {
   const { id } = useParams();
   const t = useTerms();
-  const [dataset, setDataset] = useState<Dataset | null>(null);
-  const [answers, setAnswers] = useState<Answer[] | null>(null);
-  const [mrs, setMRs] = useState<Record<string, MergedMR | "noaccess">>({});
-  const [error, setError] = useState<string | null>(null);
+  const loaded = useLoad(() => Promise.all([api.get<Dataset>(`/api/datasets/${id}`), api.get<Answer[]>(`/api/datasets/${id}/mine`)]), [id]);
+  const [dataset, answers] = loaded.data ?? [null, null];
+  const [failed, setError] = useState<string | null>(null);
+  const error = failed ?? loaded.error;
   const [page, setPage] = useState(0);
+  const setAnswers = (f: (list: Answer[]) => Answer[]) => loaded.setData((d) => d && [d[0], f(d[1])]);
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([api.get<Dataset>(`/api/datasets/${id}`), api.get<Answer[]>(`/api/datasets/${id}/mine`)]).then(
-      ([d, a]) => {
-        if (cancelled) return;
-        setDataset(d);
-        setAnswers(a);
-      },
-      (e) => !cancelled && setError(String(e)),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
-
-  // Titles come from the forge, in the browser, for the page on screen only,
-  // a few requests at a time.
+  // Titles come from the forge, in the browser, for the page on screen only.
   const shown = answers ? pageOf(answers, page) : [];
-  const shownKeys = shown.map(refKey).join(",");
-  useEffect(() => {
-    let cancelled = false;
-    for (const x of shown) {
-      if (mrs[refKey(x)]) continue;
-      forgeLookups(() => (cancelled ? Promise.resolve(null) : getMR(x.project_id, x.mr_iid))).then(
-        (m) => m && !cancelled && setMRs((prev) => ({ ...prev, [refKey(x)]: m })),
-        () => !cancelled && setMRs((prev) => ({ ...prev, [refKey(x)]: "noaccess" })),
-      );
-    }
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownKeys]);
+  const mrs = useMRDetails(shown);
 
   const path = (a: Answer) => `/api/datasets/${id}/items/${a.project_id}/${a.mr_iid}`;
   const update = (a: Answer, change: Partial<Answer> | null) =>
-    setAnswers((list) => (list ?? []).flatMap((x) => (refKey(x) !== refKey(a) ? [x] : change === null ? [] : [{ ...x, ...change }])));
+    setAnswers((list) => list.flatMap((x) => (refKey(x) !== refKey(a) ? [x] : change === null ? [] : [{ ...x, ...change }])));
 
   async function run(op: () => Promise<unknown>, after: () => void) {
     setError(null);

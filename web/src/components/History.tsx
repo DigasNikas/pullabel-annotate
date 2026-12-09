@@ -1,7 +1,7 @@
 import { Section } from "./Section";
-import { useEffect, useState } from "react";
 import { api, type HistoryEntry, type Member } from "../api";
 import { getProject, getUser } from "../forge";
+import { useLoad } from "../hooks";
 import { useTerms, type Terms } from "../terms";
 
 // History tells the dataset's story: who created it, changed its labels,
@@ -9,47 +9,39 @@ import { useTerms, type Terms } from "../terms";
 // server stores IDs; names are looked up on the forge here, in the browser.
 export function History({ datasetId }: { datasetId: string }) {
   const t = useTerms();
-  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
-  const [names, setNames] = useState<Names>({ projects: {}, users: {} });
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    api.get<HistoryEntry[]>(`/api/datasets/${datasetId}/history`).then(
-      async (got) => {
-        if (cancelled) return;
-        const h = Array.isArray(got) ? got : [];
-        setEntries(h);
-        const projectIds = new Set<number>();
-        const userIds = new Set<string>();
-        for (const e of h) {
-          for (const id of [...num(e.detail.project_ids), ...num(e.detail.added), ...num(e.detail.removed)]) projectIds.add(id);
-          for (const m of [...members(e.detail.raters), ...members(e.detail.added), ...members(e.detail.removed)])
-            if (m.kind === "user") userIds.add(m.ref);
-        }
-        const n: Names = { projects: {}, users: {} };
-        await Promise.all([
-          ...[...projectIds].map((id) =>
-            getProject(id).then(
-              (p) => (n.projects[id] = p.path_with_namespace),
-              () => {},
-            ),
-          ),
-          ...[...userIds].map((id) =>
-            getUser(Number(id)).then(
-              (u) => (n.users[id] = `@${u.username}`),
-              () => {},
-            ),
-          ),
-        ]);
-        if (!cancelled) setNames(n);
-      },
-      (e) => !cancelled && setError(String(e)),
-    );
-    return () => {
-      cancelled = true;
-    };
+  const loaded = useLoad(async () => {
+    const got = await api.get<HistoryEntry[]>(`/api/datasets/${datasetId}/history`);
+    return Array.isArray(got) ? got : [];
   }, [datasetId]);
+  const entries = loaded.data ?? null;
+  const error = loaded.error;
+  // The server keeps IDs; names come from the forge.
+  const names = useLoad(async () => {
+    const h = entries ?? [];
+    const projectIds = new Set<number>();
+    const userIds = new Set<string>();
+    for (const e of h) {
+      for (const id of [...num(e.detail.project_ids), ...num(e.detail.added), ...num(e.detail.removed)]) projectIds.add(id);
+      for (const m of [...members(e.detail.raters), ...members(e.detail.added), ...members(e.detail.removed)])
+        if (m.kind === "user") userIds.add(m.ref);
+    }
+    const n: Names = { projects: {}, users: {} };
+    await Promise.all([
+      ...[...projectIds].map((id) =>
+        getProject(id).then(
+          (p) => (n.projects[id] = p.path_with_namespace),
+          () => {},
+        ),
+      ),
+      ...[...userIds].map((id) =>
+        getUser(Number(id)).then(
+          (u) => (n.users[id] = `@${u.username}`),
+          () => {},
+        ),
+      ),
+    ]);
+    return n;
+  }, [entries]).data ?? { projects: {}, users: {} };
 
   return (
     <Section title="History" intro="Who changed what, newest first. Only owners and admins see it.">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTerms } from "../terms";
 import { useParams } from "react-router-dom";
 import { api, type Dataset, type MRProgress, type ProgressReport } from "../api";
@@ -6,8 +6,8 @@ import { BackLink } from "../components/BackLink";
 import { Bar } from "../components/Bar";
 import { pageOf, Pager } from "../components/Pager";
 import { Section } from "../components/Section";
-import { getMR, getUser, listMembers, type MergedMR } from "../forge";
-import { forgeLookups } from "../limit";
+import { getUser, listMembers } from "../forge";
+import { mrKey, useLoad, useMRDetails } from "../hooks";
 
 type Person = { id: number; username: string | null; listed: boolean };
 
@@ -18,41 +18,34 @@ type Person = { id: number; username: string | null; listed: boolean };
 export default function Progress() {
   const { id } = useParams();
   const t = useTerms();
-  const [dataset, setDataset] = useState<Dataset | null>(null);
-  const [report, setReport] = useState<ProgressReport | null>(null);
-  const [people, setPeople] = useState<Person[] | null>(null);
   const [peoplePage, setPeoplePage] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const [d, r] = await Promise.all([api.get<Dataset>(`/api/datasets/${id}`), api.get<ProgressReport>(`/api/datasets/${id}/progress`)]);
-      if (cancelled) return;
-      setDataset(d);
-      setReport(r);
-      // Who is expected to label: the dataset's groups and people, as GitLab
-      // has them now, plus anyone who answered and has since left the list.
-      const byId = new Map<number, Person>();
-      const lists = await Promise.all(
-        d.members.map(async (m) => {
-          if (m.kind === "group") return listMembers({ kind: "group", ref: m.ref }, "").catch(() => []);
-          const u = await getUser(Number(m.ref)).catch(() => null);
-          return [{ id: Number(m.ref), username: u?.username ?? null }];
-        }),
-      );
-      for (const u of lists.flat()) byId.set(u.id, { id: u.id, username: u.username, listed: true });
-      for (const x of r.raters) {
-        if (byId.has(x.rater_id)) continue;
-        const u = await getUser(x.rater_id).catch(() => null);
-        byId.set(x.rater_id, { id: x.rater_id, username: u?.username ?? null, listed: false });
-      }
-      if (!cancelled) setPeople([...byId.values()].sort((a, b) => (a.username ?? "").localeCompare(b.username ?? "")));
-    })().catch((e) => !cancelled && setError(String(e)));
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
+  const loaded = useLoad(
+    () => Promise.all([api.get<Dataset>(`/api/datasets/${id}`), api.get<ProgressReport>(`/api/datasets/${id}/progress`)]),
+    [id],
+  );
+  const [dataset, report] = loaded.data ?? [null, null];
+  // Who is expected to label: the dataset's groups and people, as the forge
+  // has them now, plus anyone who answered and has since left the list.
+  const raters = useLoad(async () => {
+    if (!dataset || !report) return null;
+    const byId = new Map<number, Person>();
+    const lists = await Promise.all(
+      dataset.members.map(async (m) => {
+        if (m.kind === "group") return listMembers({ kind: "group", ref: m.ref }, "").catch(() => []);
+        const u = await getUser(Number(m.ref)).catch(() => null);
+        return [{ id: Number(m.ref), username: u?.username ?? null }];
+      }),
+    );
+    for (const u of lists.flat()) byId.set(u.id, { id: u.id, username: u.username, listed: true });
+    for (const x of report.raters) {
+      if (byId.has(x.rater_id)) continue;
+      const u = await getUser(x.rater_id).catch(() => null);
+      byId.set(x.rater_id, { id: x.rater_id, username: u?.username ?? null, listed: false });
+    }
+    return [...byId.values()].sort((a, b) => (a.username ?? "").localeCompare(b.username ?? ""));
+  }, [dataset, report]);
+  const people = raters.data ?? null;
+  const error = loaded.error ?? raters.error;
 
   if (!dataset || !report) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
 
@@ -183,26 +176,10 @@ function MRSection({
 }) {
   const t = useTerms();
   const [page, setPage] = useState(0);
-  const [details, setDetails] = useState<Record<string, MergedMR | "noaccess">>({});
   const shown = pageOf(mrs, page);
-  const key = (m: MRProgress) => `${m.project_id}/${m.mr_iid}`;
-  const shownKeys = shown.map(key).join(",");
-
-  // Titles come from GitLab, in the browser, for the page on screen only.
-  useEffect(() => {
-    let cancelled = false;
-    for (const m of shown) {
-      if (details[key(m)]) continue;
-      forgeLookups(() => (cancelled ? Promise.resolve(null) : getMR(m.project_id, m.mr_iid))).then(
-        (d) => d && !cancelled && setDetails((p) => ({ ...p, [key(m)]: d })),
-        () => !cancelled && setDetails((p) => ({ ...p, [key(m)]: "noaccess" })),
-      );
-    }
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownKeys]);
+  const key = mrKey;
+  // Titles come from the forge, in the browser, for the page on screen only.
+  const details = useMRDetails(shown);
 
   return (
     <Section

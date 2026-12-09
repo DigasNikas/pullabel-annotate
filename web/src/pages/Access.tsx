@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
 import { BackLink } from "../components/BackLink";
-import { listMyGroups, listMyProjects, type GroupRef, type ProjectRef } from "../forge";
+import { listMyGroups, listMyProjects } from "../forge";
+import { useLoad } from "../hooks";
 import { useSession } from "../session";
 import { useTerms } from "../terms";
 
@@ -11,14 +11,11 @@ export default function Access() {
   const t = useTerms();
   const { user, cfg } = useSession();
   const host = new URL(cfg.forge_url).host;
-  const [groups, setGroups] = useState<GroupRef[] | null>(null);
-  const [projects, setProjects] = useState<ProjectRef[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    listMyGroups("").then(setGroups, (e) => setError(String(e)));
-    listMyProjects("").then(setProjects, (e) => setError(String(e)));
-  }, []);
+  const groupList = useLoad(() => listMyGroups(""), []);
+  const projectList = useLoad(() => listMyProjects(""), []);
+  const groups = groupList.data ?? null;
+  const projects = projectList.data ?? null;
+  const error = groupList.error ?? projectList.error;
 
   return (
     <>
