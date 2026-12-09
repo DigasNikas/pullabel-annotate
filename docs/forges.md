@@ -83,7 +83,15 @@ With `ALLOW_TOKEN_LOGIN=true`, the sign-in page also takes a pasted token. The s
 | Forge | Accepted |
 | --- | --- |
 | GitLab | Tokens with `read_api` (and optionally `read_user`). Anything broader is refused. |
-| GitHub | Fine-grained tokens (`github_pat_…`), trusted to be read-only. Classic tokens (`ghp_…`) are refused, since they can't read private repositories without write access. |
-| Gitea, Forgejo | Personal tokens, trusted to be read-only: neither forge can describe a token's scopes. |
+| GitHub | Fine-grained tokens (`github_pat_…`). Classic tokens (`ghp_…`) are refused, since they can't read private repositories without write access. |
+| Gitea, Forgejo | Personal tokens of any kind. |
 
-Personal tokens can live up to a year, against hours for OAuth tokens, so prefer the app for a team.
+Only GitLab lets Pullabel check a token's scopes. GitHub has no API that lists a fine-grained token's permissions, and Gitea and Forgejo can't describe a token's scopes, so on those forges Pullabel accepts the token as it is. A token created with write access keeps it: Pullabel itself only ever reads (its pages make `GET` requests to the forge and nothing else), but the token in the person's browser could do more. Tell people which permissions to tick:
+
+| Forge | Create the token with |
+| --- | --- |
+| GitLab | `read_api` |
+| GitHub | Fine-grained, for the repositories to label: Contents and Pull requests read-only; Members read-only on the organization if teams are raters |
+| Gitea, Forgejo | Read on repository, organization and user, nothing else |
+
+Personal tokens can also live up to a year, against hours for OAuth tokens. For a team, prefer the forge app (GitLab, GitHub, Gitea): its permissions are fixed by the admin who registers it and enforced by the forge, whatever each person does. On Forgejo, which has no read-only OAuth, personal tokens are the only option, so write the permissions above into your onboarding.

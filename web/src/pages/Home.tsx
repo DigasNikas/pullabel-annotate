@@ -154,15 +154,15 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           <p className="muted">
             Pullabel reads your forge with each person's own read-only token: <code>read_api</code> on GitLab, a GitHub
             App with read-only permissions on GitHub, or a read-only personal access token. No write access, no
-            webhooks, no admin rights, no bot account. Merge request details go from the forge straight to the
-            browser; the server keeps only references and labels.
+            webhooks, no admin rights, no bot account. Merge request details go from the forge straight to each
+            person's browser and are never uploaded to the server, which keeps only references and labels.
           </p>
           <div className="ledger">
             <div>
               <h3>Kept in your database</h3>
               <ul>
                 <li>Dataset settings and labels</li>
-                <li>Project ID, MR number, merge commit</li>
+                <li>Project ID, MR number, and the commits it was added at</li>
                 <li>Each person's forge user ID and the label they chose</li>
                 <li>Each dataset's history: who changed what, and when</li>
               </ul>

@@ -35,17 +35,18 @@ The owner and admins also see **progress** (who's finished, which MRs have no la
 | Stored | Never stored |
 | --- | --- |
 | Dataset settings, label keys, raters | Code, diffs, file contents |
-| Project ID, MR number, merge commit SHA | MR titles, descriptions, comments |
-| Each rater's forge user ID, label or skip, and when | Forge tokens |
+| Project ID, MR number, merge, head and base commit SHAs | MR titles, descriptions, comments |
+| Each rater's forge user ID, label or skip, and when, and the answers they changed or took back | Forge tokens |
 | How each MR entered the dataset, and the dataset's history | |
 
-Each MR is stored with the commit it merged as. If the forge later reports another commit for it, the labeling page warns the rater; the label always refers to the stored commit.
+Each MR is stored with the commits it was added at: the commit it merged as, its head commit (whose diff raters read) and the base that diff was taken against. Before anyone labels, the labeling page checks that the forge still reports the same merge and head commits. If either changed, it says so and offers only Skip, so a label always refers to the commits in its export row. Comments posted after the merge stay hidden unless the rater asks for them, since they can give away how the change turned out.
 
 ## Security model
 
-- **MR content never reaches the server.** The rater's browser fetches it from the forge with the rater's own token. The Content Security Policy only allows connections to the forge and to Pullabel.
+- **MR content never reaches the server.** The rater's browser fetches it from the forge with the rater's own token, and shows it there. It isn't uploaded to Pullabel or stored anywhere. The Content Security Policy only allows connections to the forge and to Pullabel.
 - **Tokens stay in the browser.** At sign-in the server uses the token once to learn who the person is and which groups they're in, then drops it and issues its own session cookie. On GitLab it calls `/api/v4/personal_access_tokens/self`, `/api/v4/user` and `/api/v4/groups`; on GitHub, Gitea and Forgejo, `/user`, `/user/orgs` and `/user/teams`.
-- **Access is read-only.** GitLab apps ask for `read_api`, the GitHub App for read access to contents, pull requests and members, Gitea apps for `read:repository`, `read:organization` and `read:user`. Pasted tokens are checked as far as each forge allows: see [Set up your forge](forges.md#personal-access-tokens).
+- **Access is read-only.** GitLab apps ask for `read_api`, the GitHub App for read access to contents, pull requests and members, Gitea apps for `read:repository`, `read:organization` and `read:user`. The forge enforces these. Pasted personal tokens are another matter: GitLab's scopes are checked, but GitHub fine-grained tokens and Gitea and Forgejo tokens can't be inspected, so they're as read-only as the person made them. See [Set up your forge](forges.md#personal-access-tokens).
+- **Group changes take effect at the next sign-in.** Groups are read when someone signs in. Sign people out with `pullabel sign-out` to apply a removal at once: see [Sessions and access](operations.md#sessions-and-access).
 - **Forge permissions apply as they are.** A rater can only load MRs from projects they can already read, so Pullabel can't show anyone code they couldn't see before.
 - **You run it**, on your infrastructure, with your database.
 

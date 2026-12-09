@@ -1,8 +1,8 @@
 # Pullabel Annotate
 
-Blind, multi-rater labeling of merged GitLab merge requests and GitHub, Gitea or Forgejo pull requests, without your code ever leaving your forge.
+Blind, multi-rater labeling of merged GitLab merge requests and GitHub, Gitea or Forgejo pull requests, without your code ever passing through Pullabel's server.
 
-A dataset owner picks repositories, label keys and raters. Each rater labels every merged MR on their own, without seeing anyone else's answers, and the owner exports the raw labels as JSON Lines. Pullabel stores only which MR was labeled, by whom and with which key: titles, descriptions and diffs are read live from the forge, in each rater's browser, with their own read-only access.
+A dataset owner picks repositories, label keys and raters. Each rater labels every merged MR on their own, without seeing anyone else's answers, and the owner exports the raw labels as JSON Lines. Pullabel stores only which MR was labeled, at which commit, by whom and with which key. Titles, descriptions and diffs go straight from the forge to each rater's browser, with that rater's own read-only access; the server never sees them.
 
 It's one half of Pullabel: Annotate builds the dataset, and [Pullabel Classify](https://github.com/DigasNikas/pullabel-classify) will train a model on it.
 
