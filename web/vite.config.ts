@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-const outDir = resolve(__dirname, "../internal/webui/dist");
+const outDir = resolve(import.meta.dirname, "../internal/webui/dist");
 
 // The Go binary embeds outDir, and go:embed needs at least one file there even
 // before the first build, so the committed .gitkeep is restored after each build.
