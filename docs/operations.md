@@ -51,13 +51,21 @@ Migrations only go forward. Back up before upgrading: to return to an older vers
 
 On `SIGTERM` or `SIGINT`, Pullabel fails `/readyz` first, waits 5 seconds so load balancers stop sending traffic, then finishes in-flight requests for up to 20 seconds and exits. Rolling updates don't drop requests.
 
-## Reverse proxy and TLS
+## HTTPS
 
-Pullabel serves plain HTTP. For a team, put it behind a proxy or load balancer that terminates TLS, and set `PUBLIC_URL` to the `https://` address people use. Three things matter:
+On your own machine, plain `http://localhost` is fine. For a team, serve Pullabel over HTTPS: sign-in tokens and session cookies cross the network, forges expect an `https://` redirect URI, and session cookies only get the `Secure` flag when `PUBLIC_URL` starts with `https://`. There are three ways.
 
-- Serve it at the root of its own host name. It can't live under a path.
-- Pass the `Origin` header through unchanged. Pullabel refuses changes whose `Origin` isn't `PUBLIC_URL`.
-- Nothing else: no sticky sessions (sessions live in the database), no WebSockets, no special headers.
+| | Use it when |
+| --- | --- |
+| A proxy or load balancer you already run | Kubernetes (an Ingress), a cloud load balancer, an existing nginx or Caddy |
+| Caddy in the Compose setup | Docker Compose on a server reachable from the internet |
+| Pullabel's own HTTPS | You have a certificate (your company's CA, a wildcard, certbot) and no proxy |
+
+Whichever you pick, `PUBLIC_URL` is the `https://` address people open, at the root of its own host name: Pullabel can't live under a path.
+
+### Behind a proxy
+
+The proxy terminates TLS and forwards plain HTTP to Pullabel. Pass the `Origin` header through unchanged, which proxies do by default: Pullabel refuses changes whose `Origin` isn't `PUBLIC_URL`. Nothing else is needed: no sticky sessions (sessions live in the database), no WebSockets, no special headers.
 
 With Caddy:
 
@@ -80,6 +88,36 @@ server {
     }
 }
 ```
+
+With the Helm chart, set `ingress.enabled`, `ingress.host` and `ingress.tls`.
+
+### Caddy in the Compose setup
+
+`pullabel init --compose` offers this when `PUBLIC_URL` is `https://` with a real host name. It sets two lines in `.env`:
+
+```sh
+COMPOSE_PROFILES=https          # also start the caddy service
+PULLABEL_PORT=127.0.0.1:8080    # Pullabel's plain HTTP on this machine only
+```
+
+Caddy answers on ports 80 and 443 and gets a certificate from Let's Encrypt for `PUBLIC_URL`'s host name, and renews it. The name has to point at the server, and both ports have to be open to the internet. Certificates are kept in the `caddy-data` volume.
+
+### Pullabel's own HTTPS
+
+Set `TLS_CERT_FILE` and `TLS_KEY_FILE` to a certificate (with its chain) and key in PEM, and usually `LISTEN_ADDR=:443`. Pullabel then serves only HTTPS, with TLS 1.2 or later.
+
+It reads the files again when they change, so a renewal that overwrites them takes effect at the next connection, without a restart. If the new files don't load (say, the certificate is written but not the key yet), it keeps serving the previous certificate and logs why.
+
+The deb and rpm service runs as a dynamic user that can't read `/etc/letsencrypt` or bind to port 443 on its own. The unit already allows binding to low ports. Hand it the files with systemd credentials, in a drop-in (`sudo systemctl edit pullabel`):
+
+```ini
+[Service]
+LoadCredential=cert.pem:/etc/letsencrypt/live/pullabel.example.com/fullchain.pem
+LoadCredential=key.pem:/etc/letsencrypt/live/pullabel.example.com/privkey.pem
+Environment=LISTEN_ADDR=:443 TLS_CERT_FILE=%d/cert.pem TLS_KEY_FILE=%d/key.pem
+```
+
+systemd copies credentials when the service starts, so with this setup restart it after a renewal, e.g. with certbot's `--deploy-hook "systemctl restart pullabel"`.
 
 ## Network access
 
@@ -111,6 +149,8 @@ Pullabel logs to standard output, in plain text: startup (version, listen addres
 | `FORGE=forgejo signs in with personal access tokens only` | Set `ALLOW_TOKEN_LOGIN=true` and remove `FORGE_CLIENT_ID`. |
 | `database belongs to another forge` | The database was set up for another forge or URL. Give this forge its own `DATABASE_URL`. |
 | Can't reach the server from another machine or from outside a container | `PUBLIC_URL` isn't set, so Pullabel listens on `127.0.0.1` only. |
+| `TLS_CERT_FILE makes Pullabel serve HTTPS, so PUBLIC_URL must be the https:// address` | Set `PUBLIC_URL` to `https://…`, or remove the TLS settings when a proxy handles HTTPS. |
+| Caddy doesn't get a certificate | The host name doesn't point at the server yet, or ports 80 and 443 aren't open to the internet. `docker compose logs caddy` says which. |
 | Sign-in says the account isn't in a group (or organization or team) allowed to use this Pullabel | The person isn't in `ALLOWED_GROUPS`. On GitHub, also check the GitHub App is installed on their organization. |
 | A private repository is missing from the dataset form | On GitHub, the app isn't installed on it. Elsewhere, the person can't read it on the forge. |
 | Labeling pages fail to load MRs on Gitea or Forgejo | CORS is off on the forge. |

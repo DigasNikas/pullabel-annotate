@@ -34,6 +34,10 @@ type Config struct {
 	// DataDir is where the default SQLite database lives (PULLABEL_DATA, or
 	// ~/.pullabel), when DATABASE_URL isn't set.
 	DataDir string
+	// TLSCertFile and TLSKeyFile make Pullabel serve HTTPS itself, with
+	// this certificate and key (PEM). Both or neither.
+	TLSCertFile string
+	TLSKeyFile  string
 }
 
 // Load reads configuration through getenv (os.Getenv in production).
@@ -101,6 +105,14 @@ func Load(getenv func(string) string) (Config, error) {
 		Admins:        splitList(get("ADMINS")),
 
 		AllowTokenLogin: allowToken,
+		TLSCertFile:     get("TLS_CERT_FILE"),
+		TLSKeyFile:      get("TLS_KEY_FILE"),
+	}
+	if (c.TLSCertFile == "") != (c.TLSKeyFile == "") {
+		return Config{}, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE go together: set both, or neither")
+	}
+	if c.TLSCertFile != "" && !strings.HasPrefix(strings.ToLower(c.PublicURL), "https://") {
+		return Config{}, fmt.Errorf("TLS_CERT_FILE makes Pullabel serve HTTPS, so PUBLIC_URL must be the https:// address people open, got %q", c.PublicURL)
 	}
 	if c.ListenAddr == "" {
 		c.ListenAddr = ":8080"

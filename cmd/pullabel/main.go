@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DigasNikas/pullabel-annotate/internal/certs"
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 	"github.com/DigasNikas/pullabel-annotate/internal/httpapi"
@@ -141,9 +143,21 @@ func run() error {
 	}
 	var draining atomic.Bool
 	srv := newHTTPServer(cfg.ListenAddr, httpapi.DrainGate(&draining, httpapi.NewServer(cfg, st, identityProvider(cfg), ui)))
+	if cfg.TLSCertFile != "" {
+		reloader, err := certs.New(cfg.TLSCertFile, cfg.TLSKeyFile)
+		if err != nil {
+			return err
+		}
+		srv.TLSConfig = &tls.Config{GetCertificate: reloader.GetCertificate, MinVersion: tls.VersionTLS12}
+	}
 	go purgeSessions(ctx, st)
 	errc := make(chan error, 1)
 	go func() {
+		if srv.TLSConfig != nil {
+			log.Printf("pullabel %s listening on %s (HTTPS)", version, cfg.ListenAddr)
+			errc <- srv.ListenAndServeTLS("", "")
+			return
+		}
 		log.Printf("pullabel %s listening on %s", version, cfg.ListenAddr)
 		if cfg.Local {
 			log.Printf("running for this machine only: open %s", cfg.PublicURL)

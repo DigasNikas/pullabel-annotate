@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -168,6 +169,28 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	}
 	env["ADMINS"] = admins
 
+	if o.compose && offersCaddy(publicURL) {
+		host, _ := url.Parse(publicURL)
+		fmt.Fprintf(out, "\nCaddy can run in front of Pullabel and get an HTTPS certificate for %s\n", host.Hostname())
+		fmt.Fprintln(out, "from Let's Encrypt. That needs the name to point at this machine, and ports")
+		fmt.Fprintln(out, "80 and 443 open to the internet. Say no if you have your own proxy.")
+		yes, err := q.answer("Run Caddy for HTTPS (y/n)", "y", func(a string) error {
+			if a = strings.ToLower(a); a != "y" && a != "yes" && a != "n" && a != "no" {
+				return errors.New("y or n")
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(strings.ToLower(yes), "y") {
+			// The https profile starts Caddy; Pullabel's own plain HTTP
+			// stays on this host, behind it.
+			env["COMPOSE_PROFILES"] = "https"
+			env["PULLABEL_PORT"] = "127.0.0.1:8080"
+		}
+	}
+
 	if o.compose {
 		// Publish the container on the port people open, when that's here.
 		if u, _ := url.Parse(publicURL); u.Hostname() == "localhost" && u.Port() != "" && u.Port() != "8080" {
@@ -207,7 +230,22 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	return nil
 }
 
-var envOrder = []string{"FORGE", "FORGE_URL", "FORGE_CLIENT_ID", "ALLOW_TOKEN_LOGIN", "PUBLIC_URL", "ALLOWED_GROUPS", "ADMINS", "POSTGRES_PASSWORD", "PULLABEL_PORT"}
+var envOrder = []string{"FORGE", "FORGE_URL", "FORGE_CLIENT_ID", "ALLOW_TOKEN_LOGIN", "PUBLIC_URL", "ALLOWED_GROUPS", "ADMINS", "POSTGRES_PASSWORD", "PULLABEL_PORT", "COMPOSE_PROFILES"}
+
+// offersCaddy reports whether init can put Caddy in front of the compose
+// setup: an https address on the default port, with a name Let's Encrypt
+// can issue a certificate for.
+func offersCaddy(publicURL string) bool {
+	u, err := url.Parse(publicURL)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Port() != "" {
+		return false
+	}
+	switch h := strings.ToLower(u.Hostname()); {
+	case h == "localhost", strings.HasSuffix(h, ".localhost"), net.ParseIP(h) != nil:
+		return false
+	}
+	return true
+}
 
 func envFile(env map[string]string) string {
 	var b strings.Builder

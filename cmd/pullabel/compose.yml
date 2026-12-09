@@ -2,6 +2,9 @@
 #   cp .env.example .env   # then fill it in
 #   docker compose up -d
 # To use your existing database instead, remove the postgres service and set DATABASE_URL in .env.
+# For HTTPS with a Let's Encrypt certificate, set COMPOSE_PROFILES=https and
+# PULLABEL_PORT=127.0.0.1:8080 in .env: Caddy then answers on ports 80 and 443
+# for PUBLIC_URL's host name. `pullabel init --compose` offers this.
 services:
   pullabel:
     image: ${PULLABEL_IMAGE:-ghcr.io/digasnikas/pullabel-annotate:latest}
@@ -16,6 +19,20 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    command: caddy reverse-proxy --from ${PUBLIC_URL} --to pullabel:8080
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [pullabel]
     restart: unless-stopped
 
   postgres:
@@ -35,3 +52,5 @@ services:
 
 volumes:
   pgdata:
+  caddy-data:
+  caddy-config:

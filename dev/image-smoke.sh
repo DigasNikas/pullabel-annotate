@@ -43,6 +43,28 @@ until curl -fsS "localhost:$port/readyz" >/dev/null 2>&1; do
 done
 check "sqlite in /data by default" 1 "$(docker logs "$id2" 2>&1 | grep -c 'keeping data in /data/pullabel-gitlab.db')"
 check "version" 1 "$(docker run --rm "$image" version | grep -c .)"
+# Built-in HTTPS: TLS_CERT_FILE and TLS_KEY_FILE, here a self-signed pair.
+# (Inside the repository, so Docker Desktop and Colima can mount it.)
+mkdir -p .cache
+tls=$(mktemp -d "$PWD/.cache/tls.XXXXXX")
+docker run --rm -v "$tls:/c" alpine/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+  -nodes -keyout /c/key.pem -out /c/cert.pem -days 1 -subj /CN=localhost >/dev/null 2>&1
+chmod 644 "$tls/key.pem"
+tport=$((port + 1))
+id3=$(docker run -d --read-only --cap-drop ALL -p "$tport:8443" -v "$tls:/tls:ro" \
+  -e FORGE_URL=https://forge.example.com -e ALLOW_TOKEN_LOGIN=true -e ALLOWED_GROUPS='*' \
+  -e DATABASE_URL=sqlite::memory: -e LISTEN_ADDR=:8443 \
+  -e TLS_CERT_FILE=/tls/cert.pem -e TLS_KEY_FILE=/tls/key.pem \
+  -e PUBLIC_URL="https://localhost:$tport" "$image")
+trap 'docker rm -f "$id" "$id2" "$id3" >/dev/null 2>&1 || true; docker volume rm "$vol" >/dev/null 2>&1 || true; rm -rf "$tls"' EXIT
+i=0
+until curl -kfsS "https://localhost:$tport/readyz" >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -lt 30 ] || { docker logs "$id3"; echo "HTTPS image did not become ready"; break; }
+  sleep 1
+done
+check "https readyz" ok "$(curl -ks "https://localhost:$tport/readyz")"
+check "serves the given certificate" 1 "$(curl -kvs "https://localhost:$tport/healthz" 2>&1 | grep -c 'subject: CN=localhost')"
 # init writes into the mounted folder without -w: docker run -v "$PWD:/work" … init
 check "init works in /work" /work "$(docker inspect --format '{{.Config.WorkingDir}}' "$image")"
 exit $fail

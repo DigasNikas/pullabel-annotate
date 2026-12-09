@@ -36,7 +36,7 @@ No Node? `docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/dig
 | [Install](docs/install.md) | npm, Homebrew, Docker, Docker Compose, Helm, deb and rpm, plain binaries |
 | [Set up your forge](docs/forges.md) | The sign-in app to create on GitLab, GitHub or Gitea, and token sign-in for Forgejo |
 | [Configuration](docs/configuration.md) | Every setting, its default, and the Helm values that set it |
-| [Operating Pullabel](docs/operations.md) | Databases, backups, upgrades, health checks, reverse proxies, sessions, troubleshooting |
+| [Operating Pullabel](docs/operations.md) | Databases, backups, upgrades, health checks, HTTPS, sessions, troubleshooting |
 | [How it works](docs/concepts.md) | Datasets, roles, blind labeling, what's stored and the security model |
 | [Export format](docs/export-format.md) | The JSON Lines file a dataset exports to |
 | [Contributing](CONTRIBUTING.md) | Building, testing and releasing |

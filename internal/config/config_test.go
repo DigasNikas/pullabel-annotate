@@ -263,3 +263,36 @@ func TestLoadSharedDefaults(t *testing.T) {
 		t.Fatalf("no data directory: %v", err)
 	}
 }
+
+func TestLoadTLS(t *testing.T) {
+	e := validEnv()
+	e["TLS_CERT_FILE"] = "/etc/pullabel/cert.pem"
+	e["TLS_KEY_FILE"] = "/etc/pullabel/key.pem"
+	c, err := Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.TLSCertFile != "/etc/pullabel/cert.pem" || c.TLSKeyFile != "/etc/pullabel/key.pem" {
+		t.Errorf("TLS files = %q, %q", c.TLSCertFile, c.TLSKeyFile)
+	}
+
+	cases := []struct {
+		name string
+		set  map[string]string
+		want string
+	}{
+		{"cert without key", map[string]string{"TLS_CERT_FILE": "/c.pem"}, "TLS_CERT_FILE and TLS_KEY_FILE"},
+		{"key without cert", map[string]string{"TLS_KEY_FILE": "/k.pem"}, "TLS_CERT_FILE and TLS_KEY_FILE"},
+		{"http public URL", map[string]string{"TLS_CERT_FILE": "/c.pem", "TLS_KEY_FILE": "/k.pem", "PUBLIC_URL": "http://pullabel.example.com"}, "https://"},
+		{"local mode", map[string]string{"TLS_CERT_FILE": "/c.pem", "TLS_KEY_FILE": "/k.pem", "PUBLIC_URL": ""}, "https://"},
+	}
+	for _, tc := range cases {
+		e := validEnv()
+		for k, v := range tc.set {
+			e[k] = v
+		}
+		if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want one mentioning %q", tc.name, err, tc.want)
+		}
+	}
+}

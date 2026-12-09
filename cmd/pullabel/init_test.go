@@ -26,7 +26,7 @@ func readEnv(t *testing.T, path string) map[string]string {
 		t.Fatal(err)
 	}
 	m := map[string]string{}
-	for _, k := range []string{"FORGE", "FORGE_URL", "FORGE_CLIENT_ID", "ALLOW_TOKEN_LOGIN", "PUBLIC_URL", "ALLOWED_GROUPS", "ADMINS", "POSTGRES_PASSWORD", "PULLABEL_PORT"} {
+	for _, k := range []string{"FORGE", "FORGE_URL", "FORGE_CLIENT_ID", "ALLOW_TOKEN_LOGIN", "PUBLIC_URL", "ALLOWED_GROUPS", "ADMINS", "POSTGRES_PASSWORD", "PULLABEL_PORT", "COMPOSE_PROFILES"} {
 		if v := getenv(k); v != "" {
 			m[k] = v
 		}
@@ -63,7 +63,8 @@ func TestInitComposeGitHub(t *testing.T) {
 	dir := t.TempDir()
 	// forge (by number), forge URL (github.com), public URL, client ID,
 	// allowed groups (empty is refused on a shared instance, so asked again), admins
-	out, err := answers(t, dir, true, false, "2", "", "https://pullabel.acme.com", "Iv23abc", "", "acme/eng, acme/ops", "")
+	// … and no to Caddy, keeping your own proxy
+	out, err := answers(t, dir, true, false, "2", "", "https://pullabel.acme.com", "Iv23abc", "", "acme/eng, acme/ops", "", "n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,4 +170,60 @@ func equal(a, b map[string]string) bool {
 		}
 	}
 	return true
+}
+
+// With an https address, the compose setup can run Caddy in front of
+// Pullabel and get a certificate from Let's Encrypt.
+func TestInitComposeWithCaddy(t *testing.T) {
+	dir := t.TempDir()
+	// forge, forge URL, public URL, client ID, allowed groups, admins, Caddy (default yes)
+	out, err := answers(t, dir, true, false, "", "", "https://pullabel.acme.com", "abc", "acme", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := readEnv(t, filepath.Join(dir, ".env"))
+	if got["COMPOSE_PROFILES"] != "https" {
+		t.Errorf("COMPOSE_PROFILES = %q, want https", got["COMPOSE_PROFILES"])
+	}
+	// Only Caddy faces the network; Pullabel's plain HTTP stays on this host.
+	if got["PULLABEL_PORT"] != "127.0.0.1:8080" {
+		t.Errorf("PULLABEL_PORT = %q, want 127.0.0.1:8080", got["PULLABEL_PORT"])
+	}
+	for _, s := range []string{"Let's Encrypt", "pullabel.acme.com", "80 and 443"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("output lacks %q:\n%s", s, out)
+		}
+	}
+	compose, _ := os.ReadFile(filepath.Join(dir, "docker-compose.yml"))
+	if !strings.Contains(string(compose), "caddy reverse-proxy") {
+		t.Errorf("compose file has no Caddy service:\n%s", compose)
+	}
+}
+
+func TestInitComposeOffersCaddyOnlyForAPlainHTTPSAddress(t *testing.T) {
+	for _, publicURL := range []string{"http://pullabel.acme.com", "https://pullabel.acme.com:8443", "https://localhost"} {
+		dir := t.TempDir()
+		// No Caddy question: the answers end at admins.
+		out, err := answers(t, dir, true, false, "", "", publicURL, "abc", "acme", "")
+		if err != nil {
+			t.Fatalf("%s: %v", publicURL, err)
+		}
+		if strings.Contains(out, "Let's Encrypt") {
+			t.Errorf("%s: offered Caddy:\n%s", publicURL, out)
+		}
+		if got := readEnv(t, filepath.Join(dir, ".env"))["COMPOSE_PROFILES"]; got != "" {
+			t.Errorf("%s: COMPOSE_PROFILES = %q", publicURL, got)
+		}
+	}
+}
+
+func TestInitWithoutComposeNeverOffersCaddy(t *testing.T) {
+	dir := t.TempDir()
+	out, err := answers(t, dir, false, false, "", "", "https://pullabel.acme.com", "abc", "acme", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "Let's Encrypt") {
+		t.Errorf("offered Caddy without --compose:\n%s", out)
+	}
 }

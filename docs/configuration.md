@@ -18,6 +18,7 @@ Settings are read once, at startup. Restart Pullabel after changing them.
 | `DATABASE_URL` | SQLite in `PULLABEL_DATA` | `postgres://user:password@host:5432/db?sslmode=…`, or `sqlite:///absolute/path/pullabel.db`. Use one database per forge. |
 | `PULLABEL_DATA` | `~/.pullabel`; `/data` in the image; `/var/lib/pullabel` with the deb and rpm | The directory for the SQLite database when `DATABASE_URL` isn't set. The file is named `pullabel-<forge>.db`. |
 | `LISTEN_ADDR` | `:8080`; `127.0.0.1:8080` in local mode | The address and port the server listens on. |
+| `TLS_CERT_FILE`, `TLS_KEY_FILE` | none | A certificate (full chain) and its key, in PEM, to serve HTTPS without a proxy. Set both or neither. `PUBLIC_URL` must then start with `https://`. Pullabel reads the files again when they change, so renewals need no restart. See [HTTPS](operations.md#https). |
 
 You need at least one way to sign in: `FORGE_CLIENT_ID`, `ALLOW_TOKEN_LOGIN=true`, or both, in which case the sign-in page offers both.
 
@@ -26,7 +27,8 @@ These are used by the generated `docker-compose.yml`, not by the server:
 | Variable | Meaning |
 | --- | --- |
 | `POSTGRES_PASSWORD` | Password for the bundled Postgres. `init --compose` generates one. |
-| `PULLABEL_PORT` | The host port to publish, 8080 by default. |
+| `PULLABEL_PORT` | The host port to publish, 8080 by default. `127.0.0.1:8080` publishes it to this machine only, as with Caddy in front. |
+| `COMPOSE_PROFILES` | `https` also starts Caddy on ports 80 and 443, with a Let's Encrypt certificate for `PUBLIC_URL`'s host name. |
 | `PULLABEL_IMAGE` | The image to run, if you build your own. |
 
 ## Local mode and team mode
@@ -58,6 +60,19 @@ FORGE=github
 FORGE_CLIENT_ID=Iv23li…
 PUBLIC_URL=https://pullabel.example.com
 ALLOWED_GROUPS=acme/backend,acme/platform
+```
+
+A single server serving HTTPS itself, with a certificate renewed by certbot:
+
+```sh
+FORGE=gitlab
+FORGE_URL=https://gitlab.example.com
+FORGE_CLIENT_ID=3f1c…
+PUBLIC_URL=https://pullabel.example.com
+ALLOWED_GROUPS=acme
+LISTEN_ADDR=:443
+TLS_CERT_FILE=/etc/letsencrypt/live/pullabel.example.com/fullchain.pem
+TLS_KEY_FILE=/etc/letsencrypt/live/pullabel.example.com/privkey.pem
 ```
 
 Codeberg, on your own machine:
