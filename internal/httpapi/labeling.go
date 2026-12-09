@@ -17,6 +17,9 @@ import (
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
+// optionalSHA: head and base commits are left out by older clients.
+func optionalSHA(s string) bool { return s == "" || shaPattern.MatchString(s) }
+
 // Up to 10,000 MRs per request (about 1.2 MB of JSON), so one import is
 // usually one request and one history entry.
 const (
@@ -40,6 +43,8 @@ type itemRef struct {
 	ProjectID int64  `json:"project_id"`
 	MRIID     int64  `json:"mr_iid"`
 	MergeSHA  string `json:"merge_sha"`
+	HeadSHA   string `json:"head_sha,omitempty"`
+	BaseSHA   string `json:"base_sha,omitempty"`
 	SampledBy string `json:"sampled_by,omitempty"`
 }
 
@@ -68,11 +73,12 @@ func (s *server) addItems(w http.ResponseWriter, r *http.Request) {
 	items := make([]store.Item, 0, len(in.Items))
 	for _, it := range in.Items {
 		if !slices.Contains(d.SourceProjectIDs, it.ProjectID) || it.MRIID <= 0 || !shaPattern.MatchString(it.MergeSHA) ||
+			!optionalSHA(it.HeadSHA) || !optionalSHA(it.BaseSHA) ||
 			(it.SampledBy != "all" && it.SampledBy != "random" && it.SampledBy != "manual") {
 			httpx.WriteError(w, http.StatusBadRequest, "invalid")
 			return
 		}
-		items = append(items, store.Item{ProjectID: it.ProjectID, MRIID: it.MRIID, MergeSHA: it.MergeSHA, SampledBy: it.SampledBy})
+		items = append(items, store.Item{ProjectID: it.ProjectID, MRIID: it.MRIID, MergeSHA: it.MergeSHA, HeadSHA: it.HeadSHA, BaseSHA: it.BaseSHA, SampledBy: it.SampledBy})
 	}
 	added, skipped, err := s.st.AddItems(r.Context(), d.ID, items, s.event(u, "mrs_added", detail))
 	if err != nil {
@@ -116,7 +122,7 @@ func (s *server) queue(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]itemRef, 0, len(items))
 	for _, it := range items {
-		out = append(out, itemRef{ProjectID: it.ProjectID, MRIID: it.MRIID, MergeSHA: it.MergeSHA})
+		out = append(out, itemRef{ProjectID: it.ProjectID, MRIID: it.MRIID, MergeSHA: it.MergeSHA, HeadSHA: it.HeadSHA, BaseSHA: it.BaseSHA})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string][]itemRef{"items": out})
 }

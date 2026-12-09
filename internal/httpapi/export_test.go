@@ -28,7 +28,7 @@ func TestExportRows(t *testing.T) {
 	d := createDataset(t, owner)
 	ctx := context.Background()
 	st.AddItems(ctx, d.ID, []store.Item{
-		{ProjectID: 42, MRIID: 7, MergeSHA: "abcdef1", SampledBy: "random"},
+		{ProjectID: 42, MRIID: 7, MergeSHA: "abcdef1", HeadSHA: "1111111", BaseSHA: "2222222", SampledBy: "random"},
 		{ProjectID: 42, MRIID: 8, MergeSHA: "abcdef2", SampledBy: "manual"},
 	})
 	at := time.Date(2026, 11, 30, 14, 2, 11, 500, time.UTC)
@@ -51,9 +51,13 @@ func TestExportRows(t *testing.T) {
 	if len(lines) != 4 {
 		t.Fatalf("lines = %d: %q", len(lines), lines)
 	}
-	want := `{"format":2,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","rater":"gitlab:1","label":"low","labeled_at":"2026-11-30T14:02:11Z","skipped":false,"skipped_at":null,"sampled_by":"random"}`
+	want := `{"format":3,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","head_sha":"1111111","base_sha":"2222222","rater":"gitlab:1","label":"low","labeled_at":"2026-11-30T14:02:11Z","skipped":false,"skipped_at":null,"sampled_by":"random"}`
 	if lines[0] != want {
 		t.Fatalf("line 0 =\n%s\nwant\n%s", lines[0], want)
+	}
+	// MRs added before revisions were kept have none.
+	if !strings.Contains(lines[3], `"head_sha":null,"base_sha":null`) {
+		t.Fatalf("line 3 = %s", lines[3])
 	}
 	if !strings.Contains(lines[3], `"mr_iid":8`) || !strings.Contains(lines[3], `"rater":"gitlab:2"`) || !strings.Contains(lines[3], `"sampled_by":"manual"`) {
 		t.Fatalf("line 3 = %s", lines[3])
@@ -84,7 +88,7 @@ func TestExportSkipRows(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("lines = %q", lines)
 	}
-	want := `{"format":2,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","rater":"gitlab:200","label":null,"labeled_at":null,"skipped":true,"skipped_at":"`
+	want := `{"format":3,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","head_sha":null,"base_sha":null,"rater":"gitlab:200","label":null,"labeled_at":null,"skipped":true,"skipped_at":"`
 	if !strings.HasPrefix(lines[0], want) || !strings.HasSuffix(lines[0], `Z","sampled_by":"all"}`) {
 		t.Fatalf("skip row =\n%s\nwant prefix\n%s", lines[0], want)
 	}

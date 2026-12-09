@@ -15,7 +15,7 @@ import {
   type UserRef,
 } from "./types";
 
-type RawMR = Omit<MergedMR, "merge_sha" | "changes_count" | "head_sha"> & {
+type RawMR = Omit<MergedMR, "merge_sha" | "changes_count" | "head_sha" | "base_sha"> & {
   merge_commit_sha: string | null;
   squash_commit_sha: string | null;
   sha: string;
@@ -41,6 +41,7 @@ function toMergedMR(raw: RawMR): MergedMR {
     changes_count: raw.changes_count ?? null,
     description: raw.description ?? "",
     head_sha: raw.diff_refs?.head_sha ?? raw.sha,
+    base_sha: raw.diff_refs?.base_sha,
   };
 }
 

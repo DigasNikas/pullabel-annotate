@@ -65,6 +65,8 @@ func TestAddItemsValidation(t *testing.T) {
 		"project not in sources": {with("project_id", 7)},
 		"bad sha":                {with("merge_sha", "XYZ")},
 		"short sha":              {with("merge_sha", "abc12")},
+		"bad head sha":           {with("head_sha", "not-a-sha")},
+		"bad base sha":           {with("base_sha", "abc12")},
 		"sampled_by":             {with("sampled_by", "stratified")},
 		"iid zero":               {with("mr_iid", 0)},
 		"too many":               many,
@@ -190,5 +192,28 @@ func TestQueueLimit(t *testing.T) {
 	}
 	if code := r.json("GET", "/api/datasets/"+d.ID+"/queue?limit=101", nil, nil); code != 400 {
 		t.Fatalf("limit 101 %d", code)
+	}
+}
+
+func TestItemsKeepTheirRevision(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	withRevs := ref(1)
+	withRevs["head_sha"], withRevs["base_sha"] = "1111111aaaa", "2222222bbbb"
+	addItems(t, owner, d.ID, withRevs, ref(2)) // ref(2) was added the old way, without them
+	var q queueJSON
+	if code := login(200, "uma", nil, false).json("GET", "/api/datasets/"+d.ID+"/queue", nil, &q); code != 200 {
+		t.Fatalf("queue %d", code)
+	}
+	got := map[float64]map[string]any{}
+	for _, it := range q.Items {
+		got[it["mr_iid"].(float64)] = it
+	}
+	if got[1]["head_sha"] != "1111111aaaa" || got[1]["base_sha"] != "2222222bbbb" {
+		t.Errorf("item 1 = %v", got[1])
+	}
+	if _, ok := got[2]["head_sha"]; ok {
+		t.Errorf("item 2 has a head_sha: %v", got[2])
 	}
 }

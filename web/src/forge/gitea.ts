@@ -166,6 +166,8 @@ type RawPR = {
   closed_at: string | null;
   merge_commit_sha: string | null;
   head: { sha: string };
+  base: { sha: string };
+  merge_base?: string;
   changed_files?: number;
 };
 
@@ -181,6 +183,7 @@ function toMergedMR(repoId: number, pr: RawPR): MergedMR {
     changes_count: pr.changed_files === undefined ? null : String(pr.changed_files),
     description: pr.body ?? "",
     head_sha: pr.head.sha,
+    base_sha: pr.merge_base || pr.base.sha,
   };
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTerms } from "../terms";
-import { getMRCommits, getMRDiffs, getMRDiscussions, type Commit, type Discussion, type FileDiff, type MergedMR, projectURL } from "../forge";
+import { getMRCommits, getMRDiffs, getMRDiscussions, type Commit, type Discussion, type FileDiff, type MergedMR, type Note, projectURL } from "../forge";
 import { DiffFile, fileStats, fileTitle, startsFolded, type ViewMode } from "./DiffFile";
 import { Markdown } from "./Markdown";
 
@@ -14,7 +14,9 @@ const VIEW_KEY = "pullabel.diff_view";
 // with more context on demand), its commits and its comment threads. All of
 // it comes from GitLab in the browser, with the rater's own access.
 // Keys: d switches between description and changes, n and p move between files.
-export function MRView({ mr }: { mr: MergedMR }) {
+// headSha is the head commit stored with the item, for reading more context;
+// without one, the head commit the forge reports.
+export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
   const t = useTerms();
   const [tab, setTab] = useState<Tab>("description");
   const [diffs, setDiffs] = useState<Loaded<FileDiff[]> | null>(null);
@@ -24,6 +26,7 @@ export function MRView({ mr }: { mr: MergedMR }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [viewed, setViewed] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState("");
+  const [showLate, setShowLate] = useState(false);
   const current = useRef(0);
   const projectBase = projectURL(mr.web_url);
 
@@ -41,6 +44,16 @@ export function MRView({ mr }: { mr: MergedMR }) {
     if (tab === "commits" && commits === null) load(setCommits, () => getMRCommits(mr.project_id, mr.iid));
     if (tab === "discussions" && discussions === null) load(setDiscussions, () => getMRDiscussions(mr.project_id, mr.iid));
   }, [tab, diffs, commits, discussions, mr.project_id, mr.iid]);
+
+  // Comments posted after the merge can say how the change turned out (a
+  // revert, an incident), which a rater judging the change shouldn't see
+  // unless they ask.
+  const mergedAt = new Date(mr.merged_at).getTime();
+  const late = (n: Note) => new Date(n.created_at).getTime() > mergedAt;
+  const allThreads = Array.isArray(discussions) ? discussions : [];
+  const lateCount = allThreads.reduce((c, d) => c + d.notes.filter(late).length, 0);
+  const threads = showLate ? allThreads : allThreads.map((d) => ({ ...d, notes: d.notes.filter((n) => !late(n)) })).filter((d) => d.notes.length > 0);
+  const comments = (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`;
 
   const files = Array.isArray(diffs) ? diffs : [];
   const counts = useMemo(() => new Map(files.map((f) => [fileTitle(f), fileStats(f)])), [files]);
@@ -148,7 +161,7 @@ export function MRView({ mr }: { mr: MergedMR }) {
                     key={t}
                     file={f}
                     projectId={mr.project_id}
-                    headSha={mr.head_sha ?? mr.merge_sha}
+                    headSha={headSha ?? mr.head_sha ?? mr.merge_sha}
                     mode={mode}
                     open={!!open[t]}
                     viewed={!!viewed[t]}
@@ -183,34 +196,51 @@ export function MRView({ mr }: { mr: MergedMR }) {
       )}
 
       {tab === "discussions" && (
-        <State value={discussions} empty={`Nobody commented on this ${t.one}.`} forge={t.name}>
-          <div className="discussions">
-            {(Array.isArray(discussions) ? discussions : []).map((d) => {
-              const first = d.notes[0];
-              const where = first.position?.new_path
-                ? `${first.position.new_path}${first.position.new_line ? `, line ${first.position.new_line}` : ""}`
-                : first.position?.old_path
-                  ? `${first.position.old_path}${first.position.old_line ? `, old line ${first.position.old_line}` : ""}`
-                  : null;
-              return (
-                <article key={d.id} className="thread">
-                  <header className="row">
-                    {where && <code>{where}</code>}
-                    {first.resolved && <span className="badge">Resolved</span>}
-                  </header>
-                  {d.notes.map((n) => (
-                    <div key={n.id} className="note">
-                      <p className="muted small">
-                        @{n.author.username}, {new Date(n.created_at).toLocaleString()}
-                      </p>
-                      <Markdown text={n.body} base={projectBase} />
-                    </div>
-                  ))}
-                </article>
-              );
-            })}
-          </div>
-        </State>
+        <>
+          {lateCount > 0 && (
+            <p className="row muted small">
+              {showLate
+                ? `Showing ${comments(lateCount)} from after the merge.`
+                : `Hiding ${comments(lateCount)} from after the merge: they can say how the change turned out.`}
+              <button type="button" className="link" onClick={() => setShowLate((v) => !v)}>
+                {showLate ? "Hide them" : `Show ${comments(lateCount)} from after the merge`}
+              </button>
+            </p>
+          )}
+          <State
+            value={Array.isArray(discussions) ? threads : discussions}
+            empty={lateCount > 0 ? "Nobody commented before the merge." : `Nobody commented on this ${t.one}.`}
+            forge={t.name}
+          >
+            <div className="discussions">
+              {threads.map((d) => {
+                const first = d.notes[0];
+                const where = first.position?.new_path
+                  ? `${first.position.new_path}${first.position.new_line ? `, line ${first.position.new_line}` : ""}`
+                  : first.position?.old_path
+                    ? `${first.position.old_path}${first.position.old_line ? `, old line ${first.position.old_line}` : ""}`
+                    : null;
+                return (
+                  <article key={d.id} className="thread">
+                    <header className="row">
+                      {where && <code>{where}</code>}
+                      {first.resolved && <span className="badge">Resolved</span>}
+                    </header>
+                    {d.notes.map((n) => (
+                      <div key={n.id} className="note">
+                        <p className="muted small">
+                          @{n.author.username}, {new Date(n.created_at).toLocaleString()}
+                          {late(n) && <span className="badge">After the merge</span>}
+                        </p>
+                        <Markdown text={n.body} base={projectBase} />
+                      </div>
+                    ))}
+                  </article>
+                );
+              })}
+            </div>
+          </State>
+        </>
       )}
     </div>
   );

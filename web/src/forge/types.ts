@@ -36,6 +36,7 @@ export type MergedMR = {
   changes_count: string | null;
   description?: string;
   head_sha?: string; // the MR's last commit, which its diff shows
+  base_sha?: string; // what that diff is taken against
 };
 
 export type ProjectRef = { id: number; path_with_namespace: string; web_url: string };

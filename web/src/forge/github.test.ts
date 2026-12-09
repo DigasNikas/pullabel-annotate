@@ -43,6 +43,7 @@ const pr = (n: number, merged_at: string | null, updated_at = merged_at ?? "2026
   updated_at,
   merge_commit_sha: `sha${n}`,
   head: { sha: `head${n}` },
+  base: { sha: `base${n}` },
 });
 
 beforeEach(() => sessionStorage.setItem("pullabel.forge_token", "ghu_tok"));
@@ -93,7 +94,7 @@ test("GitHub merged pull requests: only merged ones, in the date range, reading 
 
 test("GitHub pull request: one call, with its changed file count", async () => {
   fake({ "/repos/acme/api/pulls/5": () => json({ ...pr(5, "2026-05-01T00:00:00Z"), changed_files: 3 }) });
-  expect(await getMR(42, 5)).toMatchObject({ iid: 5, title: "PR 5", changes_count: "3", description: "Why" });
+  expect(await getMR(42, 5)).toMatchObject({ iid: 5, title: "PR 5", changes_count: "3", description: "Why", head_sha: "head5", base_sha: "base5" });
 });
 
 test("GitHub files become diffs, with their kind", async () => {

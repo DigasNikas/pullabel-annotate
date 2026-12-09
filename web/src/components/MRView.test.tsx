@@ -151,3 +151,29 @@ test("MRView lists commits and comment threads", async () => {
   expect(thread.closest("article")?.textContent).toMatch(/retry\.go, line 2/);
   expect(thread.closest("article")?.textContent).toMatch(/Resolved/);
 });
+
+test("MRView hides comments posted after the merge until asked: they can say how the change turned out", async () => {
+  const note = (id: number, body: string, created_at: string) => ({ id, body, author: { username: "uma" }, created_at, system: false });
+  vi.mocked(getMRDiscussions).mockResolvedValue([
+    { id: "d1", notes: [note(1, "Is 5 enough?", "2026-05-31T10:00:00Z"), note(2, "This caused the outage", "2026-06-03T00:00:00Z")] },
+    { id: "d2", notes: [note(3, "Reverting", "2026-06-04T00:00:00Z")] },
+  ]);
+  render(<MRView mr={mr} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("tab", { name: /Discussions/ }));
+  await screen.findByText("Is 5 enough?");
+  expect(screen.queryByText("This caused the outage")).toBeNull();
+  expect(screen.queryByText("Reverting")).toBeNull();
+  await user.click(screen.getByRole("button", { name: /Show 2 comments from after the merge/ }));
+  const late = await screen.findByText("This caused the outage");
+  expect(late.closest(".note")?.textContent).toMatch(/after the merge/i);
+  expect(screen.getByText("Reverting")).toBeTruthy();
+});
+
+test("MRView reads more context at the stored head commit, not the forge's current one", async () => {
+  render(<MRView mr={mr} headSha="stored1" />);
+  const user = userEvent.setup();
+  const file = await changes(user);
+  await user.click(within(file).getByRole("button", { name: /Show 6 hidden lines/ }));
+  await waitFor(() => expect(getRawFile).toHaveBeenCalledWith(42, "retry.go", "stored1"));
+});

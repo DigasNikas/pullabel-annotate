@@ -53,6 +53,8 @@ const pr = (n: number, merged_at: string | null, closed_at = merged_at ?? "2026-
   closed_at,
   merge_commit_sha: `sha${n}`,
   head: { sha: `head${n}` },
+  base: { sha: `tip${n}` },
+  merge_base: `base${n}`,
   changed_files: 2,
 });
 
@@ -130,6 +132,7 @@ test("Gitea merged pull requests: only merged ones, in the date range, reading b
     changes_count: "2",
     description: "Why",
     head_sha: "head2",
+    base_sha: "base2",
   });
   expect(calls.filter((c) => c.path.endsWith("/pulls")).length).toBe(2);
 });
@@ -145,7 +148,7 @@ test("Forgejo filters pull requests by branch with base, not base_branch", async
 
 test("Gitea pull request: one call", async () => {
   fake({ "/repos/acme/api/pulls/5": () => json(pr(5, "2026-05-01T00:00:00Z")) });
-  expect(await getMR(42, 5)).toMatchObject({ iid: 5, title: "PR 5", changes_count: "2", description: "Why", head_sha: "head5" });
+  expect(await getMR(42, 5)).toMatchObject({ iid: 5, title: "PR 5", changes_count: "2", description: "Why", head_sha: "head5", base_sha: "base5" });
 });
 
 const diff = [

@@ -13,6 +13,8 @@ type Item struct {
 	ProjectID int64
 	MRIID     int64
 	MergeSHA  string
+	HeadSHA   string // empty when unknown: added before revisions were kept
+	BaseSHA   string
 	SampledBy string
 }
 
@@ -21,6 +23,8 @@ type ExportRow struct {
 	ProjectID int64
 	MRIID     int64
 	MergeSHA  string
+	HeadSHA   string
+	BaseSHA   string
 	SampledBy string
 	RaterID   int64
 	Key       string    // empty for a skip
@@ -52,9 +56,9 @@ func (s *Store) AddItems(ctx context.Context, datasetID string, items []Item, ev
 	for _, it := range items {
 		// ON CONFLICT lets two owners add overlapping MRs at the same time.
 		// Concurrent batches may share seq values; order ties break on the key.
-		res, err := tx.ExecContext(ctx, s.q(`INSERT INTO items (dataset_id, project_id, mr_iid, merge_sha, sampled_by, added_at, seq)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (dataset_id, project_id, mr_iid) DO NOTHING`), datasetID, it.ProjectID, it.MRIID, it.MergeSHA, it.SampledBy, now, seq+1)
+		res, err := tx.ExecContext(ctx, s.q(`INSERT INTO items (dataset_id, project_id, mr_iid, merge_sha, head_sha, base_sha, sampled_by, added_at, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (dataset_id, project_id, mr_iid) DO NOTHING`), datasetID, it.ProjectID, it.MRIID, it.MergeSHA, nullable(it.HeadSHA), nullable(it.BaseSHA), it.SampledBy, now, seq+1)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -97,7 +101,7 @@ const labelCount = `(SELECT COUNT(*) FROM labels l WHERE l.dataset_id = i.datase
 // different stable order, so raters working at once don't race for the same items.
 func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limit int) ([]Item, error) {
 	mult := raterOrderMultiplier(raterID)
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT i.project_id, i.mr_iid, i.merge_sha, i.sampled_by
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT i.project_id, i.mr_iid, i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by
 		FROM items i
 		WHERE i.dataset_id = ?
 		  AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.dataset_id = i.dataset_id AND l.project_id = i.project_id AND l.mr_iid = i.mr_iid AND l.rater_id = ?)
@@ -111,7 +115,7 @@ func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limi
 	var out []Item
 	for rows.Next() {
 		it := Item{DatasetID: datasetID}
-		if err := rows.Scan(&it.ProjectID, &it.MRIID, &it.MergeSHA, &it.SampledBy); err != nil {
+		if err := rows.Scan(&it.ProjectID, &it.MRIID, &it.MergeSHA, &it.HeadSHA, &it.BaseSHA, &it.SampledBy); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -216,14 +220,14 @@ func (s *Store) Progress(ctx context.Context, datasetID string, raterID int64) (
 // rater; a label comes before a skip by the same rater on the same MR.
 func (s *Store) ExportRows(ctx context.Context, datasetID string, fn func(ExportRow) error) error {
 	rows, err := s.db.QueryContext(ctx, s.q(`
-		SELECT l.project_id, l.mr_iid, i.merge_sha, i.sampled_by, l.rater_id, l.key, l.labeled_at, 0 AS skipped
+		SELECT l.project_id, l.mr_iid, i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by, l.rater_id, l.key, l.labeled_at, 0 AS skipped
 		FROM labels l JOIN items i ON i.dataset_id = l.dataset_id AND i.project_id = l.project_id AND i.mr_iid = l.mr_iid
 		WHERE l.dataset_id = ?
 		UNION ALL
-		SELECT k.project_id, k.mr_iid, i.merge_sha, i.sampled_by, k.rater_id, '', k.skipped_at, 1 AS skipped
+		SELECT k.project_id, k.mr_iid, i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by, k.rater_id, '', k.skipped_at, 1 AS skipped
 		FROM skips k JOIN items i ON i.dataset_id = k.dataset_id AND i.project_id = k.project_id AND i.mr_iid = k.mr_iid
 		WHERE k.dataset_id = ?
-		ORDER BY 1, 2, 5, 8`), datasetID, datasetID)
+		ORDER BY 1, 2, 7, 10`), datasetID, datasetID)
 	if err != nil {
 		return err
 	}
@@ -234,7 +238,7 @@ func (s *Store) ExportRows(ctx context.Context, datasetID string, fn func(Export
 			at      sql.NullString
 			skipped int
 		)
-		if err := rows.Scan(&r.ProjectID, &r.MRIID, &r.MergeSHA, &r.SampledBy, &r.RaterID, &r.Key, &at, &skipped); err != nil {
+		if err := rows.Scan(&r.ProjectID, &r.MRIID, &r.MergeSHA, &r.HeadSHA, &r.BaseSHA, &r.SampledBy, &r.RaterID, &r.Key, &at, &skipped); err != nil {
 			return err
 		}
 		r.Skipped = skipped == 1
@@ -254,4 +258,12 @@ func (s *Store) ExportRows(ctx context.Context, datasetID string, fn func(Export
 		}
 	}
 	return rows.Err()
+}
+
+// nullable stores an empty string as NULL.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }

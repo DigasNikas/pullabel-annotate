@@ -152,6 +152,7 @@ type RawPR = {
   updated_at: string;
   merge_commit_sha: string | null;
   head: { sha: string };
+  base: { sha: string };
   changed_files?: number;
 };
 
@@ -168,6 +169,9 @@ function toMergedMR(repoId: number, pr: RawPR): MergedMR {
     changes_count: pr.changed_files === undefined ? null : String(pr.changed_files),
     description: pr.body ?? "",
     head_sha: pr.head.sha,
+    // The target branch as the pull request last saw it. The diff runs from
+    // where head branched off it.
+    base_sha: pr.base.sha,
   };
 }
 

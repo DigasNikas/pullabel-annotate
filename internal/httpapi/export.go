@@ -13,8 +13,8 @@ import (
 )
 
 // exportFormat 2 added skip rows: every row has label, labeled_at, skipped and
-// skipped_at, with nulls where they don't apply.
-const exportFormat = 2
+// skipped_at, with nulls where they don't apply. 3 added head_sha and base_sha.
+const exportFormat = 3
 
 // exportRow is one line of the export. Field order is part of the format.
 type exportRow struct {
@@ -24,6 +24,8 @@ type exportRow struct {
 	ProjectID int64   `json:"project_id"`
 	MRIID     int64   `json:"mr_iid"`
 	MergeSHA  string  `json:"merge_sha"`
+	HeadSHA   *string `json:"head_sha"`
+	BaseSHA   *string `json:"base_sha"`
 	Rater     string  `json:"rater"`
 	Label     *string `json:"label"`
 	LabeledAt *string `json:"labeled_at"`
@@ -58,6 +60,8 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			ProjectID: row.ProjectID,
 			MRIID:     row.MRIID,
 			MergeSHA:  row.MergeSHA,
+			HeadSHA:   orNull(row.HeadSHA),
+			BaseSHA:   orNull(row.BaseSHA),
 			Rater:     s.cfg.Forge + ":" + strconv.FormatInt(row.RaterID, 10),
 			Skipped:   row.Skipped,
 			SampledBy: row.SampledBy,
@@ -79,4 +83,11 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	buf.Flush()
+}
+
+func orNull(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

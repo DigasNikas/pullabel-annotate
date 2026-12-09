@@ -42,6 +42,8 @@ function mrs(n: number): MergedMR[] {
     merged_at: "2026-06-01T00:00:00Z",
     web_url: "",
     merge_sha: "abcdef1",
+    head_sha: "1111111",
+    base_sha: "2222222",
     changes_count: null,
   }));
 }
@@ -118,6 +120,8 @@ test("creating a dataset can find and add its MRs in one go", async () => {
   expect(body.items).toHaveLength(10);
   expect(new Set(body.items.map((i) => i.mr_iid)).size).toBe(10);
   expect(body.items.every((i) => i.sampled_by === "random" && i.project_id === 42 && i.merge_sha === "abcdef1")).toBe(true);
+  // The revision raters will read, for the export.
+  expect(body.items.every((i) => i.head_sha === "1111111" && i.base_sha === "2222222")).toBe(true);
   expect(JSON.stringify(body)).not.toContain("t0"); // titles never sent to the server
   expect(body.search).toEqual({ project_ids: [42], sampling: "random", requested: 10, found: 50, without_sha: 0 });
 });

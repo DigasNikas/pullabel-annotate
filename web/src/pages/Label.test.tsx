@@ -232,15 +232,30 @@ test("Label shows the commit being labeled, linked to its diff on GitLab", async
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("Label warns when GitLab reports a different commit than the one stored", async () => {
-  setup(dataset(), [[ref(1)]], { 1: { ...mr(1), merge_sha: "9999999aaaa" } });
+test("Label won't label an MR whose commit changed since it was added, but lets you skip it", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: { ...mr(1), merge_sha: "9999999aaaa" }, 2: mr(2) });
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toMatch(/abcdef1/);
   expect(alert.textContent).toMatch(/9999999/);
+  expect(screen.queryByRole("button", { name: /low/ })).toBeNull();
+  const user = userEvent.setup();
+  await user.keyboard("1");
+  expect(api.send).not.toHaveBeenCalled();
+  await user.keyboard("s");
+  await screen.findByText("Title 2");
+  expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/items/42/1/skip");
   // The link still points at the stored commit: that's what the label refers to.
   expect(screen.getByRole("link", { name: /abcdef1/ }).getAttribute("href")).toBe(
     "https://gitlab.example.com/acme/api/-/commit/abcdef1",
   );
+});
+
+test("Label won't label an MR whose head commit changed since it was added", async () => {
+  setup(dataset(), [[{ ...ref(1), head_sha: "1111111" }]], { 1: { ...mr(1), head_sha: "2222222" } });
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toMatch(/1111111/);
+  expect(alert.textContent).toMatch(/2222222/);
+  expect(screen.queryByRole("button", { name: /low/ })).toBeNull();
 });
 
 test("Label: u takes back the last label and brings that MR back", async () => {

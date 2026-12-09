@@ -129,7 +129,14 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
           ? found.mrs.filter((m) => picked.has(mrKey(m)))
           : sampleRandom(found.mrs, count);
     return {
-      refs: chosen.map((m) => ({ project_id: m.project_id, mr_iid: m.iid, merge_sha: m.merge_sha, sampled_by: sampling })),
+      refs: chosen.map((m) => ({
+        project_id: m.project_id,
+        mr_iid: m.iid,
+        merge_sha: m.merge_sha,
+        ...(m.head_sha && { head_sha: m.head_sha }),
+        ...(m.base_sha && { base_sha: m.base_sha }),
+        sampled_by: sampling,
+      })),
       search: {
         ...found.search,
         sampling,

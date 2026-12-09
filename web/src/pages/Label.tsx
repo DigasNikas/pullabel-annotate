@@ -6,6 +6,7 @@ import { LabelDone } from "../components/LabelDone";
 import { api, ApiError, type Dataset, type ItemRef } from "../api";
 import { commitURL, getMR, ForgeError, ForgeUnauthorized, type MergedMR } from "../forge";
 import { shortcutFor } from "../keys";
+import { revisionDrift } from "../revision";
 
 type View =
   | { state: "loading" }
@@ -29,15 +30,6 @@ function pauses() {
 // The MR viewer (Markdown, diffs, syntax colouring) loads on the labeling page
 // only, so the rest of the app stays small.
 const MRView = lazy(() => import("../components/MRView").then((m) => ({ default: m.MRView })));
-
-// The stored merge SHA is what a label refers to. Link to that commit on
-// GitLab (its project URL is the MR URL without the merge request part), and
-// compare it with what GitLab reports now; SHAs may be stored abbreviated.
-
-const sameCommit = (a: string, b: string) => {
-  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
-  return x.startsWith(y) || y.startsWith(x);
-};
 
 // Label shows one MR at a time. MR details come from GitLab in the browser;
 // only the chosen key goes to the server. Other raters' labels are never shown.
@@ -223,11 +215,15 @@ export default function Label() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current && refKey(current), dataset]);
 
+  // An MR whose commits changed since it was added can't be labeled: what's
+  // on screen may not be what the label would refer to. It can be skipped.
+  const drift = current && view.state === "ready" ? revisionDrift(current, view.mr) : null;
+  const canLabel = view.state === "ready" && !drift;
   const activeKeys = dataset?.keys.filter((k) => !k.retired) ?? [];
 
   // Keyboard: 1-9 label, s skip, u undo, o open on GitLab.
-  const handlers = useRef({ label, skip, undo, view, activeKeys });
-  handlers.current = { label, skip, undo, view, activeKeys };
+  const handlers = useRef({ label, skip, undo, view, activeKeys, canLabel });
+  handlers.current = { label, skip, undo, view, activeKeys, canLabel };
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
@@ -235,7 +231,7 @@ export default function Label() {
       if (e.key === "s") h.skip();
       else if (e.key === "u") h.undo();
       else if (e.key === "o" && h.view.state === "ready") window.open(h.view.mr.web_url, "_blank", "noopener");
-      else if (h.view.state === "ready" && /^[1-9]$/.test(e.key)) {
+      else if (h.canLabel && /^[1-9]$/.test(e.key)) {
         const k = h.activeKeys[Number(e.key) - 1];
         if (k) h.label(k.key);
       }
@@ -308,22 +304,31 @@ export default function Label() {
                 <kbd>o</kbd>Open in {t.name}
               </a>
             </div>
-            {current && !sameCommit(current.merge_sha, view.mr.merge_sha) && (
+            {drift && (
               <p role="alert" className="error">
-                {t.name} now reports commit <code>{view.mr.merge_sha.slice(0, 7)}</code> for this {t.one}, not{" "}
-                <code>{current.merge_sha.slice(0, 7)}</code> as when it was added. Your label refers to{" "}
-                <code>{current.merge_sha.slice(0, 7)}</code>: check that commit before labeling, or skip the {t.one}.
+                {drift.now ? (
+                  <>
+                    {t.name} now reports {drift.what === "head" ? "head commit" : "commit"} <code>{drift.now.slice(0, 7)}</code> for
+                    this {t.one}, not <code>{drift.stored.slice(0, 7)}</code> as when it was added.
+                  </>
+                ) : (
+                  <>
+                    {t.name} no longer reports the {drift.what === "head" ? "head commit" : "commit"} <code>{drift.stored.slice(0, 7)}</code>{" "}
+                    this {t.one} was added with.
+                  </>
+                )}{" "}
+                What's shown here may not be what was added, so it can't be labeled. Skip it, and let the dataset's owner know.
               </p>
             )}
             <Suspense fallback={<p className="muted mr-loading">Loading the {t.one} viewer…</p>}>
-              <MRView key={refKey(current!)} mr={view.mr} />
+              <MRView key={refKey(current!)} mr={view.mr} headSha={current?.head_sha} />
             </Suspense>
           </>
         )}
       </section>
       {/* The labels stay at the bottom of the screen, so you can label from anywhere in a long diff. */}
       <div className="label-bar">
-        {view.state === "ready" && (
+        {canLabel && (
           <div className="row keys">
             {activeKeys.map((k, i) => (
               <button

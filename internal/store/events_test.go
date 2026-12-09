@@ -94,7 +94,11 @@ func TestMigrateKeepsOldSkips(t *testing.T) {
 	s, err := openAt(ctx, dsn, 2)
 	must(t, err)
 	d := seedDataset(t, s)
-	s.AddItems(ctx, d.ID, []Item{item(1)})
+	// Written by hand: AddItems writes columns version 2 doesn't have.
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO items (dataset_id, project_id, mr_iid, merge_sha, sampled_by, added_at, seq)
+		VALUES (?, 42, 1, 'abcdef1', 'random', '2026-01-01T00:00:00Z', 1)`, d.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.db.ExecContext(ctx, "INSERT INTO skips (dataset_id, project_id, mr_iid, rater_id) VALUES (?, 42, 1, 7)", d.ID); err != nil {
 		t.Fatal(err)
 	}

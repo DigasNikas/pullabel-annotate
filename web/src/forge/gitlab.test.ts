@@ -173,7 +173,7 @@ test("listMembers reads a project's or group's members, inherited ones included,
   expect(u2.searchParams.has("query")).toBe(false);
 });
 
-test("getMR carries the description and the head commit", async () => {
+test("getMR carries the description and the head and base commits", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => json(mr(5, "2026-06-01T00:00:00Z", { description: "Why: retries", diff_refs: { head_sha: "h1", base_sha: "b1", start_sha: "s1" } }))),
@@ -181,6 +181,7 @@ test("getMR carries the description and the head commit", async () => {
   const got = await getMR(42, 5);
   expect(got.description).toBe("Why: retries");
   expect(got.head_sha).toBe("h1");
+  expect(got.base_sha).toBe("b1");
 });
 
 test("getMRDiffs reads every page of an MR's file diffs", async () => {
