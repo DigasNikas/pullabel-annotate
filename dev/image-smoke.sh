@@ -49,6 +49,8 @@ mkdir -p .cache
 tls=$(mktemp -d "$PWD/.cache/tls.XXXXXX")
 docker run --rm --user "$(id -u):$(id -g)" -v "$tls:/c" alpine/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
   -nodes -keyout /c/key.pem -out /c/cert.pem -days 1 -subj /CN=localhost >/dev/null 2>&1
+# The image runs as 65532: let it into the folder and read the key.
+chmod 755 "$tls"
 chmod 644 "$tls/key.pem"
 tport=$((port + 1))
 id3=$(docker run -d --read-only --cap-drop ALL -p "$tport:8443" -v "$tls:/tls:ro" \
