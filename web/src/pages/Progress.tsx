@@ -7,6 +7,7 @@ import { Bar } from "../components/Bar";
 import { pageOf, Pager } from "../components/Pager";
 import { Section } from "../components/Section";
 import { getMR, getUser, listMembers, type MergedMR } from "../forge";
+import { forgeLookups } from "../limit";
 
 type Person = { id: number; username: string | null; listed: boolean };
 
@@ -195,8 +196,8 @@ function MRSection({
     let cancelled = false;
     for (const m of shown) {
       if (details[key(m)]) continue;
-      getMR(m.project_id, m.mr_iid).then(
-        (d) => !cancelled && setDetails((p) => ({ ...p, [key(m)]: d })),
+      forgeLookups(() => (cancelled ? Promise.resolve(null) : getMR(m.project_id, m.mr_iid))).then(
+        (d) => d && !cancelled && setDetails((p) => ({ ...p, [key(m)]: d })),
         () => !cancelled && setDetails((p) => ({ ...p, [key(m)]: "noaccess" })),
       );
     }

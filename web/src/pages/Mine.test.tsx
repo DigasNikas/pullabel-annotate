@@ -99,3 +99,32 @@ test("Mine says when there's nothing yet", async () => {
   show();
   expect(await screen.findByText(/haven't labeled or skipped anything/)).toBeTruthy();
 });
+
+test("Mine pages a long list, and reads titles for the page on screen only, a few at a time", async () => {
+  answers = Array.from({ length: 60 }, (_, i) => ({
+    project_id: 42,
+    mr_iid: i + 1,
+    merge_sha: "abcdef1",
+    label: "low",
+    skipped: false,
+    at: "2026-12-07T10:01:00Z",
+  }));
+  let active = 0;
+  let peak = 0;
+  vi.mocked(getMR).mockImplementation(async (_p, iid) => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise((r) => setTimeout(r, 2));
+    active--;
+    return mr(iid);
+  });
+  show();
+  await screen.findByText("Title 25");
+  expect(screen.queryByText("Title 26")).toBeNull();
+  expect(getMR).toHaveBeenCalledTimes(25);
+  expect(peak).toBeLessThanOrEqual(4);
+  await userEvent.setup().click(screen.getByRole("button", { name: "Next page" }));
+  await screen.findByText("Title 50");
+  expect(screen.queryByText("Title 1")).toBeNull();
+  expect(getMR).toHaveBeenCalledTimes(50);
+});
