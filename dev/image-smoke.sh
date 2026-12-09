@@ -47,7 +47,7 @@ check "version" 1 "$(docker run --rm "$image" version | grep -c .)"
 # (Inside the repository, so Docker Desktop and Colima can mount it.)
 mkdir -p .cache
 tls=$(mktemp -d "$PWD/.cache/tls.XXXXXX")
-docker run --rm -v "$tls:/c" alpine/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+docker run --rm --user "$(id -u):$(id -g)" -v "$tls:/c" alpine/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
   -nodes -keyout /c/key.pem -out /c/cert.pem -days 1 -subj /CN=localhost >/dev/null 2>&1
 chmod 644 "$tls/key.pem"
 tport=$((port + 1))
