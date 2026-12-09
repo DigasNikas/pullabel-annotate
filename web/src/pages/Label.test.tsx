@@ -57,7 +57,10 @@ function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Er
   });
   render(
     <SessionContext.Provider
-      value={{ user: { id: ME, username: "me", admin: false }, cfg: { forge, forge_url: "https://gitlab.example.com", client_id: "c", token_login: false } }}
+      value={{
+        user: { id: ME, username: "me", admin: false },
+        cfg: { forge, forge_url: "https://gitlab.example.com", client_id: "c", token_login: false },
+      }}
     >
       <MemoryRouter initialEntries={["/datasets/d1/label"]}>
         <Routes>
@@ -153,7 +156,13 @@ test("Label shows access message on 403 from GitLab", async () => {
 
 test("Label retired keys are not shown", async () => {
   setup(
-    dataset({ keys: [{ key: "low", retired: true }, { key: "medium", retired: false }, { key: "high", retired: false }] }),
+    dataset({
+      keys: [
+        { key: "low", retired: true },
+        { key: "medium", retired: false },
+        { key: "high", retired: false },
+      ],
+    }),
     [[ref(1)]],
     { 1: mr(1) },
   );
@@ -245,9 +254,7 @@ test("Label won't label an MR whose commit changed since it was added, but lets 
   await screen.findByText("Title 2");
   expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/items/42/1/skip");
   // The link still points at the stored commit: that's what the label refers to.
-  expect(screen.getByRole("link", { name: /abcdef1/ }).getAttribute("href")).toBe(
-    "https://gitlab.example.com/acme/api/-/commit/abcdef1",
-  );
+  expect(screen.getByRole("link", { name: /abcdef1/ }).getAttribute("href")).toBe("https://gitlab.example.com/acme/api/-/commit/abcdef1");
 });
 
 test("Label won't label an MR whose head commit changed since it was added", async () => {
@@ -316,7 +323,6 @@ test("Label links back to the datasets", async () => {
   await screen.findByText("Title 1");
   expect(screen.getByRole("link", { name: /Datasets/ }).getAttribute("href")).toBe("/");
 });
-
 
 test("Label's done screen sums up your own answers and offers what's next", async () => {
   mine = [answer(1, "low"), answer(2, "low"), answer(3, "high"), answer(4, null)];

@@ -25,9 +25,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("oauth", () => {
   test("challenge is base64url sha256 of verifier", async () => {
     // RFC 7636 Appendix B.
-    expect(await challengeFor("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe(
-      "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-    );
+    expect(await challengeFor("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
   });
 
   test("startLogin redirects to the authorize endpoint with PKCE params", async () => {
@@ -88,9 +86,7 @@ describe("oauth", () => {
     const state = sessionStorage.getItem("pullabel.oauth_state");
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string) =>
-        url.endsWith("/oauth/token") ? jsonResponse({ access_token: "glpat-x" }) : jsonResponse({ user: {} }),
-      ),
+      vi.fn(async (url: string) => (url.endsWith("/oauth/token") ? jsonResponse({ access_token: "glpat-x" }) : jsonResponse({ user: {} }))),
     );
     await completeLogin(cfg, `?code=c&state=${state}`);
     expect(forgeToken()).toBe("glpat-x");
@@ -104,9 +100,7 @@ describe("oauth", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url.endsWith("/oauth/token")
-          ? jsonResponse({ access_token: "oauth-x" })
-          : jsonResponse({ error: "forge_unavailable" }, 502),
+        url.endsWith("/oauth/token") ? jsonResponse({ access_token: "oauth-x" }) : jsonResponse({ error: "forge_unavailable" }, 502),
       ),
     );
     await expect(completeLogin(cfg, `?code=c&state=${state}`)).rejects.toMatchObject({ code: "forge_unavailable" });
@@ -144,15 +138,30 @@ describe("token sign-in", () => {
   });
 
   test("loginWithToken keeps nothing when the server refuses the token", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "token_scope" }, 403)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ error: "token_scope" }, 403)),
+    );
     await expect(loginWithToken("glpat-api")).rejects.toMatchObject({ code: "token_scope" });
     expect(forgeToken()).toBeNull();
   });
 });
 
 describe("oauth on GitHub", () => {
-  const gh = { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: false };
-  const code = { device_code: "dev123", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 };
+  const gh = {
+    forge: "github" as const,
+    forge_url: "https://github.com",
+    api_url: "https://api.github.com",
+    client_id: "Iv1.app",
+    token_login: false,
+  };
+  const code = {
+    device_code: "dev123",
+    user_code: "WDJB-MJHT",
+    verification_uri: "https://github.com/login/device",
+    expires_in: 900,
+    interval: 5,
+  };
 
   test("startLogin goes to Pullabel's sign-in page, where GitHub's device code is shown", async () => {
     let target = "";
@@ -192,15 +201,24 @@ describe("oauth on GitHub", () => {
   });
 
   test("device sign-in says so when the code expired or was declined", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "expired_token" }, 400)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ error: "expired_token" }, 400)),
+    );
     await expect(finishDeviceSignIn(code, { wait: async () => {} })).rejects.toThrow(/code expired/);
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: "access_denied" }, 400)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ error: "access_denied" }, 400)),
+    );
     await expect(finishDeviceSignIn(code, { wait: async () => {} })).rejects.toThrow(/declined/);
   });
 
   test("device sign-in stops when cancelled", async () => {
     const ctrl = new AbortController();
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ status: "pending", interval: 0 }, 202)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ status: "pending", interval: 0 }, 202)),
+    );
     const p = finishDeviceSignIn(code, {
       wait: async () => ctrl.abort(),
       signal: ctrl.signal,
@@ -226,7 +244,13 @@ describe("oauth on GitHub", () => {
 });
 
 describe("oauth on Gitea", () => {
-  const gt = { forge: "gitea" as const, forge_url: "https://gitea.example.com", api_url: "https://gitea.example.com/api/v1", client_id: "app-1", token_login: false };
+  const gt = {
+    forge: "gitea" as const,
+    forge_url: "https://gitea.example.com",
+    api_url: "https://gitea.example.com/api/v1",
+    client_id: "app-1",
+    token_login: false,
+  };
 
   test("startLogin goes to Gitea's authorize page, asking only to read", async () => {
     let target = "";
@@ -241,7 +265,8 @@ describe("oauth on Gitea", () => {
     await startLogin(gt, "/", () => {});
     const state = sessionStorage.getItem("pullabel.oauth_state");
     const fetchMock = vi.fn(async (url: string) => {
-      if (url === "https://gitea.example.com/login/oauth/access_token") return jsonResponse({ access_token: "eyJ.a.b", refresh_token: "r1" });
+      if (url === "https://gitea.example.com/login/oauth/access_token")
+        return jsonResponse({ access_token: "eyJ.a.b", refresh_token: "r1" });
       if (url === "/api/session") return jsonResponse({ user: { id: 1, username: "alice", admin: false } });
       throw new Error(`unexpected ${url}`);
     });
@@ -261,7 +286,11 @@ describe("oauth on Gitea", () => {
     sessionStorage.setItem("pullabel.forge_refresh", "r1");
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe("https://gitea.example.com/login/oauth/access_token");
-      expect(Object.fromEntries(new URLSearchParams(String(init?.body)))).toEqual({ grant_type: "refresh_token", refresh_token: "r1", client_id: "app-1" });
+      expect(Object.fromEntries(new URLSearchParams(String(init?.body)))).toEqual({
+        grant_type: "refresh_token",
+        refresh_token: "r1",
+        client_id: "app-1",
+      });
       return jsonResponse({ access_token: "new", refresh_token: "r2" });
     });
     vi.stubGlobal("fetch", fetchMock);

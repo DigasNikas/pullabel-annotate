@@ -6,15 +6,17 @@ test("limiter runs at most n tasks at once, in order, and passes results and err
   let active = 0;
   let peak = 0;
   const started: number[] = [];
-  const task = (i: number, fail = false) => async () => {
-    started.push(i);
-    active++;
-    peak = Math.max(peak, active);
-    await new Promise((r) => setTimeout(r, 5));
-    active--;
-    if (fail) throw new Error(`no ${i}`);
-    return i * 10;
-  };
+  const task =
+    (i: number, fail = false) =>
+    async () => {
+      started.push(i);
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 5));
+      active--;
+      if (fail) throw new Error(`no ${i}`);
+      return i * 10;
+    };
   const results = await Promise.allSettled([run(task(1)), run(task(2)), run(task(3, true)), run(task(4)), run(task(5))]);
   expect(peak).toBe(2);
   expect(started).toEqual([1, 2, 3, 4, 5]);

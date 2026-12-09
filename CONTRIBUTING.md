@@ -6,7 +6,9 @@ All development runs in containers, so you don't need Go or Node installed. You 
 
 | Command | What it does |
 | --- | --- |
-| `make go-test` | `go vet` and `go test -race` against SQLite and the dev Postgres |
+| `make go-test` | gofmt, `go vet`, staticcheck and `go test -race` against SQLite and the dev Postgres |
+| `make web-lint` | oxlint and a Prettier check of the web app |
+| `make web-format` | Format the web app with Prettier |
 | `make web-test` | Web unit tests (Vitest) |
 | `make web-build` | Type-check and build the web app into `internal/webui/dist` |
 | `make build` | Web app plus a Linux `./pullabel` binary |

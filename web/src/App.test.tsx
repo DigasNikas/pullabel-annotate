@@ -8,7 +8,10 @@ import { api } from "./api";
 import { getProject } from "./forge";
 
 const startLogin = vi.fn(async () => {});
-vi.mock("./oauth", async (orig) => ({ ...(await orig<typeof import("./oauth")>()), startLogin: (...a: unknown[]) => startLogin(...(a as [])) }));
+vi.mock("./oauth", async (orig) => ({
+  ...(await orig<typeof import("./oauth")>()),
+  startLogin: (...a: unknown[]) => startLogin(...(a as [])),
+}));
 const sampleConfig = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "c", token_login: false };
 // null: no Pullabel server behind the page (the home page served as a plain website).
 let config: typeof sampleConfig | null = sampleConfig;
@@ -44,7 +47,10 @@ function CallsGitLab() {
 }
 
 test("redirects to sign-in when the server session is missing", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => json({ error: "unauthenticated" }, 401)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ error: "unauthenticated" }, 401)),
+  );
   render(
     <MemoryRouter initialEntries={["/datasets/abc?x=1"]}>
       <SignedIn>
@@ -155,7 +161,10 @@ test("sign out ends the session, forgets the GitLab token and lands on the home 
 
 test("a tab with a session but no GitLab token goes straight to sign-in", async () => {
   sessionStorage.removeItem("pullabel.forge_token");
-  vi.stubGlobal("fetch", vi.fn(async () => json({ user: { id: 1, username: "alice", admin: false } })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ user: { id: 1, username: "alice", admin: false } })),
+  );
   render(
     <MemoryRouter initialEntries={["/datasets/abc"]}>
       <SignedIn>
@@ -186,7 +195,10 @@ test("the header says which forge you're signed in to and links to your access",
 });
 
 test("a signed-out visitor at / sees the home page instead of being sent to GitLab", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => json({ error: "unauthenticated" }, 401)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ error: "unauthenticated" }, 401)),
+  );
   render(
     <MemoryRouter initialEntries={["/"]}>
       <SignedIn>

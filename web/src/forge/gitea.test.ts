@@ -18,7 +18,13 @@ import { ForgeUnauthorized, setUnauthorizedHandler } from "./types";
 
 vi.mock("../config", () => ({ getConfig: vi.fn() }));
 
-const gitea = { forge: "gitea" as const, forge_url: "https://gitea.example.com", api_url: "https://gitea.example.com/api/v1", client_id: "c", token_login: false };
+const gitea = {
+  forge: "gitea" as const,
+  forge_url: "https://gitea.example.com",
+  api_url: "https://gitea.example.com/api/v1",
+  client_id: "c",
+  token_login: false,
+};
 const json = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), { status: 200, ...init });
 // A list endpoint: its items on page 1, then an empty page, which ends a list.
 const list = (items: unknown[]) => (q: URLSearchParams) => json(q.get("page") && q.get("page") !== "1" ? [] : items);
@@ -69,13 +75,21 @@ afterEach(() => {
 
 test("Gitea calls carry the token, and repositories are looked up by ID", async () => {
   const calls = fake({ "/repos/acme/web": () => json({ id: 43, full_name: "acme/web", html_url: "h", default_branch: "trunk" }) });
-  expect(await getProject(42)).toEqual({ id: 42, path_with_namespace: "acme/api", web_url: "https://gitea.example.com/acme/api", default_branch: "main" });
-  expect((calls[0].init?.headers as Record<string, string>).Authorization).toBe("token tok");
+  expect(await getProject(42)).toEqual({
+    id: 42,
+    path_with_namespace: "acme/api",
+    web_url: "https://gitea.example.com/acme/api",
+    default_branch: "main",
+  });
+  expect((calls[0].init!.headers as Record<string, string>).Authorization).toBe("token tok");
   expect((await getProject("acme/web")).default_branch).toBe("trunk");
 });
 
 test("Gitea: an expired token with no way to refresh it sends the user back to sign in", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 401 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("", { status: 401 })),
+  );
   const onUnauthorized = vi.fn();
   setUnauthorizedHandler(onUnauthorized);
   await expect(getProject(42)).rejects.toBeInstanceOf(ForgeUnauthorized);
@@ -93,7 +107,7 @@ test("Gitea: an expired OAuth token is refreshed at Gitea once and the call trie
         expect(Object.fromEntries(body)).toEqual({ grant_type: "refresh_token", refresh_token: "r1", client_id: "c" });
         return json({ access_token: "new", refresh_token: "r2" });
       }
-      const auth = (init?.headers as Record<string, string>).Authorization;
+      const auth = (init!.headers as Record<string, string>).Authorization;
       seen.push(auth);
       return auth === "token new" ? json({ id: 42, full_name: "acme/api", html_url: "h" }) : new Response("", { status: 401 });
     }),
@@ -148,7 +162,14 @@ test("Forgejo filters pull requests by branch with base, not base_branch", async
 
 test("Gitea pull request: one call", async () => {
   fake({ "/repos/acme/api/pulls/5": () => json(pr(5, "2026-05-01T00:00:00Z")) });
-  expect(await getMR(42, 5)).toMatchObject({ iid: 5, title: "PR 5", changes_count: "2", description: "Why", head_sha: "head5", base_sha: "base5" });
+  expect(await getMR(42, 5)).toMatchObject({
+    iid: 5,
+    title: "PR 5",
+    changes_count: "2",
+    description: "Why",
+    head_sha: "head5",
+    base_sha: "base5",
+  });
 });
 
 const diff = [
@@ -231,19 +252,58 @@ test("Gitea raw files come from the raw endpoint at a commit", async () => {
 
 test("Gitea commits and comment threads", async () => {
   const calls = fake({
-    "/repos/acme/api/pulls/5/commits": list([{ sha: "abcdef1234", html_url: "u", commit: { message: "Fix retries\n\nLonger text", author: { name: "Octo", date: "2026-05-01T00:00:00Z" } } }]),
+    "/repos/acme/api/pulls/5/commits": list([
+      {
+        sha: "abcdef1234",
+        html_url: "u",
+        commit: { message: "Fix retries\n\nLonger text", author: { name: "Octo", date: "2026-05-01T00:00:00Z" } },
+      },
+    ]),
     "/repos/acme/api/issues/5/comments": list([{ id: 3, body: "Ship it", user: { login: "bo" }, created_at: "2026-05-01T00:30:00Z" }]),
     "/repos/acme/api/pulls/5/reviews": list([
-        { id: 4, body: "", user: { login: "uma" }, submitted_at: "2026-05-01T01:00:00Z", state: "COMMENT", comments_count: 1 },
-        { id: 5, body: "Needs a test", user: { login: "octo" }, submitted_at: "2026-05-01T02:00:00Z", state: "REQUEST_CHANGES", comments_count: 1 },
-        { id: 6, body: "", user: { login: "bo" }, submitted_at: "2026-05-01T03:00:00Z", state: "APPROVED", comments_count: 0 },
-      ]),
+      { id: 4, body: "", user: { login: "uma" }, submitted_at: "2026-05-01T01:00:00Z", state: "COMMENT", comments_count: 1 },
+      {
+        id: 5,
+        body: "Needs a test",
+        user: { login: "octo" },
+        submitted_at: "2026-05-01T02:00:00Z",
+        state: "REQUEST_CHANGES",
+        comments_count: 1,
+      },
+      { id: 6, body: "", user: { login: "bo" }, submitted_at: "2026-05-01T03:00:00Z", state: "APPROVED", comments_count: 0 },
+    ]),
     "/repos/acme/api/pulls/5/reviews/4/comments": () =>
-      json([{ id: 10, body: "Why 5?", user: { login: "uma" }, created_at: "2026-05-01T01:00:00Z", path: "retry.go", position: 12, original_position: 0 }]),
+      json([
+        {
+          id: 10,
+          body: "Why 5?",
+          user: { login: "uma" },
+          created_at: "2026-05-01T01:00:00Z",
+          path: "retry.go",
+          position: 12,
+          original_position: 0,
+        },
+      ]),
     "/repos/acme/api/pulls/5/reviews/5/comments": () =>
       json([
-        { id: 11, body: "Load tests", user: { login: "octo" }, created_at: "2026-05-01T02:00:00Z", path: "retry.go", position: 12, original_position: 0 },
-        { id: 12, body: "Gone?", user: { login: "octo" }, created_at: "2026-05-01T02:00:01Z", path: "old.go", position: 0, original_position: 3 },
+        {
+          id: 11,
+          body: "Load tests",
+          user: { login: "octo" },
+          created_at: "2026-05-01T02:00:00Z",
+          path: "retry.go",
+          position: 12,
+          original_position: 0,
+        },
+        {
+          id: 12,
+          body: "Gone?",
+          user: { login: "octo" },
+          created_at: "2026-05-01T02:00:01Z",
+          path: "old.go",
+          position: 0,
+          original_position: 3,
+        },
       ]),
   });
   expect(await getMRCommits(42, 5)).toEqual([
@@ -279,9 +339,18 @@ test("Gitea groups are organizations and organization/team, and members come fro
     "/user/teams": list([{ id: 9, name: "platform", organization: { id: 1, name: "acme", username: "acme" } }]),
     "/orgs/acme/teams/search": (q) => {
       expect(q.get("q")).toBe("platform");
-      return json({ ok: true, data: [{ id: 90, name: "platform-old" }, { id: 9, name: "platform" }] });
+      return json({
+        ok: true,
+        data: [
+          { id: 90, name: "platform-old" },
+          { id: 9, name: "platform" },
+        ],
+      });
     },
-    "/teams/9/members": list([{ id: 7, login: "octo", full_name: "Octo" }, { id: 8, login: "uma", full_name: "Uma" }]),
+    "/teams/9/members": list([
+      { id: 7, login: "octo", full_name: "Octo" },
+      { id: 8, login: "uma", full_name: "Uma" },
+    ]),
     "/orgs/acme/members": list([{ id: 7, login: "octo", full_name: "Octo" }]),
     "/repos/acme/api/collaborators": () => new Response("", { status: 403 }),
   });
@@ -296,6 +365,8 @@ test("Gitea groups are organizations and organization/team, and members come fro
 });
 
 test("Gitea users are found by ID through user search", async () => {
-  fake({ "/users/search": (q) => (q.get("uid") === "7" ? json({ ok: true, data: [{ id: 7, login: "octo" }] }) : json({ ok: true, data: [] })) });
+  fake({
+    "/users/search": (q) => (q.get("uid") === "7" ? json({ ok: true, data: [{ id: 7, login: "octo" }] }) : json({ ok: true, data: [] })),
+  });
   expect(await getUser(7)).toEqual({ id: 7, username: "octo" });
 });

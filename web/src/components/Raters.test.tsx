@@ -20,9 +20,7 @@ const me = { id: 9, username: "me", name: "Me" };
 
 beforeEach(() => {
   vi.mocked(listMyGroups).mockResolvedValue([{ id: 7, full_path: "acme/eng", web_url: "" }]);
-  vi.mocked(listMembers).mockImplementation(async (source) =>
-    source.kind === "group" ? [alice, bruno, me] : [alice, uma, me],
-  );
+  vi.mocked(listMembers).mockImplementation(async (source) => (source.kind === "group" ? [alice, bruno, me] : [alice, uma, me]));
 });
 afterEach(() => {
   cleanup();

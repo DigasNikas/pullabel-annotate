@@ -17,6 +17,7 @@ export function sameCommit(a: string, b: string): boolean {
 
 export function revisionDrift(item: ItemRef, mr: MergedMR): Drift {
   if (!sameCommit(item.merge_sha, mr.merge_sha)) return { what: "merge", stored: item.merge_sha, now: mr.merge_sha };
-  if (item.head_sha && !sameCommit(item.head_sha, mr.head_sha ?? "")) return { what: "head", stored: item.head_sha, now: mr.head_sha ?? "" };
+  if (item.head_sha && !sameCommit(item.head_sha, mr.head_sha ?? ""))
+    return { what: "head", stored: item.head_sha, now: mr.head_sha ?? "" };
   return null;
 }

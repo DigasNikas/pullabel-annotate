@@ -27,10 +27,7 @@ export default function Progress() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [d, r] = await Promise.all([
-        api.get<Dataset>(`/api/datasets/${id}`),
-        api.get<ProgressReport>(`/api/datasets/${id}/progress`),
-      ]);
+      const [d, r] = await Promise.all([api.get<Dataset>(`/api/datasets/${id}`), api.get<ProgressReport>(`/api/datasets/${id}/progress`)]);
       if (cancelled) return;
       setDataset(d);
       setReport(r);

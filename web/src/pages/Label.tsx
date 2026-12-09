@@ -8,11 +8,7 @@ import { commitURL, getMR, ForgeError, ForgeUnauthorized, type MergedMR } from "
 import { shortcutFor } from "../keys";
 import { revisionDrift } from "../revision";
 
-type View =
-  | { state: "loading" }
-  | { state: "ready"; mr: MergedMR }
-  | { state: "noaccess" }
-  | { state: "error"; message: string };
+type View = { state: "loading" } | { state: "ready"; mr: MergedMR } | { state: "noaccess" } | { state: "error"; message: string };
 
 const refKey = (r: ItemRef) => `${r.project_id}/${r.mr_iid}`;
 
@@ -156,7 +152,7 @@ export default function Label() {
       SKIP,
       `${t.ref}${ref.mr_iid} skipped`,
     );
-  }, [act, itemPath, current, view.state]);
+  }, [act, itemPath, current, view.state, t.ref]);
   const label = useCallback(
     (key: string) => {
       if (!itemPath || !current) return;
@@ -171,7 +167,7 @@ export default function Label() {
         `${t.ref}${ref.mr_iid} labeled ${key}`,
       );
     },
-    [act, itemPath, current],
+    [act, itemPath, current, t.ref],
   );
   // undo takes back the last answer and puts that MR in front again.
   const undo = useCallback(async () => {
@@ -190,7 +186,7 @@ export default function Label() {
     } finally {
       busy.current = false;
     }
-  }, [last, id]);
+  }, [last, id, t.ref]);
 
   useEffect(() => {
     if (!current || !dataset) return;
@@ -259,8 +255,7 @@ export default function Label() {
           <h1>{dataset.name}</h1>
         </div>
         <span className="muted count">
-          you've labeled {dataset.progress.mine} of {dataset.progress.items} ·{" "}
-          <Link to={`/datasets/${id}/mine`}>Your labels</Link>
+          you've labeled {dataset.progress.mine} of {dataset.progress.items} · <Link to={`/datasets/${id}/mine`}>Your labels</Link>
         </span>
       </div>
       {/* The MR: its header (with the link to GitLab) stays at the top while you read. */}
@@ -287,8 +282,7 @@ export default function Label() {
                 <p className="muted">
                   {t.ref}
                   {view.mr.iid} by {view.mr.author.username} · merged {new Date(view.mr.merged_at).toLocaleDateString()}
-                  {view.mr.changes_count &&
-                    ` · ${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`}
+                  {view.mr.changes_count && ` · ${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`}
                   {current && (
                     <>
                       {" "}
@@ -308,13 +302,13 @@ export default function Label() {
               <p role="alert" className="error">
                 {drift.now ? (
                   <>
-                    {t.name} now reports {drift.what === "head" ? "head commit" : "commit"} <code>{drift.now.slice(0, 7)}</code> for
-                    this {t.one}, not <code>{drift.stored.slice(0, 7)}</code> as when it was added.
+                    {t.name} now reports {drift.what === "head" ? "head commit" : "commit"} <code>{drift.now.slice(0, 7)}</code> for this{" "}
+                    {t.one}, not <code>{drift.stored.slice(0, 7)}</code> as when it was added.
                   </>
                 ) : (
                   <>
-                    {t.name} no longer reports the {drift.what === "head" ? "head commit" : "commit"} <code>{drift.stored.slice(0, 7)}</code>{" "}
-                    this {t.one} was added with.
+                    {t.name} no longer reports the {drift.what === "head" ? "head commit" : "commit"}{" "}
+                    <code>{drift.stored.slice(0, 7)}</code> this {t.one} was added with.
                   </>
                 )}{" "}
                 What's shown here may not be what was added, so it can't be labeled. Skip it, and let the dataset's owner know.

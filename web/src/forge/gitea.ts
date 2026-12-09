@@ -137,7 +137,9 @@ export async function listMembers(source: { kind: "project" | "group"; ref: stri
     const [org, team] = source.ref.split("/");
     if (!team) users = await orEmpty(pages<RawUser>(`/orgs/${org}/members`, {}));
     else {
-      const found = await gt<{ data: { id: number; name: string }[] }>(`/orgs/${org}/teams/search`, { q: team }).catch(() => ({ data: [] }));
+      const found = await gt<{ data: { id: number; name: string }[] }>(`/orgs/${org}/teams/search`, { q: team }).catch(() => ({
+        data: [],
+      }));
       const id = found.data.find((t) => t.name.toLowerCase() === team.toLowerCase())?.id;
       users = id === undefined ? [] : await orEmpty(pages<RawUser>(`/teams/${id}/members`, {}));
     }
@@ -348,9 +350,14 @@ const note = (c: RawComment, position?: Note["position"]): Note => ({
 // on the same line make one thread.
 export async function getMRDiscussions(repoId: number, number: number): Promise<Discussion[]> {
   const repo = await repoPath(repoId);
-  const [comments, reviews] = await Promise.all([pages<RawComment>(`${repo}/issues/${number}/comments`, {}), pages<RawReview>(`${repo}/pulls/${number}/reviews`, {})]);
+  const [comments, reviews] = await Promise.all([
+    pages<RawComment>(`${repo}/issues/${number}/comments`, {}),
+    pages<RawReview>(`${repo}/pulls/${number}/reviews`, {}),
+  ]);
   const lineComments = (
-    await Promise.all(reviews.filter((r) => r.comments_count > 0).map((r) => gt<RawLineComment[]>(`${repo}/pulls/${number}/reviews/${r.id}/comments`)))
+    await Promise.all(
+      reviews.filter((r) => r.comments_count > 0).map((r) => gt<RawLineComment[]>(`${repo}/pulls/${number}/reviews/${r.id}/comments`)),
+    )
   ).flat();
   lineComments.sort((a, b) => a.created_at.localeCompare(b.created_at));
   const threads = new Map<string, Discussion>();

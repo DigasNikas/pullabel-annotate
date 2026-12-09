@@ -57,9 +57,7 @@ export default function Mine() {
 
   const path = (a: Answer) => `/api/datasets/${id}/items/${a.project_id}/${a.mr_iid}`;
   const update = (a: Answer, change: Partial<Answer> | null) =>
-    setAnswers((list) =>
-      (list ?? []).flatMap((x) => (refKey(x) !== refKey(a) ? [x] : change === null ? [] : [{ ...x, ...change }])),
-    );
+    setAnswers((list) => (list ?? []).flatMap((x) => (refKey(x) !== refKey(a) ? [x] : change === null ? [] : [{ ...x, ...change }])));
 
   async function run(op: () => Promise<unknown>, after: () => void) {
     setError(null);
@@ -67,7 +65,9 @@ export default function Mine() {
       await op();
       after();
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? "That label was retired meanwhile. Reload to see the current labels." : String(e));
+      setError(
+        e instanceof ApiError && e.status === 409 ? "That label was retired meanwhile. Reload to see the current labels." : String(e),
+      );
     }
   }
 
@@ -79,8 +79,7 @@ export default function Mine() {
       <BackLink to={`/datasets/${id}/label`}>Labeling</BackLink>
       <h1>Your labels in {dataset.name}</h1>
       <p className="muted">
-        Only you see this list. Change a label, label something you skipped, or take an answer back to see the {t.one} in your
-        queue again.
+        Only you see this list. Change a label, label something you skipped, or take an answer back to see the {t.one} in your queue again.
       </p>
       {error && <p className="error">{error}</p>}
       {answers.length === 0 ? (
@@ -95,9 +94,11 @@ export default function Mine() {
                 <li key={refKey(a)}>
                   <div className="answer-mr">
                     {m === undefined && <span className="muted">Loading…</span>}
-                    {m === "noaccess" && <span className="muted">
+                    {m === "noaccess" && (
+                      <span className="muted">
                         You can't open this {t.one} on {t.name}
-                      </span>}
+                      </span>
+                    )}
                     {m && m !== "noaccess" && (
                       <a href={m.web_url} target="_blank" rel="noopener noreferrer">
                         {m.title}
@@ -109,9 +110,7 @@ export default function Mine() {
                       {a.mr_iid}
                     </span>
                   </div>
-                  <div className="row">
-                    {a.skipped ? <span className="muted">Skipped</span> : <span className="tape">{a.label}</span>}
-                  </div>
+                  <div className="row">{a.skipped ? <span className="muted">Skipped</span> : <span className="tape">{a.label}</span>}</div>
                   <div className="row answer-actions">
                     {keys
                       .filter((k) => a.skipped || k.key !== a.label)
@@ -130,14 +129,27 @@ export default function Mine() {
                         </button>
                       ))}
                     {!a.skipped && (
-                      <button type="button" onClick={() => run(() => api.send("POST", `${path(a)}/skip`), () => update(a, { label: null, skipped: true }))}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          run(
+                            () => api.send("POST", `${path(a)}/skip`),
+                            () => update(a, { label: null, skipped: true }),
+                          )
+                        }
+                      >
                         Skip
                       </button>
                     )}
                     <button
                       type="button"
                       className="link"
-                      onClick={() => run(() => api.send("DELETE", `${path(a)}/${a.skipped ? "skip" : "label"}`), () => update(a, null))}
+                      onClick={() =>
+                        run(
+                          () => api.send("DELETE", `${path(a)}/${a.skipped ? "skip" : "label"}`),
+                          () => update(a, null),
+                        )
+                      }
                     >
                       Take back
                     </button>

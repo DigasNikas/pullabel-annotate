@@ -29,8 +29,18 @@ export function History({ datasetId }: { datasetId: string }) {
         }
         const n: Names = { projects: {}, users: {} };
         await Promise.all([
-          ...[...projectIds].map((id) => getProject(id).then((p) => (n.projects[id] = p.path_with_namespace), () => {})),
-          ...[...userIds].map((id) => getUser(Number(id)).then((u) => (n.users[id] = `@${u.username}`), () => {})),
+          ...[...projectIds].map((id) =>
+            getProject(id).then(
+              (p) => (n.projects[id] = p.path_with_namespace),
+              () => {},
+            ),
+          ),
+          ...[...userIds].map((id) =>
+            getUser(Number(id)).then(
+              (u) => (n.users[id] = `@${u.username}`),
+              () => {},
+            ),
+          ),
         ]);
         if (!cancelled) setNames(n);
       },

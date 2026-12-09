@@ -94,20 +94,17 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
 
       {adding && (
         <div className="add-rater">
-        <Picker
-          id="add-rater"
-          label="Add a group or person"
-          // Everything already in the list counts as picked, so it isn't offered again.
-          selected={[
-            ...groups.map((g) => ({ ...g, value: `g:${g.value}` })),
-            ...users.map((u) => ({ ...u, value: `u:${u.value}` })),
-          ]}
-          chips={false}
-          onChange={(sel) => sel.length && add(sel[sel.length - 1])}
-          load={candidates}
-          placeholder={`${t.yourGroups}, and members of the ${t.projects} above`}
-          emptyText={projectIds.length ? "Nothing left to add." : `No matching ${t.groups}. Pick a ${t.project} to see its members too.`}
-        />
+          <Picker
+            id="add-rater"
+            label="Add a group or person"
+            // Everything already in the list counts as picked, so it isn't offered again.
+            selected={[...groups.map((g) => ({ ...g, value: `g:${g.value}` })), ...users.map((u) => ({ ...u, value: `u:${u.value}` }))]}
+            chips={false}
+            onChange={(sel) => sel.length && add(sel[sel.length - 1])}
+            load={candidates}
+            placeholder={`${t.yourGroups}, and members of the ${t.projects} above`}
+            emptyText={projectIds.length ? "Nothing left to add." : `No matching ${t.groups}. Pick a ${t.project} to see its members too.`}
+          />
           <button type="button" onClick={() => setAdding(false)}>
             Done
           </button>
@@ -118,7 +115,6 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
         <p className="muted">No raters yet. Add the groups and people who should label, including yourself if you will.</p>
       )}
       <ul className="rater-list" hidden={groups.length + users.length === 0}>
-
         {groups.map((g) => {
           const m = members[g.value];
           const isOpen = open[g.value];
@@ -168,9 +164,7 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
                 <span>
                   {u.label} {u.hint && <span className="muted">{u.hint}</span>}
                 </span>
-                <span className="muted">
-                  added individually{via.length > 0 && ` · also in ${via.map((g) => g.value).join(", ")}`}
-                </span>
+                <span className="muted">added individually{via.length > 0 && ` · also in ${via.map((g) => g.value).join(", ")}`}</span>
                 <button type="button" aria-label={`Remove ${u.label}`} onClick={() => onUsers(users.filter((x) => x.value !== u.value))}>
                   Remove
                 </button>

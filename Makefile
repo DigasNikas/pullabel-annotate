@@ -3,7 +3,7 @@ RUN_GO := $(DC) run --rm go
 RUN_NODE := $(DC) run --rm node
 IMAGE ?= pullabel-annotate:dev
 
-.PHONY: help go-test web-install web-test web-build build image dev dev-db smoke down shell-go shell-node
+.PHONY: help go-test web-install web-lint web-format web-test web-build build image dev dev-db smoke down shell-go shell-node
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -16,6 +16,12 @@ go-test: ## gofmt check, go vet, staticcheck, go test -race (SQLite and Postgres
 
 web-install: ## Install web dependencies
 	$(RUN_NODE) npm ci
+
+web-lint: ## Lint (oxlint) and check formatting (Prettier) of the web app, as CI does
+	$(RUN_NODE) sh -c '[ -x node_modules/.bin/oxlint ] || npm ci; npm run lint'
+
+web-format: ## Format the web app with Prettier
+	$(RUN_NODE) sh -c '[ -x node_modules/.bin/prettier ] || npm ci; npm run format'
 
 web-test: ## Run web unit tests
 	$(RUN_NODE) sh -c '[ -x node_modules/.bin/vitest ] || npm ci; npx vitest run'

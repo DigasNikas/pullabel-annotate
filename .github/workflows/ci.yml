@@ -49,6 +49,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - name: lint and format
+        run: npm run lint
       - run: npx vitest run
       - run: npm run build
       - name: npm packaging

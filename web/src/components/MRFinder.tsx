@@ -87,7 +87,11 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
     setBusy(true);
     setError(null);
     try {
-      const filter = { mergedAfter: mergedAfter || undefined, mergedBefore: mergedBefore || undefined, targetBranch: targetBranch || undefined };
+      const filter = {
+        mergedAfter: mergedAfter || undefined,
+        mergedBefore: mergedBefore || undefined,
+        targetBranch: targetBranch || undefined,
+      };
       const lists = await Promise.all(selected.map((p) => listMergedMRs(p.id, filter)));
       const all = lists.flat();
       // Some imported or very old MRs have no commit SHA; they can't be labeled.
@@ -149,7 +153,12 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
 
   useEffect(() => onSelection(selection), [selection, onSelection]);
 
-  if (projects.length === 0) return <p className="muted">Pick a {t.project} first; {t.short} are taken from the dataset's {t.projects}.</p>;
+  if (projects.length === 0)
+    return (
+      <p className="muted">
+        Pick a {t.project} first; {t.short} are taken from the dataset's {t.projects}.
+      </p>
+    );
 
   return (
     <div
@@ -229,8 +238,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
           </h3>
           {found.mrs.length === 0 ? (
             <p>
-              No merged {t.short} found. Check the dates and the target branch, or that you can see the {t.projects}'{" "}
-              {t.long} on {t.name}
+              No merged {t.short} found. Check the dates and the target branch, or that you can see the {t.projects}' {t.long} on {t.name}
               {t.name === "GitLab" ? " (Reporter role or higher)" : ""}.
             </p>
           ) : (

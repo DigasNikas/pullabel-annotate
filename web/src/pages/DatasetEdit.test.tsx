@@ -19,9 +19,10 @@ vi.mock("../forge", async (orig) => ({
 
 beforeEach(() => {
   vi.mocked(listMyProjects).mockImplementation(async (q) =>
-    [{ id: 42, path_with_namespace: "acme/api", web_url: "" }, { id: 43, path_with_namespace: "acme/web", web_url: "" }].filter((p) =>
-      p.path_with_namespace.includes(q),
-    ),
+    [
+      { id: 42, path_with_namespace: "acme/api", web_url: "" },
+      { id: 43, path_with_namespace: "acme/web", web_url: "" },
+    ].filter((p) => p.path_with_namespace.includes(q)),
   );
   vi.mocked(listMyGroups).mockResolvedValue([{ id: 7, full_path: "acme/platform", web_url: "" }]);
   vi.mocked(listMembers).mockImplementation(async (source) =>
@@ -48,7 +49,12 @@ function renderAt(path: string, forge: "gitlab" | "github" = "gitlab") {
     <SessionContext.Provider
       value={{
         user: { id: 1, username: "olivia", admin: false },
-        cfg: { forge, forge_url: forge === "github" ? "https://github.com" : "https://gitlab.example.com", client_id: "c", token_login: false },
+        cfg: {
+          forge,
+          forge_url: forge === "github" ? "https://github.com" : "https://gitlab.example.com",
+          client_id: "c",
+          token_login: false,
+        },
       }}
     >
       <MemoryRouter initialEntries={[path]}>
@@ -209,7 +215,12 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
       },
     },
     { at: "2026-12-07T10:04:00Z", by, kind: "label_retired", detail: { key: "unsure" } },
-    { at: "2026-12-07T10:03:00Z", by, kind: "raters_changed", detail: { added: [{ kind: "user", ref: "200" }], removed: [{ kind: "group", ref: "acme/old" }] } },
+    {
+      at: "2026-12-07T10:03:00Z",
+      by,
+      kind: "raters_changed",
+      detail: { added: [{ kind: "user", ref: "200" }], removed: [{ kind: "group", ref: "acme/old" }] },
+    },
     { at: "2026-12-07T10:02:00Z", by, kind: "renamed", detail: { from: "risk", to: "risk v2" } },
     { at: "2026-12-07T10:01:00Z", by, kind: "created", detail: { name: "risk", labels: ["low", "unsure"], project_ids: [42], raters: [] } },
   ];

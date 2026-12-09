@@ -22,7 +22,11 @@ const redirectURI = () => `${location.origin}/callback`;
 // Where each forge's OAuth endpoints are, and the scopes that only read.
 const oauthOf = (cfg: Config) =>
   cfg.forge === "gitea"
-    ? { authorize: `${cfg.forge_url}/login/oauth/authorize`, token: `${cfg.forge_url}/login/oauth/access_token`, scope: "read:repository read:organization read:user" }
+    ? {
+        authorize: `${cfg.forge_url}/login/oauth/authorize`,
+        token: `${cfg.forge_url}/login/oauth/access_token`,
+        scope: "read:repository read:organization read:user",
+      }
     : { authorize: `${cfg.forge_url}/oauth/authorize`, token: `${cfg.forge_url}/oauth/token`, scope: "read_api" };
 
 function base64url(bytes: Uint8Array): string {
@@ -146,8 +150,9 @@ export async function finishDeviceSignIn(
     try {
       answer = await api.send("POST", "/api/forge/device/token", { device_code: code.device_code });
     } catch (e) {
-      if (e instanceof ApiError && e.code === "expired_token") throw new Error("The code expired before it was approved. Start again for a new one.");
-      if (e instanceof ApiError && e.code === "access_denied") throw new Error("The sign-in was declined on GitHub.");
+      if (e instanceof ApiError && e.code === "expired_token")
+        throw new Error("The code expired before it was approved. Start again for a new one.", { cause: e });
+      if (e instanceof ApiError && e.code === "access_denied") throw new Error("The sign-in was declined on GitHub.", { cause: e });
       throw e;
     }
     if (answer.status === "pending") {

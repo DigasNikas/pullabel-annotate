@@ -38,8 +38,8 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           </h1>
           <div className="home-hero-row">
             <p className="lede">
-              Pullabel Annotate is open source and self-hosted. Your team labels merged merge requests or pull requests blind, and you get
-              a dataset. It only needs read-only access to GitLab, GitHub, Gitea or Forgejo, and it never copies your code.
+              Pullabel Annotate is open source and self-hosted. Your team labels merged merge requests or pull requests blind, and you get a
+              dataset. It only needs read-only access to GitLab, GitHub, Gitea or Forgejo, and it never copies your code.
             </p>
             <a className="button primary big" href="#self-host">
               Run it yourself
@@ -54,20 +54,11 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
                 <span className="who">{mr.who}</span>
                 <span className="tapes">
                   {Array.from({ length: mr.others }, (_, j) => (
-                    <span
-                      key={j}
-                      className={`tape face-down ${tilts[(i + j + 1) % 4]}`}
-                      role="img"
-                      aria-label="a teammate's label, hidden"
-                    >
+                    <span key={j} className={`tape face-down ${tilts[(i + j + 1) % 4]}`} role="img" aria-label="a teammate's label, hidden">
                       {" "}
                     </span>
                   ))}
-                  {mr.mine ? (
-                    <span className={`tape ${tilts[i % 4]}`}>{mr.mine}</span>
-                  ) : (
-                    <span className="tape slot">your label</span>
-                  )}
+                  {mr.mine ? <span className={`tape ${tilts[i % 4]}`}>{mr.mine}</span> : <span className="tape slot">your label</span>}
                 </span>
               </li>
             ))}
@@ -152,10 +143,10 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
         <section className="home-privacy">
           <h2>A read-only token, nothing else</h2>
           <p className="muted">
-            Pullabel reads your forge with each person's own read-only token: <code>read_api</code> on GitLab, a GitHub
-            App with read-only permissions on GitHub, or a read-only personal access token. No write access, no
-            webhooks, no admin rights, no bot account. Merge request details go from the forge straight to each
-            person's browser and are never uploaded to the server, which keeps only references and labels.
+            Pullabel reads your forge with each person's own read-only token: <code>read_api</code> on GitLab, a GitHub App with read-only
+            permissions on GitHub, or a read-only personal access token. No write access, no webhooks, no admin rights, no bot account.
+            Merge request details go from the forge straight to each person's browser and are never uploaded to the server, which keeps only
+            references and labels.
           </p>
           <div className="ledger">
             <div>
@@ -182,8 +173,8 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           <div>
             <h2>Run it yourself</h2>
             <p className="muted">
-              One small binary serves the API and this web app: on your laptop, with Docker Compose and its own Postgres, or on
-              Kubernetes. <code>init</code> asks a few questions and writes the settings.
+              One small binary serves the API and this web app: on your laptop, with Docker Compose and its own Postgres, or on Kubernetes.{" "}
+              <code>init</code> asks a few questions and writes the settings.
             </p>
             <dl className="steps forge-needs" aria-label="What your forge needs">
               <dt>GitLab</dt>
@@ -219,9 +210,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
       </main>
 
       <footer className="home-footer">
-        <span>
-          © 2026 Diogo Nicolau. All rights reserved. Pullabel Annotate is open source under the Apache 2.0 license.
-        </span>
+        <span>© 2026 Diogo Nicolau. All rights reserved. Pullabel Annotate is open source under the Apache 2.0 license.</span>
         <a className="footer-icon" href={REPO} target="_blank" rel="noreferrer" aria-label="Pullabel Annotate source code">
           <GithubLogo size={22} aria-hidden="true" />
           GitHub

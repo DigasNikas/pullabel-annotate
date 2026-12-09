@@ -95,7 +95,10 @@ const github = {
 };
 
 test("on GitHub, datasets count pull requests", async () => {
-  vi.mocked(api.get).mockResolvedValue([row({ role: "admin", can_manage: true, can_rate: false }), row({ id: "d2", name: "empty", role: "owner", can_manage: true, progress: { items: 0, mine: 0, raters: 0 } })]);
+  vi.mocked(api.get).mockResolvedValue([
+    row({ role: "admin", can_manage: true, can_rate: false }),
+    row({ id: "d2", name: "empty", role: "owner", can_manage: true, progress: { items: 0, mine: 0, raters: 0 } }),
+  ]);
   render(
     <SessionContext.Provider value={github}>
       <MemoryRouter>

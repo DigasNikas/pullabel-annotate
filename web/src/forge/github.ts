@@ -48,7 +48,12 @@ async function gh<T>(path: string, params?: Record<string, string>): Promise<T> 
 
 // pages reads a list endpoint page by page until `more` says stop or a page
 // comes back short.
-async function pages<T>(path: string, params: Record<string, string>, more: (batch: T[]) => boolean = () => true, maxPages = Infinity): Promise<T[]> {
+async function pages<T>(
+  path: string,
+  params: Record<string, string>,
+  more: (batch: T[]) => boolean = () => true,
+  maxPages = Infinity,
+): Promise<T[]> {
   const out: T[] = [];
   for (let page = 1; page <= maxPages; page++) {
     const batch = await gh<T[]>(path, { ...params, per_page: String(PER_PAGE), page: String(page) });
@@ -95,7 +100,9 @@ export async function getProject(idOrPath: number | string) {
 export async function listMyProjects(search: string): Promise<ProjectRef[]> {
   const repos = await pickerList<RawRepo>("/user/repos", { sort: "pushed" });
   const q = search.toLowerCase();
-  return repos.filter((r) => r.full_name.toLowerCase().includes(q)).map(({ id, full_name, html_url }) => ({ id, path_with_namespace: full_name, web_url: html_url }));
+  return repos
+    .filter((r) => r.full_name.toLowerCase().includes(q))
+    .map(({ id, full_name, html_url }) => ({ id, path_with_namespace: full_name, web_url: html_url }));
 }
 
 type RawOrg = { id: number; login: string };

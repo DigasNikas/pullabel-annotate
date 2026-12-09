@@ -49,9 +49,7 @@ export default function Access() {
 
       <section className="card">
         <h2>{t.Projects}</h2>
-        <p className="muted">
-          {t.Projects} you can see, most recently active first. These are the ones you can add to a dataset.
-        </p>
+        <p className="muted">{t.Projects} you can see, most recently active first. These are the ones you can add to a dataset.</p>
         <RefList
           items={projects?.map((p) => ({ key: p.id, label: p.path_with_namespace, href: p.web_url }))}
           empty={`You can't see any ${t.projects}.`}

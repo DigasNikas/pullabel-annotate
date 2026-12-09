@@ -12,9 +12,7 @@ vi.mock("../forge", async (orig) => ({
 }));
 
 beforeEach(() => {
-  vi.mocked(listMyGroups).mockResolvedValue([
-    { id: 1, full_path: "acme/eng", web_url: "https://gitlab.example.com/groups/acme/eng" },
-  ]);
+  vi.mocked(listMyGroups).mockResolvedValue([{ id: 1, full_path: "acme/eng", web_url: "https://gitlab.example.com/groups/acme/eng" }]);
   vi.mocked(listMyProjects).mockResolvedValue([
     { id: 42, path_with_namespace: "acme/api", web_url: "https://gitlab.example.com/acme/api" },
   ]);
@@ -43,9 +41,7 @@ test("Access shows the forge, the account, its groups and projects", async () =>
   show();
   expect(screen.getByText(/gitlab\.example\.com/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "@alice" }).getAttribute("href")).toBe("https://gitlab.example.com/alice");
-  expect((await screen.findByRole("link", { name: "acme/eng" })).getAttribute("href")).toBe(
-    "https://gitlab.example.com/groups/acme/eng",
-  );
+  expect((await screen.findByRole("link", { name: "acme/eng" })).getAttribute("href")).toBe("https://gitlab.example.com/groups/acme/eng");
   expect(screen.getByRole("link", { name: "acme/api" })).toBeTruthy();
   expect(screen.queryByText(/instance admin/i)).toBeNull();
 });

@@ -22,7 +22,8 @@ export function explainSignInError(err: unknown, forge: string = "gitlab"): stri
           : "Your GitLab account isn't in a group allowed to use this Pullabel.";
     }
   }
-  if (err instanceof ApiError && err.code === "sign_in_refused") return `${name} refused the sign-in, often because it took too long. Try again.`;
+  if (err instanceof ApiError && err.code === "sign_in_refused")
+    return `${name} refused the sign-in, often because it took too long. Try again.`;
   if (err instanceof ApiError && err.code === "forge_unavailable")
     return `${name} didn't answer as expected. Try again in a moment; if it keeps failing, the Pullabel server log says why.`;
   return err instanceof Error ? err.message : String(err);

@@ -32,7 +32,10 @@ function show() {
 }
 
 test("signs in with a pasted token and returns to the page", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => json({ user: { id: 1, username: "alice", admin: false } })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ user: { id: 1, username: "alice", admin: false } })),
+  );
   show();
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Personal access token"), "glpat-1");
@@ -49,7 +52,10 @@ test("links to GitLab's token page with read_api preselected", async () => {
 });
 
 test("explains a token that can do more than read", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => json({ error: "token_scope" }, 403)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ error: "token_scope" }, 403)),
+  );
   show();
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Personal access token"), "glpat-api");
@@ -76,8 +82,15 @@ test("on GitHub, sign-in shows a code to approve on GitHub, then signs in by its
     "fetch",
     vi.fn(async (url: string) => {
       if (url === "/api/forge/device")
-        return json({ device_code: "dev123", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 0 });
-      if (url === "/api/forge/device/token") return approved ? json({ access_token: "ghu_a" }) : json({ status: "pending", interval: 0 }, 202);
+        return json({
+          device_code: "dev123",
+          user_code: "WDJB-MJHT",
+          verification_uri: "https://github.com/login/device",
+          expires_in: 900,
+          interval: 0,
+        });
+      if (url === "/api/forge/device/token")
+        return approved ? json({ access_token: "ghu_a" }) : json({ status: "pending", interval: 0 }, 202);
       if (url === "/api/session") return json({ user: { id: 1, username: "octo", admin: false } });
       throw new Error(url);
     }),
@@ -101,7 +114,10 @@ test("on GitHub with token sign-in, the token form asks for a fine-grained read-
   expect(screen.getByRole("link", { name: "Create a token on GitHub" }).getAttribute("href")).toBe(
     "https://github.com/settings/personal-access-tokens/new",
   );
-  vi.stubGlobal("fetch", vi.fn(async () => json({ error: "token_scope" }, 403)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ error: "token_scope" }, 403)),
+  );
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Personal access token"), "ghp_classic");
   await user.click(screen.getByRole("button", { name: "Sign in with token" }));
@@ -109,10 +125,18 @@ test("on GitHub with token sign-in, the token form asks for a fine-grained read-
 });
 
 test("on Gitea, the token form asks for read scopes and links to Gitea's token page", async () => {
-  cfg = { forge: "gitea", forge_url: "https://gitea.example.com", api_url: "https://gitea.example.com/api/v1", client_id: "", token_login: true };
+  cfg = {
+    forge: "gitea",
+    forge_url: "https://gitea.example.com",
+    api_url: "https://gitea.example.com/api/v1",
+    client_id: "",
+    token_login: true,
+  };
   show();
   await screen.findByLabelText("Personal access token");
-  expect(screen.getByRole("link", { name: "Create a token on Gitea" }).getAttribute("href")).toBe("https://gitea.example.com/user/settings/applications");
+  expect(screen.getByRole("link", { name: "Create a token on Gitea" }).getAttribute("href")).toBe(
+    "https://gitea.example.com/user/settings/applications",
+  );
   expect(screen.getByText(/read access to repository, organization and user/)).toBeTruthy();
 });
 
@@ -121,8 +145,13 @@ test("on Forgejo, a token that can write is explained, and no app sign-in is off
   show();
   await screen.findByLabelText("Personal access token");
   expect(screen.queryByRole("button", { name: /Sign in with Forgejo/ })).toBeNull();
-  expect(screen.getByRole("link", { name: "Create a token on Forgejo" }).getAttribute("href")).toBe("https://codeberg.org/user/settings/applications");
-  vi.stubGlobal("fetch", vi.fn(async () => json({ error: "token_scope" }, 403)));
+  expect(screen.getByRole("link", { name: "Create a token on Forgejo" }).getAttribute("href")).toBe(
+    "https://codeberg.org/user/settings/applications",
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ error: "token_scope" }, 403)),
+  );
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Personal access token"), "eyJ.a.b");
   await user.click(screen.getByRole("button", { name: "Sign in with token" }));

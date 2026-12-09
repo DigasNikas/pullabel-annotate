@@ -4,12 +4,18 @@ import { api, ApiError, Unauthenticated } from "./api";
 afterEach(() => vi.unstubAllGlobals());
 
 test("throws Unauthenticated on 401", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response('{"error":"unauthenticated"}', { status: 401 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response('{"error":"unauthenticated"}', { status: 401 })),
+  );
   await expect(api.get("/api/me")).rejects.toBeInstanceOf(Unauthenticated);
 });
 
 test("throws ApiError with the server's code", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response('{"error":"conflict"}', { status: 409 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response('{"error":"conflict"}', { status: 409 })),
+  );
   const err = await api.send("PUT", "/api/x", { key: "a" }).catch((e) => e);
   expect(err).toBeInstanceOf(ApiError);
   expect(err.status).toBe(409);
@@ -28,6 +34,9 @@ test("sends Content-Type application/json on mutations", async () => {
 });
 
 test("parses JSON responses", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response('{"user":{"id":1}}', { status: 200 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response('{"user":{"id":1}}', { status: 200 })),
+  );
   expect(await api.get<{ user: { id: number } }>("/api/me")).toEqual({ user: { id: 1 } });
 });

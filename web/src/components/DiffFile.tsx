@@ -58,8 +58,14 @@ export function DiffFile({ file, projectId, headSha, mode, open, viewed, onToggl
         if (l.newNo !== undefined) newLines.push(l);
       }
     Promise.all([
-      highlightLines(oldLines.map((l) => l.text), lang),
-      highlightLines(newLines.map((l) => l.text), lang),
+      highlightLines(
+        oldLines.map((l) => l.text),
+        lang,
+      ),
+      highlightLines(
+        newLines.map((l) => l.text),
+        lang,
+      ),
     ]).then(([o, n]) => {
       if (cancelled) return;
       setColours({
@@ -104,9 +110,7 @@ export function DiffFile({ file, projectId, headSha, mode, open, viewed, onToggl
       const rows = [];
       for (let n = from; n <= to && n <= source.length; n++) {
         const line: Line = { kind: "context", text: source[n - 1], oldNo: n + offset, newNo: n };
-        rows.push(
-          <LineRow key={`${key}-${n}`} line={line} html={sourceColours?.[n - 1] ?? null} mode={mode} expanded />,
-        );
+        rows.push(<LineRow key={`${key}-${n}`} line={line} html={sourceColours?.[n - 1] ?? null} mode={mode} expanded />);
       }
       return rows;
     }
@@ -142,9 +146,13 @@ export function DiffFile({ file, projectId, headSha, mode, open, viewed, onToggl
       </header>
       {open &&
         (file.too_large ? (
-          <p className="muted diff-note">This file's change is too large to show here. Open the {t.one} on {t.name} to see it.</p>
+          <p className="muted diff-note">
+            This file's change is too large to show here. Open the {t.one} on {t.name} to see it.
+          </p>
         ) : noDiff ? (
-          <p className="muted diff-note">{file.renamed_file ? "Renamed without changes." : "No changes to show (binary file, or mode change only)."}</p>
+          <p className="muted diff-note">
+            {file.renamed_file ? "Renamed without changes." : "No changes to show (binary file, or mode change only)."}
+          </p>
         ) : (
           <div className="diff-scroll">
             <table className={`diff ${mode}`}>
@@ -235,12 +243,13 @@ function LineRow({ line, html, mode, expanded }: { line: Line; html: string | nu
 }
 
 function SideCells({ line, html, side }: { line?: Line; html: string | null; side: "old" | "new" }) {
-  if (!line) return (
-    <>
-      <td className="ln empty" />
-      <td className="code empty" />
-    </>
-  );
+  if (!line)
+    return (
+      <>
+        <td className="ln empty" />
+        <td className="code empty" />
+      </>
+    );
   const no = side === "old" ? line.oldNo : line.newNo;
   const cls = line.kind === "context" || line.kind === "meta" ? "context" : line.kind;
   return (

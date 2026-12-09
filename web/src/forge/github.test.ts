@@ -14,7 +14,13 @@ import {
 import { ForgeUnauthorized, setUnauthorizedHandler } from "./types";
 
 vi.mock("../config", () => ({
-  getConfig: async () => ({ forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "c", token_login: false }),
+  getConfig: async () => ({
+    forge: "github",
+    forge_url: "https://github.com",
+    api_url: "https://api.github.com",
+    client_id: "c",
+    token_login: false,
+  }),
 }));
 
 const json = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), { status: 200, ...init });
@@ -25,7 +31,8 @@ function fake(routes: Record<string, (q: URLSearchParams, init?: RequestInit) =>
   const fn = vi.fn(async (url: string, init?: RequestInit) => {
     const u = new URL(url);
     calls.push({ path: u.pathname, query: u.searchParams, init });
-    if (u.pathname === "/repositories/42") return json({ id: 42, full_name: "acme/api", html_url: "https://github.com/acme/api", default_branch: "main" });
+    if (u.pathname === "/repositories/42")
+      return json({ id: 42, full_name: "acme/api", html_url: "https://github.com/acme/api", default_branch: "main" });
     const h = routes[u.pathname];
     return h ? h(u.searchParams, init) : new Response("", { status: 404 });
   });
@@ -62,7 +69,10 @@ test("GitHub calls carry the token and the API version, and repositories are loo
 });
 
 test("GitHub: an expired token sends the user back to sign in", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 401 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("", { status: 401 })),
+  );
   const onUnauthorized = vi.fn();
   setUnauthorizedHandler(onUnauthorized);
   await expect(getProject(42)).rejects.toBeInstanceOf(ForgeUnauthorized);
@@ -94,7 +104,14 @@ test("GitHub merged pull requests: only merged ones, in the date range, reading 
 
 test("GitHub pull request: one call, with its changed file count", async () => {
   fake({ "/repos/acme/api/pulls/5": () => json({ ...pr(5, "2026-05-01T00:00:00Z"), changed_files: 3 }) });
-  expect(await getMR(42, 5)).toMatchObject({ iid: 5, title: "PR 5", changes_count: "3", description: "Why", head_sha: "head5", base_sha: "base5" });
+  expect(await getMR(42, 5)).toMatchObject({
+    iid: 5,
+    title: "PR 5",
+    changes_count: "3",
+    description: "Why",
+    head_sha: "head5",
+    base_sha: "base5",
+  });
 });
 
 test("GitHub files become diffs, with their kind", async () => {
@@ -121,19 +138,34 @@ test("GitHub raw files come from the contents API at a commit", async () => {
   expect(await getRawFile(42, "cmd/my app/main.go", "head5")).toBe("package main\n");
   const c = calls.find((x) => x.path.includes("/contents/"))!;
   expect(c.query.get("ref")).toBe("head5");
-  expect((c.init?.headers as Record<string, string>).Accept).toBe("application/vnd.github.raw");
+  expect((c.init!.headers as Record<string, string>).Accept).toBe("application/vnd.github.raw");
 });
 
 test("GitHub commits and comment threads", async () => {
   fake({
     "/repos/acme/api/pulls/5/commits": () =>
-      json([{ sha: "abcdef1234", html_url: "u", commit: { message: "Fix retries\n\nLonger text", author: { name: "Octo", date: "2026-05-01T00:00:00Z" } } }]),
+      json([
+        {
+          sha: "abcdef1234",
+          html_url: "u",
+          commit: { message: "Fix retries\n\nLonger text", author: { name: "Octo", date: "2026-05-01T00:00:00Z" } },
+        },
+      ]),
     "/repos/acme/api/pulls/5/comments": () =>
       json([
         { id: 1, body: "Why 5?", user: { login: "uma" }, created_at: "2026-05-01T01:00:00Z", path: "retry.go", line: 12, side: "RIGHT" },
-        { id: 2, body: "Load tests", user: { login: "octo" }, created_at: "2026-05-01T02:00:00Z", path: "retry.go", line: 12, in_reply_to_id: 1 },
+        {
+          id: 2,
+          body: "Load tests",
+          user: { login: "octo" },
+          created_at: "2026-05-01T02:00:00Z",
+          path: "retry.go",
+          line: 12,
+          in_reply_to_id: 1,
+        },
       ]),
-    "/repos/acme/api/issues/5/comments": () => json([{ id: 3, body: "Ship it", user: { login: "bo" }, created_at: "2026-05-01T00:30:00Z" }]),
+    "/repos/acme/api/issues/5/comments": () =>
+      json([{ id: 3, body: "Ship it", user: { login: "bo" }, created_at: "2026-05-01T00:30:00Z" }]),
     "/repos/acme/api/pulls/5/reviews": () =>
       json([
         { id: 4, body: "", user: { login: "bo" }, submitted_at: "2026-05-01T03:00:00Z", state: "APPROVED" },
@@ -152,7 +184,11 @@ test("GitHub groups are organizations and organization/team, and members come fr
   const calls = fake({
     "/user/orgs": () => json([{ id: 1, login: "acme" }]),
     "/user/teams": () => json([{ id: 9, slug: "platform", html_url: "t", organization: { login: "acme" } }]),
-    "/orgs/acme/teams/platform/members": () => json([{ id: 7, login: "octo" }, { id: 8, login: "uma" }]),
+    "/orgs/acme/teams/platform/members": () =>
+      json([
+        { id: 7, login: "octo" },
+        { id: 8, login: "uma" },
+      ]),
     "/repos/acme/api/collaborators": () => new Response("", { status: 403 }),
   });
   expect((await listMyGroups("")).map((g) => g.full_path)).toEqual(["acme", "acme/platform"]);
@@ -169,7 +205,7 @@ test("GitHub: an expired token is refreshed once and the call tried again", asyn
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/forge/refresh") return json({ access_token: "ghu_new", refresh_token: "ghr_s" });
-      const auth = (init?.headers as Record<string, string>).Authorization;
+      const auth = (init!.headers as Record<string, string>).Authorization;
       seen.push(auth);
       return auth === "Bearer ghu_new" ? json({ id: 42, full_name: "acme/api", html_url: "h" }) : new Response("", { status: 401 });
     }),
@@ -179,11 +215,13 @@ test("GitHub: an expired token is refreshed once and the call tried again", asyn
 });
 
 // A list endpoint with n items, served 100 per page.
-const paged = <T,>(n: number, make: (i: number) => T) => (q: URLSearchParams) => {
-  const page = Number(q.get("page") ?? "1");
-  const per = Number(q.get("per_page") ?? "30");
-  return json(Array.from({ length: Math.max(0, Math.min(per, n - (page - 1) * per)) }, (_, i) => make((page - 1) * per + i)));
-};
+const paged =
+  <T>(n: number, make: (i: number) => T) =>
+  (q: URLSearchParams) => {
+    const page = Number(q.get("page") ?? "1");
+    const per = Number(q.get("per_page") ?? "30");
+    return json(Array.from({ length: Math.max(0, Math.min(per, n - (page - 1) * per)) }, (_, i) => make((page - 1) * per + i)));
+  };
 
 test("GitHub pickers read past the first 100 repositories, organizations, teams and members", async () => {
   fake({

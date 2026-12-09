@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTerms } from "../terms";
-import { getMRCommits, getMRDiffs, getMRDiscussions, type Commit, type Discussion, type FileDiff, type MergedMR, type Note, projectURL } from "../forge";
+import {
+  getMRCommits,
+  getMRDiffs,
+  getMRDiscussions,
+  type Commit,
+  type Discussion,
+  type FileDiff,
+  type MergedMR,
+  type Note,
+  projectURL,
+} from "../forge";
 import { DiffFile, fileStats, fileTitle, startsFolded, type ViewMode } from "./DiffFile";
 import { Markdown } from "./Markdown";
 
@@ -37,10 +47,13 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
       f().then(set, (e) => set({ error: String(e) }));
     };
     if (tab === "changes" && diffs === null)
-      load<FileDiff[]>((v) => {
-        setDiffs(v);
-        if (Array.isArray(v)) setOpen(Object.fromEntries(v.map((f) => [fileTitle(f), !startsFolded(f)])));
-      }, () => getMRDiffs(mr.project_id, mr.iid));
+      load<FileDiff[]>(
+        (v) => {
+          setDiffs(v);
+          if (Array.isArray(v)) setOpen(Object.fromEntries(v.map((f) => [fileTitle(f), !startsFolded(f)])));
+        },
+        () => getMRDiffs(mr.project_id, mr.iid),
+      );
     if (tab === "commits" && commits === null) load(setCommits, () => getMRCommits(mr.project_id, mr.iid));
     if (tab === "discussions" && discussions === null) load(setDiscussions, () => getMRDiscussions(mr.project_id, mr.iid));
   }, [tab, diffs, commits, discussions, mr.project_id, mr.iid]);
@@ -52,10 +65,12 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
   const late = (n: Note) => new Date(n.created_at).getTime() > mergedAt;
   const allThreads = Array.isArray(discussions) ? discussions : [];
   const lateCount = allThreads.reduce((c, d) => c + d.notes.filter(late).length, 0);
-  const threads = showLate ? allThreads : allThreads.map((d) => ({ ...d, notes: d.notes.filter((n) => !late(n)) })).filter((d) => d.notes.length > 0);
+  const threads = showLate
+    ? allThreads
+    : allThreads.map((d) => ({ ...d, notes: d.notes.filter((n) => !late(n)) })).filter((d) => d.notes.length > 0);
   const comments = (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`;
 
-  const files = Array.isArray(diffs) ? diffs : [];
+  const files = useMemo(() => (Array.isArray(diffs) ? diffs : []), [diffs]);
   const counts = useMemo(() => new Map(files.map((f) => [fileTitle(f), fileStats(f)])), [files]);
   const shownFiles = files.filter((f) => fileTitle(f).toLowerCase().includes(filter.toLowerCase()));
 
@@ -73,7 +88,7 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
       const k = keys.current;
-      if (e.key === "d") setTab((t) => (t === "changes" ? "description" : "changes"));
+      if (e.key === "d") setTab((was) => (was === "changes" ? "description" : "changes"));
       else if (k.tab === "changes" && e.key === "n") k.goTo(Math.min(current.current + 1, k.count - 1));
       else if (k.tab === "changes" && e.key === "p") k.goTo(Math.max(current.current - 1, 0));
     }
@@ -96,9 +111,9 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
   return (
     <div className="mr-view">
       <div role="tablist" className="tabs" aria-label={t.one}>
-        {tabs.map((t) => (
-          <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
-            {t.label}
+        {tabs.map((it) => (
+          <button key={it.id} role="tab" type="button" aria-selected={tab === it.id} onClick={() => setTab(it.id)}>
+            {it.label}
           </button>
         ))}
         <span className="muted tab-hint">
@@ -107,7 +122,11 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
       </div>
 
       {tab === "description" &&
-        (mr.description ? <Markdown text={mr.description} base={projectBase} /> : <p className="muted">This {t.one} has no description.</p>)}
+        (mr.description ? (
+          <Markdown text={mr.description} base={projectBase} />
+        ) : (
+          <p className="muted">This {t.one} has no description.</p>
+        ))}
 
       {tab === "changes" && (
         <State value={diffs} empty={`This ${t.one} has no file changes.`} forge={t.name}>
@@ -155,20 +174,20 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
                 </span>
               </div>
               {shownFiles.map((f) => {
-                const t = fileTitle(f);
+                const name = fileTitle(f);
                 return (
                   <DiffFile
-                    key={t}
+                    key={name}
                     file={f}
                     projectId={mr.project_id}
                     headSha={headSha ?? mr.head_sha ?? mr.merge_sha}
                     mode={mode}
-                    open={!!open[t]}
-                    viewed={!!viewed[t]}
-                    onToggle={() => setOpen((o) => ({ ...o, [t]: !o[t] }))}
+                    open={!!open[name]}
+                    viewed={!!viewed[name]}
+                    onToggle={() => setOpen((o) => ({ ...o, [name]: !o[name] }))}
                     onViewed={(v) => {
-                      setViewed((s) => ({ ...s, [t]: v }));
-                      setOpen((o) => ({ ...o, [t]: !v }));
+                      setViewed((s) => ({ ...s, [name]: v }));
+                      setOpen((o) => ({ ...o, [name]: !v }));
                     }}
                   />
                 );
@@ -246,7 +265,17 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
   );
 }
 
-function State<T>({ value, empty, forge, children }: { value: Loaded<T[]> | null; empty: string; forge: string; children: React.ReactNode }) {
+function State<T>({
+  value,
+  empty,
+  forge,
+  children,
+}: {
+  value: Loaded<T[]> | null;
+  empty: string;
+  forge: string;
+  children: React.ReactNode;
+}) {
   if (value === null || value === "loading")
     return (
       <div aria-busy="true">
@@ -256,7 +285,12 @@ function State<T>({ value, empty, forge, children }: { value: Loaded<T[]> | null
         <span className="skeleton w-40" />
       </div>
     );
-  if (!Array.isArray(value)) return <p className="error">Couldn't load this from {forge}: {value.error}</p>;
+  if (!Array.isArray(value))
+    return (
+      <p className="error">
+        Couldn't load this from {forge}: {value.error}
+      </p>
+    );
   if (value.length === 0) return <p className="muted">{empty}</p>;
   return <>{children}</>;
 }

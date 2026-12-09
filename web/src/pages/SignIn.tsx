@@ -110,44 +110,42 @@ export default function SignIn() {
         </>
       )}
       {cfg.token_login && !device && (
-      <form onSubmit={submit}>
-        <label htmlFor="pat">Personal access token</label>
-        <input
-          id="pat"
-          className="token"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={github ? "github_pat_…" : gitea ? "" : "glpat-…"}
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          required
-        />
-        <p className="muted small">
-          {github ? (
-            <>
-              Use a fine-grained token for the repositories to label, with only <strong>Pull requests</strong> and{" "}
-              <strong>Contents</strong> set to read.{" "}
-            </>
-          ) : gitea ? (
-            <>
-              Give the token read access to repository, organization and user, and no other permissions.{" "}
-            </>
-          ) : (
-            <>
-              Use a token with only the <code>read_api</code> scope.{" "}
-            </>
-          )}
-          <a href={createURL} target="_blank" rel="noreferrer">
-            Create a token on {t.name}
-          </a>
-          . It stays in this browser tab; the Pullabel server uses it once to look up who you are and doesn't keep it.
-        </p>
-        {error && <p className="error">{error}</p>}
-        <button type="submit" className="primary wide" disabled={busy || !token.trim()}>
-          Sign in with token
-        </button>
-      </form>
+        <form onSubmit={submit}>
+          <label htmlFor="pat">Personal access token</label>
+          <input
+            id="pat"
+            className="token"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={github ? "github_pat_…" : gitea ? "" : "glpat-…"}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            required
+          />
+          <p className="muted small">
+            {github ? (
+              <>
+                Use a fine-grained token for the repositories to label, with only <strong>Pull requests</strong> and{" "}
+                <strong>Contents</strong> set to read.{" "}
+              </>
+            ) : gitea ? (
+              <>Give the token read access to repository, organization and user, and no other permissions. </>
+            ) : (
+              <>
+                Use a token with only the <code>read_api</code> scope.{" "}
+              </>
+            )}
+            <a href={createURL} target="_blank" rel="noreferrer">
+              Create a token on {t.name}
+            </a>
+            . It stays in this browser tab; the Pullabel server uses it once to look up who you are and doesn't keep it.
+          </p>
+          {error && <p className="error">{error}</p>}
+          <button type="submit" className="primary wide" disabled={busy || !token.trim()}>
+            Sign in with token
+          </button>
+        </form>
       )}
       {!cfg.token_login && error && <p className="error">{error}</p>}
     </main>

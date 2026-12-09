@@ -19,8 +19,7 @@ const draftKeys = (d: Dataset): DraftKey[] =>
   d.keys.map((k) => ({ key: k.key, retired: k.retired, deleted: false, saved: { retired: k.retired } }));
 
 // keyChanges counts the label changes Save would send.
-const keyChanges = (keys: DraftKey[]) =>
-  keys.filter((k) => (k.saved ? k.deleted || k.retired !== k.saved.retired : !k.deleted)).length;
+const keyChanges = (keys: DraftKey[]) => keys.filter((k) => (k.saved ? k.deleted || k.retired !== k.saved.retired : !k.deleted)).length;
 
 // DatasetEdit creates a dataset (/datasets/new) or edits one (/datasets/:id/edit).
 // Projects, groups and people are picked from GitLab in the browser; only
@@ -155,6 +154,7 @@ export default function DatasetEdit() {
         if (err instanceof ApiError && err.code === "conflict")
           throw new Error(
             k.deleted ? `${k.key} has been used in answers, so it can't be deleted. Retire it instead.` : `${k.key} already exists.`,
+            { cause: err },
           );
         throw err;
       }
@@ -288,7 +288,7 @@ function KeyDraftEditor({ keys, onChange }: { keys: DraftKey[]; onChange: (k: Dr
     setNewKey("");
   }
   const update = (key: string, f: (k: DraftKey) => DraftKey | null) =>
-    onChange(keys.flatMap((k): DraftKey[] => (k.key !== key ? [k] : (f(k) ? [f(k)!] : []))));
+    onChange(keys.flatMap((k): DraftKey[] => (k.key !== key ? [k] : f(k) ? [f(k)!] : [])));
 
   // Shortcuts follow the order of the labels raters will be able to use.
   let shortcut = 0;
@@ -402,9 +402,8 @@ function DeleteDataset({ dataset }: { dataset: Dataset }) {
       ) : (
         <div className="confirm-delete">
           <p>
-            This deletes {dataset.name} with its {n} {n === 1 ? t.one : t.short} and every answer raters gave, its labels and its
-            history. It can't be undone. <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to
-            keep them.
+            This deletes {dataset.name} with its {n} {n === 1 ? t.one : t.short} and every answer raters gave, its labels and its history.
+            It can't be undone. <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to keep them.
           </p>
           <label htmlFor="confirm-name">
             Type <code>{dataset.name}</code> to confirm

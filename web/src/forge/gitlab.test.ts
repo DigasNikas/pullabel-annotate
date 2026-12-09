@@ -99,7 +99,10 @@ test("getUser fetches a user by id", async () => {
 });
 
 test("getMR maps a single MR", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => json(mr(9, "2026-06-01T00:00:00Z", { changes_count: "12", merge_commit_sha: null, squash_commit_sha: "sss1111" }))));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json(mr(9, "2026-06-01T00:00:00Z", { changes_count: "12", merge_commit_sha: null, squash_commit_sha: "sss1111" }))),
+  );
   const m = await getMR(42, 9);
   expect(m).toMatchObject({ iid: 9, changes_count: "12", merge_sha: "sss1111", title: "MR 9" });
 });
@@ -107,7 +110,10 @@ test("getMR maps a single MR", async () => {
 test("401 throws ForgeUnauthorized and calls the handler", async () => {
   const handler = vi.fn();
   setUnauthorizedHandler(handler);
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 401 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("", { status: 401 })),
+  );
   await expect(getProject(42)).rejects.toBeInstanceOf(ForgeUnauthorized);
   expect(handler).toHaveBeenCalledOnce();
 });
@@ -176,7 +182,9 @@ test("listMembers reads a project's or group's members, inherited ones included,
 test("getMR carries the description and the head and base commits", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => json(mr(5, "2026-06-01T00:00:00Z", { description: "Why: retries", diff_refs: { head_sha: "h1", base_sha: "b1", start_sha: "s1" } }))),
+    vi.fn(async () =>
+      json(mr(5, "2026-06-01T00:00:00Z", { description: "Why: retries", diff_refs: { head_sha: "h1", base_sha: "b1", start_sha: "s1" } })),
+    ),
   );
   const got = await getMR(42, 5);
   expect(got.description).toBe("Why: retries");
@@ -185,7 +193,14 @@ test("getMR carries the description and the head and base commits", async () => 
 });
 
 test("getMRDiffs reads every page of an MR's file diffs", async () => {
-  const file = (i: number) => ({ old_path: `f${i}`, new_path: `f${i}`, diff: "@@ -1 +1 @@\n-a\n+b\n", new_file: false, renamed_file: false, deleted_file: false });
+  const file = (i: number) => ({
+    old_path: `f${i}`,
+    new_path: `f${i}`,
+    diff: "@@ -1 +1 @@\n-a\n+b\n",
+    new_file: false,
+    renamed_file: false,
+    deleted_file: false,
+  });
   const fetchMock = vi.fn(async (url: string) => {
     const page = new URL(url).searchParams.get("page");
     return json(page === "1" ? Array.from({ length: 50 }, (_, i) => file(i)) : [file(50)]);
@@ -218,8 +233,14 @@ test("getMRCommits and getMRDiscussions list an MR's commits and its human comme
     url.includes("/commits")
       ? json([{ id: "abc", short_id: "abc", title: "Fix", author_name: "Bo", created_at: "2026-06-01T00:00:00Z", web_url: "w" }])
       : json([
-          { id: "d1", notes: [{ id: 1, body: "Looks risky", author: { username: "uma" }, created_at: "2026-06-01T00:00:00Z", system: false }] },
-          { id: "d2", notes: [{ id: 2, body: "added 1 commit", author: { username: "bo" }, created_at: "2026-06-01T00:00:00Z", system: true }] },
+          {
+            id: "d1",
+            notes: [{ id: 1, body: "Looks risky", author: { username: "uma" }, created_at: "2026-06-01T00:00:00Z", system: false }],
+          },
+          {
+            id: "d2",
+            notes: [{ id: 2, body: "added 1 commit", author: { username: "bo" }, created_at: "2026-06-01T00:00:00Z", system: true }],
+          },
         ]),
   );
   vi.stubGlobal("fetch", fetchMock);
@@ -230,14 +251,23 @@ test("getMRCommits and getMRDiscussions list an MR's commits and its human comme
 });
 
 // A list endpoint with n items, served per_page at a time.
-const paged = <T,>(n: number, make: (i: number) => T) => (u: URL) => {
-  const page = Number(u.searchParams.get("page") ?? "1");
-  const per = Number(u.searchParams.get("per_page") ?? "20");
-  return json(Array.from({ length: Math.max(0, Math.min(per, n - (page - 1) * per)) }, (_, i) => make((page - 1) * per + i)));
-};
+const paged =
+  <T>(n: number, make: (i: number) => T) =>
+  (u: URL) => {
+    const page = Number(u.searchParams.get("page") ?? "1");
+    const per = Number(u.searchParams.get("per_page") ?? "20");
+    return json(Array.from({ length: Math.max(0, Math.min(per, n - (page - 1) * per)) }, (_, i) => make((page - 1) * per + i)));
+  };
 
 test("getMRCommits and getMRDiscussions read every page", async () => {
-  const commits = paged(130, (i) => ({ id: `c${i}`, short_id: `c${i}`, title: `T${i}`, author_name: "Bo", created_at: "2026-06-01T00:00:00Z", web_url: "w" }));
+  const commits = paged(130, (i) => ({
+    id: `c${i}`,
+    short_id: `c${i}`,
+    title: `T${i}`,
+    author_name: "Bo",
+    created_at: "2026-06-01T00:00:00Z",
+    web_url: "w",
+  }));
   const discussions = paged(240, (i) => ({
     id: `d${i}`,
     notes: [{ id: i, body: `n${i}`, author: { username: "uma" }, created_at: "2026-06-01T00:00:00Z", system: false }],

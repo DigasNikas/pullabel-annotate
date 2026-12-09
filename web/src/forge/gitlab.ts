@@ -182,7 +182,5 @@ export function getMRCommits(projectId: number, iid: number): Promise<Commit[]> 
 // automatic notes ("added 1 commit", "approved this merge request").
 export async function getMRDiscussions(projectId: number, iid: number): Promise<Discussion[]> {
   const all = await pages<Discussion>(`/projects/${projectId}/merge_requests/${iid}/discussions`);
-  return all
-    .map((d) => ({ ...d, notes: d.notes.filter((n) => !n.system) }))
-    .filter((d) => d.notes.length > 0);
+  return all.map((d) => ({ ...d, notes: d.notes.filter((n) => !n.system) })).filter((d) => d.notes.length > 0);
 }

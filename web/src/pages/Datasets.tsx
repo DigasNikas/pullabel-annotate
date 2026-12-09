@@ -45,8 +45,8 @@ export default function Datasets() {
         <div className="card empty">
           <h2>No datasets yet</h2>
           <p className="muted">
-            A dataset is a set of merged {t.short}, the labels to choose from, and the people who label. Create one, or ask a
-            dataset owner to add you as a rater.
+            A dataset is a set of merged {t.short}, the labels to choose from, and the people who label. Create one, or ask a dataset owner
+            to add you as a rater.
           </p>
           <Link to="/datasets/new" className="button primary">
             New dataset
@@ -85,8 +85,7 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
           <>
             <Bar label={`Your progress in ${d.name}`} value={mine} max={items} />
             <p className="small">
-              <span>{done ? `All ${items} labeled` : `${mine} of ${items} labeled`}</span>{" "}
-              <span className="muted">{started}</span>
+              <span>{done ? `All ${items} labeled` : `${mine} of ${items} labeled`}</span> <span className="muted">{started}</span>
             </p>
           </>
         ) : (
