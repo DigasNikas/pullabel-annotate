@@ -139,30 +139,16 @@ func (s *Store) migrateTo(ctx context.Context, upTo int) error {
 		return err
 	}
 	for v := current; v < upTo; v++ {
-		for _, stmt := range strings.Split(migrations[v], ";") {
-			if strings.TrimSpace(stripComments(stmt)) == "" {
-				continue
-			}
-			if _, err := tx.ExecContext(ctx, stmt); err != nil {
-				return fmt.Errorf("migration %d: %w in: %s", v+1, err, strings.TrimSpace(stmt))
-			}
+		// Each migration runs whole: both drivers take several statements in
+		// one call when it has no arguments.
+		if _, err := tx.ExecContext(ctx, migrations[v]); err != nil {
+			return fmt.Errorf("migration %d: %w", v+1, err)
 		}
 		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO schema_version (version) VALUES (?)"), v+1); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
-}
-
-func stripComments(stmt string) string {
-	var b strings.Builder
-	for _, line := range strings.Split(stmt, "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
-			b.WriteString(line)
-			b.WriteByte('\n')
-		}
-	}
-	return b.String()
 }
 
 func (s *Store) q(query string) string { return rebind(s.d, query) }

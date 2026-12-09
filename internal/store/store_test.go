@@ -1,6 +1,9 @@
 package store
 
 import (
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -84,4 +87,47 @@ func TestPing(t *testing.T) {
 			t.Fatal("ping after close should fail")
 		}
 	})
+}
+
+// A migration is run as written: semicolons in comments and string literals
+// don't split it, and a failing statement rolls the whole step back.
+func TestMigrationsRunWhole(t *testing.T) {
+	orig := migrations
+	t.Cleanup(func() { migrations = orig })
+	migrations = append(append([]string{}, orig...), `-- A comment; with a semicolon.
+CREATE TABLE semi (v TEXT NOT NULL DEFAULT 'a;b');
+INSERT INTO semi DEFAULT VALUES;`)
+	dsns := map[string]func(*testing.T) string{"sqlite": sqliteFileDSN}
+	if os.Getenv("PULLABEL_TEST_POSTGRES_URL") != "" {
+		dsns["postgres"] = postgresDSN
+	}
+	for name, dsn := range dsns {
+		t.Run(name, func(t *testing.T) {
+			s, err := Open(ctx, dsn(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			var v string
+			if err := s.db.QueryRow("SELECT v FROM semi").Scan(&v); err != nil || v != "a;b" {
+				t.Fatalf("v = %q, %v", v, err)
+			}
+		})
+	}
+
+	migrations = append(append([]string{}, orig...), "CREATE TABLE half (v TEXT);\nNOT SQL;")
+	s, err := openAt(ctx, "sqlite::memory:", len(orig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "migration "+strconv.Itoa(len(migrations))) {
+		t.Fatalf("broken migration: err = %v", err)
+	}
+	if _, err := s.db.Exec("SELECT * FROM half"); err == nil {
+		t.Error("the failed migration's first statement stayed")
+	}
+	if _, v := schemaVersionRows(t, s); v != len(orig) {
+		t.Errorf("version = %d after a failed migration", v)
+	}
 }
