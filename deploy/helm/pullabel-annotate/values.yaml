@@ -39,6 +39,8 @@ config:
   # How long a sign-in lasts, e.g. 8h. Groups are read at sign-in, so this is
   # also how long removing someone from a group can take to count. Empty: 12h.
   sessionTtl: ""
+  # text, or json for a log collector. Empty: text.
+  logFormat: ""
 
 database:
   # postgres://… connection string. Stored in a Secret created by the chart.

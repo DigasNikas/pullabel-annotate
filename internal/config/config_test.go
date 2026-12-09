@@ -319,3 +319,19 @@ func TestLoadSessionTTL(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadLogFormat(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil || c.LogFormat != "text" {
+		t.Fatalf("default LogFormat = %q, %v", c.LogFormat, err)
+	}
+	e := validEnv()
+	e["LOG_FORMAT"] = "JSON"
+	if c, err := Load(env(e)); err != nil || c.LogFormat != "json" {
+		t.Errorf("LOG_FORMAT=JSON: %q, %v", c.LogFormat, err)
+	}
+	e["LOG_FORMAT"] = "xml"
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "LOG_FORMAT") {
+		t.Errorf("LOG_FORMAT=xml: err = %v", err)
+	}
+}

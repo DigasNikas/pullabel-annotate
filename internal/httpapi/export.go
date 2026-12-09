@@ -3,7 +3,7 @@ package httpapi
 import (
 	"bufio"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -79,7 +79,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		// Headers are already sent; the truncated body is the only signal left.
-		log.Printf("export %s: %v", d.ID, err)
+		slog.Error("export failed", "dataset", d.ID, "err", err)
 		return
 	}
 	buf.Flush()

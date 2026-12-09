@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -358,7 +358,7 @@ func (s *server) deleteDataset(w http.ResponseWriter, r *http.Request) {
 		writeStoreResult(w, err, http.StatusNoContent)
 		return
 	}
-	log.Printf("dataset %s (%q) deleted by %s (user %d)", d.ID, d.Name, u.Username, u.ID)
+	slog.Info("dataset deleted", "dataset", d.ID, "name", d.Name, "by", u.Username, "user_id", u.ID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -373,23 +373,4 @@ func (s *server) deleteKey(w http.ResponseWriter, r *http.Request) {
 	}
 	key := r.PathValue("key")
 	writeStoreResult(w, s.st.DeleteKey(r.Context(), d.ID, key, s.event(u, "label_deleted", map[string]any{"key": key})), http.StatusNoContent)
-}
-
-// writeStoreResult maps store errors to API errors, or writes okStatus with an empty body.
-func writeStoreResult(w http.ResponseWriter, err error, okStatus int) {
-	switch {
-	case err == nil:
-		w.WriteHeader(okStatus)
-	case errors.Is(err, store.ErrNotFound):
-		httpx.WriteError(w, http.StatusNotFound, "not_found")
-	case errors.Is(err, store.ErrConflict):
-		httpx.WriteError(w, http.StatusConflict, "conflict")
-	default:
-		internalError(w, err)
-	}
-}
-
-func internalError(w http.ResponseWriter, err error) {
-	log.Printf("internal error: %v", err)
-	httpx.WriteError(w, http.StatusInternalServerError, "internal")
 }

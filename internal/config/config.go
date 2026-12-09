@@ -43,6 +43,9 @@ type Config struct {
 	// read at sign-in, so it's also how long a change to them can take to
 	// count. SESSION_TTL, 12h by default.
 	SessionTTL time.Duration
+	// LogFormat is text (the default, for people) or json (for log
+	// collectors). LOG_FORMAT.
+	LogFormat string
 }
 
 const (
@@ -118,6 +121,13 @@ func Load(getenv func(string) string) (Config, error) {
 		AllowTokenLogin: allowToken,
 		TLSCertFile:     get("TLS_CERT_FILE"),
 		TLSKeyFile:      get("TLS_KEY_FILE"),
+	}
+	switch c.LogFormat = strings.ToLower(get("LOG_FORMAT")); c.LogFormat {
+	case "":
+		c.LogFormat = "text"
+	case "text", "json":
+	default:
+		return Config{}, fmt.Errorf("LOG_FORMAT must be text or json, got %q", get("LOG_FORMAT"))
 	}
 	c.SessionTTL = DefaultSessionTTL
 	if v := get("SESSION_TTL"); v != "" {

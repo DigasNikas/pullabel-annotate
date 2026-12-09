@@ -28,6 +28,7 @@ check "runs as non-root" 65532 "$(docker inspect -f '{{.Config.User}}' "$id" | c
 docker stop -t 25 "$id" >/dev/null
 check "graceful shutdown" 1 "$(docker logs "$id" 2>&1 | grep -c 'shutting down')"
 check "exit code" 0 "$(docker inspect -f '{{.State.ExitCode}}' "$id")"
+check "access log, without health checks" 1 "$(docker logs "$id" 2>&1 | grep -c 'msg=request')"
 
 # The one-container trial: no DATABASE_URL, data in a volume on /data.
 vol=pullabel-smoke-$$
@@ -41,7 +42,7 @@ until curl -fsS "localhost:$port/readyz" >/dev/null 2>&1; do
   [ "$i" -lt 30 ] || { docker logs "$id2"; echo "trial image did not become ready"; exit 1; }
   sleep 1
 done
-check "sqlite in /data by default" 1 "$(docker logs "$id2" 2>&1 | grep -c 'keeping data in /data/pullabel-gitlab.db')"
+check "sqlite in /data by default" 1 "$(docker logs "$id2" 2>&1 | grep -c 'path=/data/pullabel-gitlab.db')"
 check "version" 1 "$(docker run --rm "$image" version | grep -c .)"
 # Built-in HTTPS: TLS_CERT_FILE and TLS_KEY_FILE, here a self-signed pair.
 # (Inside the repository, so Docker Desktop and Colima can mount it.)

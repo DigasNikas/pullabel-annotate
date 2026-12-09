@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
@@ -23,7 +23,7 @@ func (s *server) forgeSignInRoutes(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		code, err := d.Start(r.Context())
 		if err != nil {
-			log.Printf("forge sign-in: device code: %v", err)
+			slog.Error("forge sign-in: device code failed", "err", err)
 			httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
 			return
 		}
@@ -68,7 +68,7 @@ func writeToken(w http.ResponseWriter, tok forge.OAuthToken, err error) {
 	case errors.As(err, &refused):
 		httpx.WriteError(w, http.StatusBadRequest, refused.Code)
 	case err != nil:
-		log.Printf("forge sign-in: %v", err)
+		slog.Error("forge sign-in failed", "err", err)
 		httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
 	default:
 		httpx.WriteJSON(w, http.StatusOK, tok)

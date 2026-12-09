@@ -148,7 +148,7 @@ Forge tokens stay in the person's browser. The server sees the token once at sig
 
 ## Logs
 
-Pullabel logs to standard output, in plain text: startup (version, listen address, database), sign-in failures, dataset deletions (which dataset, by whom) and internal errors. It doesn't log each request. Put an access log on your proxy if you want one. With the deb or rpm, read logs with `journalctl -u pullabel`.
+Pullabel logs to standard error: startup (version, listen address, database), one line per request (method, path, status, size and time, without the query string), sign-in failures, dataset deletions (which dataset, by whom) and internal errors. Health checks aren't logged. Lines are `key=value` text by default; `LOG_FORMAT=json` writes one JSON object per line for a log collector. With the deb or rpm, read logs with `journalctl -u pullabel`.
 
 ## Troubleshooting
 

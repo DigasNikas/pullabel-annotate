@@ -6,7 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"time"
@@ -64,7 +64,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	personal, readOnly, err := a.idp.PersonalToken(r.Context(), in.AccessToken)
 	if err != nil {
-		log.Printf("login: forge token lookup: %v", err)
+		slog.Error("login: forge token lookup failed", "err", err)
 		httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
 		return
 	}
@@ -82,7 +82,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("login: forge identity: %v", err)
+		slog.Error("login: forge identity lookup failed", "err", err)
 		httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
 		return
 	}
@@ -99,7 +99,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt: a.now().Add(a.sessionTTL()),
 	}
 	if err := a.st.CreateSession(r.Context(), sess); err != nil {
-		log.Printf("login: create session: %v", err)
+		slog.Error("login: creating the session failed", "err", err)
 		httpx.WriteError(w, http.StatusInternalServerError, "internal")
 		return
 	}
@@ -151,7 +151,7 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 		sess, err := a.st.GetSession(r.Context(), c.Value, a.now())
 		if err != nil {
 			if !errors.Is(err, store.ErrNotFound) {
-				log.Printf("session lookup: %v", err)
+				slog.Error("session lookup failed", "err", err)
 			}
 			httpx.WriteError(w, http.StatusUnauthorized, "unauthenticated")
 			return

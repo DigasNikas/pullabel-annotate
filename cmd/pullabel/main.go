@@ -5,7 +5,8 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"log"
+	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -107,9 +108,9 @@ func purgeSessions(ctx context.Context, st *store.Store) {
 	defer t.Stop()
 	for {
 		if n, err := st.DeleteExpiredSessions(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			log.Printf("purge sessions: %v", err)
+			slog.Error("purging expired sessions failed", "err", err)
 		} else if n > 0 {
-			log.Printf("purged %d expired sessions", n)
+			slog.Info("purged expired sessions", "count", n)
 		}
 		select {
 		case <-ctx.Done():
@@ -128,11 +129,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	logger := newLogger(cfg.LogFormat, os.Stderr)
+	slog.SetDefault(logger)
 	if cfg.DataDir != "" {
 		if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 			return fmt.Errorf("data directory: %w", err)
 		}
-		log.Printf("no DATABASE_URL: keeping data in %s", strings.TrimPrefix(cfg.DatabaseURL, "sqlite://"))
+		slog.Info("no DATABASE_URL: keeping data in SQLite", "path", strings.TrimPrefix(cfg.DatabaseURL, "sqlite://"))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -148,10 +151,10 @@ func run() error {
 
 	ui := webui.FS()
 	if ui == nil {
-		log.Print("web app not built; serving the API only")
+		slog.Warn("web app not built; serving the API only")
 	}
 	var draining atomic.Bool
-	srv := newHTTPServer(cfg.ListenAddr, httpapi.DrainGate(&draining, httpapi.NewServer(cfg, st, identityProvider(cfg), ui)))
+	srv := newHTTPServer(cfg.ListenAddr, httpapi.AccessLog(logger, httpapi.DrainGate(&draining, httpapi.NewServer(cfg, st, identityProvider(cfg), ui))))
 	if cfg.TLSCertFile != "" {
 		reloader, err := certs.New(cfg.TLSCertFile, cfg.TLSKeyFile)
 		if err != nil {
@@ -163,13 +166,13 @@ func run() error {
 	errc := make(chan error, 1)
 	go func() {
 		if srv.TLSConfig != nil {
-			log.Printf("pullabel %s listening on %s (HTTPS)", version, cfg.ListenAddr)
+			slog.Info("listening", "version", version, "addr", cfg.ListenAddr, "https", true)
 			errc <- srv.ListenAndServeTLS("", "")
 			return
 		}
-		log.Printf("pullabel %s listening on %s", version, cfg.ListenAddr)
+		slog.Info("listening", "version", version, "addr", cfg.ListenAddr, "https", false)
 		if cfg.Local {
-			log.Printf("running for this machine only: open %s", cfg.PublicURL)
+			slog.Info("running for this machine only", "open", cfg.PublicURL)
 		}
 		errc <- srv.ListenAndServe()
 	}()
@@ -179,7 +182,7 @@ func run() error {
 		return err
 	case <-ctx.Done():
 	}
-	log.Print("shutting down")
+	slog.Info("shutting down")
 	// Fail readiness first and give load balancers time to notice, so
 	// in-flight rollouts don't send requests to a closed listener.
 	draining.Store(true)
@@ -190,6 +193,14 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+// newLogger writes text for people or JSON for log collectors (LOG_FORMAT).
+func newLogger(format string, w io.Writer) *slog.Logger {
+	if format == "json" {
+		return slog.New(slog.NewJSONHandler(w, nil))
+	}
+	return slog.New(slog.NewTextHandler(w, nil))
 }
 
 func identityProvider(cfg config.Config) forge.IdentityProvider {

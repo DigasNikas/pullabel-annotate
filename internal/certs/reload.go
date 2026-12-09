@@ -5,7 +5,7 @@ package certs
 import (
 	"crypto/tls"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"sync"
 )
@@ -50,11 +50,11 @@ func (r *Reloader) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error
 	}
 	cert, err := tls.LoadX509KeyPair(r.certFile, r.keyFile)
 	if err != nil {
-		log.Printf("TLS certificate changed but doesn't load, still serving the previous one: %v", err)
+		slog.Error("TLS certificate changed but doesn't load, still serving the previous one", "err", err)
 		r.failed = stamp
 		return r.cert, nil
 	}
-	log.Printf("TLS certificate reloaded from %s", r.certFile)
+	slog.Info("TLS certificate reloaded", "file", r.certFile)
 	r.cert, r.stamp, r.failed = &cert, stamp, ""
 	return r.cert, nil
 }

@@ -18,6 +18,7 @@ Settings are read once, at startup. Restart Pullabel after changing them.
 | `DATABASE_URL` | SQLite in `PULLABEL_DATA` | `postgres://user:password@host:5432/db?sslmode=…`, or `sqlite:///absolute/path/pullabel.db`. Use one database per forge. |
 | `PULLABEL_DATA` | `~/.pullabel`; `/data` in the image; `/var/lib/pullabel` with the deb and rpm | The directory for the SQLite database when `DATABASE_URL` isn't set. The file is named `pullabel-<forge>.db`. |
 | `LISTEN_ADDR` | `:8080`; `127.0.0.1:8080` in local mode | The address and port the server listens on. |
+| `LOG_FORMAT` | `text` | `text` (`key=value` lines) or `json` (one object per line, for log collectors). See [Logs](operations.md#logs). |
 | `SESSION_TTL` | `12h` | How long a sign-in lasts, from `5m` to `720h`. Groups and admin rights are read at sign-in, so this is also the longest a removal from a group takes to count. See [Sessions and access](operations.md#sessions-and-access). |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | none | A certificate (full chain) and its key, in PEM, to serve HTTPS without a proxy. Set both or neither. `PUBLIC_URL` must then start with `https://`. Pullabel reads the files again when they change, so renewals need no restart. See [HTTPS](operations.md#https). |
 
@@ -104,6 +105,7 @@ The chart turns its values into the settings above:
 | `config.allowedGroups` | `ALLOWED_GROUPS` | required |
 | `config.admins` | `ADMINS` | empty |
 | `config.sessionTtl` | `SESSION_TTL` | `12h` |
+| `config.logFormat` | `LOG_FORMAT` | `text` |
 | `database.url` | `DATABASE_URL`, stored in a Secret the chart creates | |
 | `database.existingSecret`, `database.existingSecretKey` | `DATABASE_URL`, from your own Secret | key `DATABASE_URL` |
 
