@@ -182,15 +182,24 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
           <div>
             <h2>Run it yourself</h2>
             <p className="muted">
-              One small binary serves the API and this web app. Try it on your laptop with npm or Homebrew, run it for your team with Docker
-              Compose and its own Postgres, or on Kubernetes with the Helm chart. <code>init</code> asks a few questions and writes the
-              settings.
+              One small binary serves the API and this web app: on your laptop, with Docker Compose and its own Postgres, or on
+              Kubernetes. <code>init</code> asks a few questions and writes the settings.
             </p>
-            <p className="muted">
-              From GitLab it needs a non-confidential OAuth app with the <code>read_api</code> scope; from GitHub, a GitHub App with
-              read-only access to pull requests and contents, signing in by device code; from Gitea, a non-confidential OAuth app. No
-              client secret on any of them. Forgejo signs in with read-only personal access tokens, and so can the others, to try it
-              without an app. The project's docs cover installing, configuring and running it.
+            <dl className="steps forge-needs" aria-label="What your forge needs">
+              <dt>GitLab</dt>
+              <dd>
+                An OAuth app with the <code>read_api</code> scope.
+              </dd>
+              <dt>GitHub</dt>
+              <dd>A GitHub App with read-only access to pull requests and contents.</dd>
+              <dt>Gitea</dt>
+              <dd>An OAuth app. Pullabel asks only for read scopes.</dd>
+              <dt>Forgejo</dt>
+              <dd>Nothing to create. People sign in with read-only personal access tokens.</dd>
+            </dl>
+            <p className="muted small">
+              No client secret on any of them, and every forge can take personal tokens to try Pullabel before you make an app. The
+              project's docs cover installing, configuring and running it.
             </p>
           </div>
           <pre className="code" tabIndex={0}>

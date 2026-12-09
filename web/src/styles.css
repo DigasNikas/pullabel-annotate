@@ -961,6 +961,22 @@ a.button.big {
   max-width: 52ch;
 }
 
+.forge-needs {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 20px;
+  margin: 24px 0 0;
+  max-width: 52ch;
+}
+
+.forge-needs dt,
+.forge-needs dt:first-child,
+.forge-needs dd {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
 .code {
   margin: 0;
   padding: 20px 22px;
