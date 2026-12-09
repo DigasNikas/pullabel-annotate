@@ -9,6 +9,7 @@ import {
   listMembers,
   listMergedMRs,
   listMyGroups,
+  listMyProjects,
 } from "./github";
 import { ForgeUnauthorized, setUnauthorizedHandler } from "./types";
 
@@ -174,4 +175,37 @@ test("GitHub: an expired token is refreshed once and the call tried again", asyn
   );
   expect((await getProject(42)).path_with_namespace).toBe("acme/api");
   expect(seen).toEqual(["Bearer ghu_tok", "Bearer ghu_new"]);
+});
+
+// A list endpoint with n items, served 100 per page.
+const paged = <T,>(n: number, make: (i: number) => T) => (q: URLSearchParams) => {
+  const page = Number(q.get("page") ?? "1");
+  const per = Number(q.get("per_page") ?? "30");
+  return json(Array.from({ length: Math.max(0, Math.min(per, n - (page - 1) * per)) }, (_, i) => make((page - 1) * per + i)));
+};
+
+test("GitHub pickers read past the first 100 repositories, organizations, teams and members", async () => {
+  fake({
+    "/user/repos": paged(250, (i) => ({ id: i, full_name: `acme/repo-${i}`, html_url: `h${i}` })),
+    "/user/orgs": paged(150, (i) => ({ id: i, login: `org-${i}` })),
+    "/user/teams": paged(120, (i) => ({ id: i, slug: `team-${i}`, html_url: "t", organization: { login: "acme" } })),
+    "/orgs/acme/members": paged(230, (i) => ({ id: i, login: `user-${i}` })),
+  });
+  expect((await listMyProjects("repo-24")).map((p) => p.path_with_namespace)).toContain("acme/repo-249");
+  const groups = await listMyGroups("");
+  expect(groups).toHaveLength(270);
+  expect(groups.map((g) => g.full_path)).toContain("org-149");
+  expect(groups.map((g) => g.full_path)).toContain("acme/team-119");
+  expect((await listMembers({ kind: "group", ref: "acme" }, "user-22")).map((u) => u.username)).toContain("user-229");
+});
+
+test("GitHub commits: every page", async () => {
+  fake({
+    "/repos/acme/api/pulls/5/commits": paged(180, (i) => ({
+      sha: `sha${i}`,
+      html_url: "u",
+      commit: { message: `c${i}`, author: { name: "Octo", date: "2026-05-01T00:00:00Z" } },
+    })),
+  });
+  expect(await getMRCommits(42, 5)).toHaveLength(180);
 });

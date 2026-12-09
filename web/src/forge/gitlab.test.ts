@@ -227,3 +227,29 @@ test("getMRCommits and getMRDiscussions list an MR's commits and its human comme
   expect(discussions).toHaveLength(1);
   expect(discussions[0].notes[0].body).toBe("Looks risky");
 });
+
+// A list endpoint with n items, served per_page at a time.
+const paged = <T,>(n: number, make: (i: number) => T) => (u: URL) => {
+  const page = Number(u.searchParams.get("page") ?? "1");
+  const per = Number(u.searchParams.get("per_page") ?? "20");
+  return json(Array.from({ length: Math.max(0, Math.min(per, n - (page - 1) * per)) }, (_, i) => make((page - 1) * per + i)));
+};
+
+test("getMRCommits and getMRDiscussions read every page", async () => {
+  const commits = paged(130, (i) => ({ id: `c${i}`, short_id: `c${i}`, title: `T${i}`, author_name: "Bo", created_at: "2026-06-01T00:00:00Z", web_url: "w" }));
+  const discussions = paged(240, (i) => ({
+    id: `d${i}`,
+    notes: [{ id: i, body: `n${i}`, author: { username: "uma" }, created_at: "2026-06-01T00:00:00Z", system: false }],
+  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const u = new URL(url);
+      return u.pathname.endsWith("/commits") ? commits(u) : discussions(u);
+    }),
+  );
+  expect(await getMRCommits(42, 5)).toHaveLength(130);
+  const all = await getMRDiscussions(42, 5);
+  expect(all).toHaveLength(240);
+  expect(all[239].notes[0].body).toBe("n239");
+});

@@ -48,14 +48,20 @@ async function gh<T>(path: string, params?: Record<string, string>): Promise<T> 
 
 // pages reads a list endpoint page by page until `more` says stop or a page
 // comes back short.
-async function pages<T>(path: string, params: Record<string, string>, more: (batch: T[]) => boolean = () => true): Promise<T[]> {
+async function pages<T>(path: string, params: Record<string, string>, more: (batch: T[]) => boolean = () => true, maxPages = Infinity): Promise<T[]> {
   const out: T[] = [];
-  for (let page = 1; ; page++) {
+  for (let page = 1; page <= maxPages; page++) {
     const batch = await gh<T[]>(path, { ...params, per_page: String(PER_PAGE), page: String(page) });
     out.push(...batch);
     if (batch.length < PER_PAGE || !more(batch)) return out;
   }
+  return out;
 }
+
+// GitHub can't search these lists, so pickers read them whole and filter
+// here. Past PICKER_PAGES pages (5,000 entries), type more of the name.
+const PICKER_PAGES = 50;
+const pickerList = <T>(path: string, params: Record<string, string> = {}) => pages<T>(path, params, () => true, PICKER_PAGES);
 
 type RawRepo = { id: number; full_name: string; html_url: string; default_branch?: string };
 
@@ -87,7 +93,7 @@ export async function getProject(idOrPath: number | string) {
 // listMyProjects returns repositories the user can see through this app,
 // most recently pushed first, filtered by name.
 export async function listMyProjects(search: string): Promise<ProjectRef[]> {
-  const repos = await gh<RawRepo[]>("/user/repos", { sort: "pushed", per_page: String(PER_PAGE) });
+  const repos = await pickerList<RawRepo>("/user/repos", { sort: "pushed" });
   const q = search.toLowerCase();
   return repos.filter((r) => r.full_name.toLowerCase().includes(q)).map(({ id, full_name, html_url }) => ({ id, path_with_namespace: full_name, web_url: html_url }));
 }
@@ -99,8 +105,8 @@ type RawTeam = { id: number; slug: string; html_url: string; organization: { log
 // org/team.
 export async function listMyGroups(search: string): Promise<GroupRef[]> {
   const [orgs, teams] = await Promise.all([
-    gh<RawOrg[]>("/user/orgs", { per_page: String(PER_PAGE) }).catch(() => [] as RawOrg[]),
-    gh<RawTeam[]>("/user/teams", { per_page: String(PER_PAGE) }).catch(() => [] as RawTeam[]),
+    pickerList<RawOrg>("/user/orgs").catch(() => [] as RawOrg[]),
+    pickerList<RawTeam>("/user/teams").catch(() => [] as RawTeam[]),
   ]);
   const q = search.toLowerCase();
   const { forge_url } = await getConfig();
@@ -122,7 +128,7 @@ export async function listMembers(source: { kind: "project" | "group"; ref: stri
   }
   let raw: { id: number; login: string }[];
   try {
-    raw = await gh(path, { per_page: String(PER_PAGE) });
+    raw = await pickerList(path);
   } catch (e) {
     if (e instanceof ForgeError && (e.status === 403 || e.status === 404)) return [];
     throw e;
@@ -227,7 +233,8 @@ export async function getRawFile(repoId: number, path: string, ref: string): Pro
 type RawCommit = { sha: string; html_url: string; commit: { message: string; author: { name: string; date: string } } };
 
 export async function getMRCommits(repoId: number, number: number): Promise<Commit[]> {
-  const raw = await gh<RawCommit[]>(`${await repoPath(repoId)}/pulls/${number}/commits`, { per_page: String(PER_PAGE) });
+  // GitHub lists at most 250 commits of a pull request.
+  const raw = await pages<RawCommit>(`${await repoPath(repoId)}/pulls/${number}/commits`, {});
   return raw.map((c) => ({
     id: c.sha,
     short_id: c.sha.slice(0, 7),

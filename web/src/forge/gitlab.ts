@@ -163,14 +163,24 @@ export async function getRawFile(projectId: number, path: string, ref: string): 
   return (await glFetch(`/projects/${projectId}/repository/files/${encodeURIComponent(path)}/raw`, { ref })).text();
 }
 
+// pages reads a list endpoint until a page comes back short.
+async function pages<T>(path: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await gl<T[]>(path, { per_page: String(PER_PAGE), page: String(page) });
+    out.push(...batch);
+    if (batch.length < PER_PAGE) return out;
+  }
+}
+
 export function getMRCommits(projectId: number, iid: number): Promise<Commit[]> {
-  return gl<Commit[]>(`/projects/${projectId}/merge_requests/${iid}/commits`, { per_page: "100" });
+  return pages<Commit>(`/projects/${projectId}/merge_requests/${iid}/commits`);
 }
 
 // getMRDiscussions returns the MR's comment threads, without GitLab's
 // automatic notes ("added 1 commit", "approved this merge request").
 export async function getMRDiscussions(projectId: number, iid: number): Promise<Discussion[]> {
-  const all = await gl<Discussion[]>(`/projects/${projectId}/merge_requests/${iid}/discussions`, { per_page: "100" });
+  const all = await pages<Discussion>(`/projects/${projectId}/merge_requests/${iid}/discussions`);
   return all
     .map((d) => ({ ...d, notes: d.notes.filter((n) => !n.system) }))
     .filter((d) => d.notes.length > 0);
