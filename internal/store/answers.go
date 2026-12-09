@@ -20,62 +20,16 @@ type Answer struct {
 }
 
 // DeleteLabel takes back a rater's label; the MR returns to their queue.
-// The label is kept as replaced, for the export's history.
-func (s *Store) DeleteLabel(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time) error {
-	return s.takeBack(ctx, "labels", datasetID, projectID, mrIID, raterID, now)
-}
-
-// DeleteSkip takes back a rater's skip; the MR returns to their queue.
-func (s *Store) DeleteSkip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time) error {
-	return s.takeBack(ctx, "skips", datasetID, projectID, mrIID, raterID, now)
-}
-
-func (s *Store) takeBack(ctx context.Context, table, datasetID string, projectID, mrIID, raterID int64, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	keep := s.keepReplacedSkip
-	if table == "labels" {
-		keep = func(ctx context.Context, tx *sql.Tx, datasetID string, projectID, mrIID, raterID int64, now time.Time, by string) error {
-			return s.keepReplacedLabel(ctx, tx, datasetID, projectID, mrIID, raterID, now, by, "")
-		}
-	}
-	if err := keep(ctx, tx, datasetID, projectID, mrIID, raterID, now, "take_back"); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, s.q("DELETE FROM "+table+" WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
-		datasetID, projectID, mrIID, raterID); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// keepReplaced keeps whatever answer a new label replaces: a label with
-// another key, or a skip.
-func (s *Store) keepReplaced(ctx context.Context, tx *sql.Tx, datasetID string, projectID, mrIID, raterID int64, now time.Time, by, newKey string) error {
-	if err := s.keepReplacedLabel(ctx, tx, datasetID, projectID, mrIID, raterID, now, by, newKey); err != nil {
-		return err
-	}
-	return s.keepReplacedSkip(ctx, tx, datasetID, projectID, mrIID, raterID, now, by)
-}
-
-// keepReplacedLabel copies the rater's label into replaced_answers, unless
-// its key is unchanged (sameKey; keys are never empty).
-func (s *Store) keepReplacedLabel(ctx context.Context, tx *sql.Tx, datasetID string, projectID, mrIID, raterID int64, now time.Time, by, sameKey string) error {
-	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO replaced_answers (dataset_id, project_id, mr_iid, rater_id, key, answered_at, replaced_at, replaced_by)
-		SELECT dataset_id, project_id, mr_iid, rater_id, key, labeled_at, ?, ? FROM labels
-		WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ? AND key <> ?`),
-		formatTime(now), by, datasetID, projectID, mrIID, raterID, sameKey)
+func (s *Store) DeleteLabel(ctx context.Context, datasetID string, projectID, mrIID, raterID int64) error {
+	_, err := s.db.ExecContext(ctx, s.q("DELETE FROM labels WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
+		datasetID, projectID, mrIID, raterID)
 	return err
 }
 
-func (s *Store) keepReplacedSkip(ctx context.Context, tx *sql.Tx, datasetID string, projectID, mrIID, raterID int64, now time.Time, by string) error {
-	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO replaced_answers (dataset_id, project_id, mr_iid, rater_id, key, answered_at, replaced_at, replaced_by)
-		SELECT dataset_id, project_id, mr_iid, rater_id, NULL, skipped_at, ?, ? FROM skips
-		WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?`),
-		formatTime(now), by, datasetID, projectID, mrIID, raterID)
+// DeleteSkip takes back a rater's skip; the MR returns to their queue.
+func (s *Store) DeleteSkip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64) error {
+	_, err := s.db.ExecContext(ctx, s.q("DELETE FROM skips WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
+		datasetID, projectID, mrIID, raterID)
 	return err
 }
 

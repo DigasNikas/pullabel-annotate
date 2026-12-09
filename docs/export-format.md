@@ -26,16 +26,4 @@ A dataset exports as JSON Lines: one row for each MR a rater labeled or skipped.
 
 Raters can only label an MR while the forge still reports the commits it was added with. If the merge or head commit changed, the labeling page says so and offers only Skip, so every label refers to the commits in its row. Comments posted after the merge are hidden unless the rater asks to see them. Titles and descriptions are read as they are now: forges don't keep their history for Pullabel to check.
 
-Each rater has one answer per MR, and the export holds their latest: a changed answer replaces the earlier one, with its new time. The earlier answers are kept: see [With earlier answers](#with-earlier-answers). An MR with no row from a rater is one they haven't reached yet. Labels with a retired key stay in the export. Tools that only want labels can drop the skip rows.
-
-## With earlier answers
-
-`/api/datasets/<id>/export?history=1` (the "with every earlier answer" link on the progress page) adds a row for every answer that was later changed or taken back, for studying how raters revise. Every row then has two more fields:
-
-| Field | Meaning |
-| --- | --- |
-| `replaced_at` | When this answer was replaced, or `null` for a current answer. |
-| `replaced_by` | `label` (the rater chose another label), `skip`, or `take_back` (the rater took it back, which returns the MR to their queue). `null` for a current answer. |
-
-A rater's rows on an MR come oldest first, the current answer last. Choosing the same label again isn't a change. Answers replaced before Pullabel kept them (before format 3) aren't there.
-
+Each rater has one answer per MR, and the export holds their latest: a changed answer replaces the earlier one, with its new time. An MR with no row from a rater is one they haven't reached yet. Labels with a retired key stay in the export. Tools that only want labels can drop the skip rows.

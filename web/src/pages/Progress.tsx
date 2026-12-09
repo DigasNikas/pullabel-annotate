@@ -92,11 +92,6 @@ export default function Progress() {
             </p>
           </div>
         </div>
-        <p className="muted small">
-          <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a>, or{" "}
-          <a href={`/api/datasets/${dataset.id}/export?history=1`}>with every earlier answer</a>: changed and taken-back
-          answers too, with when they were replaced.
-        </p>
         {error && <p className="error">{error}</p>}
       </Section>
 

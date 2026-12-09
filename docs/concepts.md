@@ -36,7 +36,7 @@ The owner and admins also see **progress** (who's finished, which MRs have no la
 | --- | --- |
 | Dataset settings, label keys, raters | Code, diffs, file contents |
 | Project ID, MR number, merge, head and base commit SHAs | MR titles, descriptions, comments |
-| Each rater's forge user ID, label or skip, and when, and the answers they changed or took back | Forge tokens |
+| Each rater's forge user ID, label or skip, and when | Forge tokens |
 | How each MR entered the dataset, and the dataset's history | |
 
 Each MR is stored with the commits it was added at: the commit it merged as, its head commit (whose diff raters read) and the base that diff was taken against. Before anyone labels, the labeling page checks that the forge still reports the same merge and head commits. If either changed, it says so and offers only Skip, so a label always refers to the commits in its export row. Comments posted after the merge stay hidden unless the rater asks for them, since they can give away how the change turned out.

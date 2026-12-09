@@ -34,14 +34,6 @@ type exportRow struct {
 	SampledBy string  `json:"sampled_by"`
 }
 
-// historyRow is a row of the export with ?history=1: every answer, with when
-// and how it was replaced (null on current answers).
-type historyRow struct {
-	exportRow
-	ReplacedAt *string `json:"replaced_at"`
-	ReplacedBy *string `json:"replaced_by"`
-}
-
 func (s *server) exportRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/datasets/{id}/export", req(http.HandlerFunc(s.export)))
 }
@@ -55,17 +47,12 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	history := r.URL.Query().Get("history") == "1"
-	rows, name := s.st.ExportRows, d.ID+".jsonl"
-	if history {
-		rows, name = s.st.ExportHistory, d.ID+"-history.jsonl"
-	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+d.ID+`.jsonl"`)
 	w.WriteHeader(http.StatusOK)
 	buf := bufio.NewWriter(w)
 	enc := json.NewEncoder(buf)
-	err := rows(r.Context(), d.ID, func(row store.ExportRow) error {
+	err := s.st.ExportRows(r.Context(), d.ID, func(row store.ExportRow) error {
 		out := exportRow{
 			Format:    exportFormat,
 			Dataset:   d.Name,
@@ -88,15 +75,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			key, at := row.Key, row.LabeledAt.UTC().Format(time.RFC3339)
 			out.Label, out.LabeledAt = &key, &at
 		}
-		if !history {
-			return enc.Encode(out)
-		}
-		h := historyRow{exportRow: out}
-		if row.ReplacedAt != nil {
-			at, by := row.ReplacedAt.UTC().Format(time.RFC3339), row.ReplacedBy
-			h.ReplacedAt, h.ReplacedBy = &at, &by
-		}
-		return enc.Encode(h)
+		return enc.Encode(out)
 	})
 	if err != nil {
 		// Headers are already sent; the truncated body is the only signal left.

@@ -155,10 +155,3 @@ test("on GitHub, Progress speaks of pull requests", async () => {
   await screen.findByText(/Often a sign a pull request is hard to judge/);
   expect(document.body.textContent).not.toMatch(/merge request/i);
 });
-
-test("Progress offers the export, current answers only or with the earlier ones", async () => {
-  show();
-  const current = await screen.findByRole("link", { name: "Export the labels" });
-  expect(current.getAttribute("href")).toBe("/api/datasets/d1/export");
-  expect(screen.getByRole("link", { name: "with every earlier answer" }).getAttribute("href")).toBe("/api/datasets/d1/export?history=1");
-});

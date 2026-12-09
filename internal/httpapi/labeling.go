@@ -184,7 +184,7 @@ func (s *server) unskip(w http.ResponseWriter, r *http.Request) {
 
 // takeBack removes the caller's own label or skip on an MR, so it returns to
 // their queue. Removing one that isn't there is fine.
-func (s *server) takeBack(w http.ResponseWriter, r *http.Request, del func(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time) error) {
+func (s *server) takeBack(w http.ResponseWriter, r *http.Request, del func(ctx context.Context, datasetID string, projectID, mrIID, raterID int64) error) {
 	u, d, ok := s.rater(w, r)
 	if !ok {
 		return
@@ -194,7 +194,7 @@ func (s *server) takeBack(w http.ResponseWriter, r *http.Request, del func(ctx c
 		httpx.WriteError(w, http.StatusBadRequest, "invalid")
 		return
 	}
-	writeStoreResult(w, del(r.Context(), d.ID, projectID, mrIID, u.ID, s.now()), http.StatusNoContent)
+	writeStoreResult(w, del(r.Context(), d.ID, projectID, mrIID, u.ID), http.StatusNoContent)
 }
 
 type answerJSON struct {

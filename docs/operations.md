@@ -12,7 +12,7 @@ Pullabel supports SQLite and Postgres. SQLite is built into the binary, so there
 
 Without `DATABASE_URL`, the SQLite file is `pullabel-<forge>.db` in `PULLABEL_DATA`: `~/.pullabel` by default, `/data` in the container image, `/var/lib/pullabel` with the deb and rpm packages. The server logs the path at startup. SQLite runs in WAL mode, so you'll also see `-wal` and `-shm` files next to it.
 
-Pullabel stores datasets, label keys, the MRs in each dataset (project ID, MR number, merge, head and base commits), answers (including changed and taken-back ones), history and sessions. It never stores MR content or forge tokens, so the database is small.
+Pullabel stores datasets, label keys, the MRs in each dataset (project ID, MR number, merge, head and base commits), answers, history and sessions. It never stores MR content or forge tokens, so the database is small.
 
 ### One database per forge
 
