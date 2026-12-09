@@ -70,7 +70,7 @@ func TestMigrateConcurrent(t *testing.T) {
 		if first == nil {
 			first = s
 		}
-		defer s.Close()
+		t.Cleanup(func() { s.Close() })
 	}
 	if n, _ := schemaVersionRows(t, first); n != len(migrations) {
 		t.Fatalf("schema_version rows = %d, want %d", n, len(migrations))
