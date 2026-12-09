@@ -31,6 +31,11 @@ type ExportRow struct {
 	LabeledAt time.Time // zero for a skip
 	Skipped   bool
 	SkippedAt *time.Time // nil for a label, and for skips recorded before skip times were kept
+	// ReplacedAt and ReplacedBy are set on answers that were later changed
+	// or taken back (ExportHistory only): when, and by a label, a skip or
+	// take_back.
+	ReplacedAt *time.Time
+	ReplacedBy string
 }
 
 type Progress struct {
@@ -151,6 +156,9 @@ func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID
 		return err
 	}
 
+	if err := s.keepReplaced(ctx, tx, datasetID, projectID, mrIID, raterID, now, "label", key); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO labels (dataset_id, project_id, mr_iid, rater_id, key, labeled_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (dataset_id, project_id, mr_iid, rater_id) DO UPDATE SET key = excluded.key, labeled_at = excluded.labeled_at`),
@@ -199,6 +207,9 @@ func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, ra
 		}
 	}
 	// One answer per rater and MR: a skip replaces an earlier label.
+	if err := s.keepReplacedLabel(ctx, tx, datasetID, projectID, mrIID, raterID, now, "skip", ""); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, s.q("DELETE FROM labels WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
 		datasetID, projectID, mrIID, raterID); err != nil {
 		return err
@@ -219,29 +230,63 @@ func (s *Store) Progress(ctx context.Context, datasetID string, raterID int64) (
 // ExportRows streams every label and every skip, ordered by project, MR and
 // rater; a label comes before a skip by the same rater on the same MR.
 func (s *Store) ExportRows(ctx context.Context, datasetID string, fn func(ExportRow) error) error {
-	rows, err := s.db.QueryContext(ctx, s.q(`
-		SELECT l.project_id, l.mr_iid, i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by, l.rater_id, l.key, l.labeled_at, 0 AS skipped
+	return s.exportRows(ctx, datasetID, false, fn)
+}
+
+// ExportHistory streams the same rows as ExportRows plus every answer that
+// was changed or taken back, each rater's answers on an MR oldest first.
+func (s *Store) ExportHistory(ctx context.Context, datasetID string, fn func(ExportRow) error) error {
+	return s.exportRows(ctx, datasetID, true, fn)
+}
+
+// A rater's answers on an MR come in order: replaced ones (ord 0) by when
+// they were replaced, then the current one (ord 1).
+const exportItem = `i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by`
+
+func (s *Store) exportRows(ctx context.Context, datasetID string, history bool, fn func(ExportRow) error) error {
+	query := `
+		SELECT l.project_id, l.mr_iid, ` + exportItem + `, l.rater_id, l.key, l.labeled_at, 0 AS skipped, NULL AS replaced_at, '' AS replaced_by, 1 AS ord
 		FROM labels l JOIN items i ON i.dataset_id = l.dataset_id AND i.project_id = l.project_id AND i.mr_iid = l.mr_iid
 		WHERE l.dataset_id = ?
 		UNION ALL
-		SELECT k.project_id, k.mr_iid, i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by, k.rater_id, '', k.skipped_at, 1 AS skipped
+		SELECT k.project_id, k.mr_iid, ` + exportItem + `, k.rater_id, '', k.skipped_at, 1, NULL, '', 1
 		FROM skips k JOIN items i ON i.dataset_id = k.dataset_id AND i.project_id = k.project_id AND i.mr_iid = k.mr_iid
-		WHERE k.dataset_id = ?
-		ORDER BY 1, 2, 7, 10`), datasetID, datasetID)
+		WHERE k.dataset_id = ?`
+	args := []any{datasetID, datasetID}
+	if history {
+		query += `
+		UNION ALL
+		SELECT r.project_id, r.mr_iid, ` + exportItem + `, r.rater_id, COALESCE(r.key, ''), r.answered_at,
+			CASE WHEN r.key IS NULL THEN 1 ELSE 0 END, r.replaced_at, r.replaced_by, 0
+		FROM replaced_answers r JOIN items i ON i.dataset_id = r.dataset_id AND i.project_id = r.project_id AND i.mr_iid = r.mr_iid
+		WHERE r.dataset_id = ?`
+		args = append(args, datasetID)
+	}
+	rows, err := s.db.QueryContext(ctx, s.q(query+`
+		ORDER BY 1, 2, 7, 13, 11, 10`), args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			r       ExportRow
-			at      sql.NullString
-			skipped int
+			r              ExportRow
+			at, replacedAt sql.NullString
+			skipped        int
+			ord            int
 		)
-		if err := rows.Scan(&r.ProjectID, &r.MRIID, &r.MergeSHA, &r.HeadSHA, &r.BaseSHA, &r.SampledBy, &r.RaterID, &r.Key, &at, &skipped); err != nil {
+		if err := rows.Scan(&r.ProjectID, &r.MRIID, &r.MergeSHA, &r.HeadSHA, &r.BaseSHA, &r.SampledBy, &r.RaterID, &r.Key, &at, &skipped,
+			&replacedAt, &r.ReplacedBy, &ord); err != nil {
 			return err
 		}
 		r.Skipped = skipped == 1
+		if replacedAt.Valid {
+			t, err := parseTime(replacedAt.String)
+			if err != nil {
+				return err
+			}
+			r.ReplacedAt = &t
+		}
 		if at.Valid {
 			t, err := parseTime(at.String)
 			if err != nil {
