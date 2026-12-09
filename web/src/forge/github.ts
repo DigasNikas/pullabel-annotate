@@ -14,10 +14,20 @@ import {
   type GroupRef,
   type MergedMR,
   type MRFilter,
-  type Note,
   type ProjectRef,
   type UserRef,
 } from "./types";
+import {
+  mergedInRange,
+  orEmpty,
+  repoPaths,
+  toCommit,
+  toMergedMR,
+  toNote,
+  type RawComment,
+  type RawCommit,
+  type RawPR as Raw,
+} from "./pulls";
 
 const PER_PAGE = 100;
 
@@ -70,18 +80,7 @@ const pickerList = <T>(path: string, params: Record<string, string> = {}) => pag
 
 type RawRepo = { id: number; full_name: string; html_url: string; default_branch?: string };
 
-// Datasets store repository IDs, which survive renames. Calls go by name, so
-// each ID is looked up once.
-const names = new Map<number, Promise<string>>();
-function repoPath(id: number): Promise<string> {
-  let p = names.get(id);
-  if (!p) {
-    p = gh<RawRepo>(`/repositories/${id}`).then((r) => `/repos/${r.full_name}`);
-    p.catch(() => names.delete(id));
-    names.set(id, p);
-  }
-  return p;
-}
+const repoPath = repoPaths((id) => gh<RawRepo>(`/repositories/${id}`));
 
 const toProject = (r: RawRepo): ProjectRef & { default_branch?: string } => ({
   id: r.id,
@@ -133,13 +132,7 @@ export async function listMembers(source: { kind: "project" | "group"; ref: stri
     const [org, team] = source.ref.split("/");
     path = team ? `/orgs/${org}/teams/${team}/members` : `/orgs/${org}/members`;
   }
-  let raw: { id: number; login: string }[];
-  try {
-    raw = await pickerList(path);
-  } catch (e) {
-    if (e instanceof ForgeError && (e.status === 403 || e.status === 404)) return [];
-    throw e;
-  }
+  const raw = await orEmpty(pickerList<{ id: number; login: string }>(path));
   const q = query.toLowerCase();
   return raw.filter((u) => u.login.toLowerCase().includes(q)).map((u) => ({ id: u.id, username: u.login, name: "" }));
 }
@@ -149,38 +142,12 @@ export async function getUser(id: number): Promise<{ id: number; username: strin
   return { id: u.id, username: u.login };
 }
 
-type RawPR = {
-  number: number;
-  title: string;
-  body: string | null;
-  user: { id: number; login: string };
-  html_url: string;
-  merged_at: string | null;
-  updated_at: string;
-  merge_commit_sha: string | null;
-  head: { sha: string };
-  base: { sha: string };
-  changed_files?: number;
-};
+// updated_at says when the pull request last changed; listing stops there.
+type RawPR = Raw & { updated_at: string };
 
-function toMergedMR(repoId: number, pr: RawPR): MergedMR {
-  return {
-    project_id: repoId,
-    iid: pr.number,
-    title: pr.title,
-    author: { id: pr.user.id, username: pr.user.login },
-    merged_at: pr.merged_at ?? "",
-    web_url: pr.html_url,
-    // For merge, squash and rebase merges alike, the commit the PR landed as.
-    merge_sha: pr.merge_commit_sha ?? "",
-    changes_count: pr.changed_files === undefined ? null : String(pr.changed_files),
-    description: pr.body ?? "",
-    head_sha: pr.head.sha,
-    // The target branch as the pull request last saw it. The diff runs from
-    // where head branched off it.
-    base_sha: pr.base.sha,
-  };
-}
+// GitHub's base is the target branch as the pull request last saw it; the
+// diff runs from where head branched off it.
+const base = (pr: Raw) => pr.base.sha;
 
 // listMergedMRs returns merged pull requests with merged_at in
 // [mergedAfter, mergedBefore). GitHub can't list by merge date, and its
@@ -189,26 +156,17 @@ function toMergedMR(repoId: number, pr: RawPR): MergedMR {
 // mergedAfter (a pull request is updated when it merges).
 export async function listMergedMRs(repoId: number, f: MRFilter): Promise<MergedMR[]> {
   const after = f.mergedAfter ? new Date(f.mergedAfter).getTime() : -Infinity;
-  const before = f.mergedBefore ? new Date(f.mergedBefore).getTime() : Infinity;
   const params: Record<string, string> = { state: "closed", sort: "updated", direction: "desc" };
   if (f.targetBranch) params.base = f.targetBranch;
   const all = await pages<RawPR>(`${await repoPath(repoId)}/pulls`, params, (batch) =>
     batch.every((pr) => new Date(pr.updated_at).getTime() >= after),
   );
-  const seen = new Set<number>();
-  const out: MergedMR[] = [];
-  for (const pr of all) {
-    if (!pr.merged_at || seen.has(pr.number)) continue;
-    const t = new Date(pr.merged_at).getTime();
-    if (t < after || t >= before) continue;
-    seen.add(pr.number);
-    out.push(toMergedMR(repoId, pr));
-  }
-  return out.sort((a, b) => a.iid - b.iid);
+  return mergedInRange(repoId, all, f, base);
 }
 
 export async function getMR(repoId: number, number: number): Promise<MergedMR> {
-  return toMergedMR(repoId, await gh<RawPR>(`${await repoPath(repoId)}/pulls/${number}`));
+  const pr = await gh<Raw>(`${await repoPath(repoId)}/pulls/${number}`);
+  return toMergedMR(repoId, pr, base(pr));
 }
 
 type RawFile = {
@@ -241,26 +199,13 @@ export async function getRawFile(repoId: number, path: string, ref: string): Pro
   return (await ghFetch(`${await repoPath(repoId)}/contents/${encoded}`, { ref }, "application/vnd.github.raw")).text();
 }
 
-type RawCommit = { sha: string; html_url: string; commit: { message: string; author: { name: string; date: string } } };
-
 export async function getMRCommits(repoId: number, number: number): Promise<Commit[]> {
   // GitHub lists at most 250 commits of a pull request.
   const raw = await pages<RawCommit>(`${await repoPath(repoId)}/pulls/${number}/commits`, {});
-  return raw.map((c) => ({
-    id: c.sha,
-    short_id: c.sha.slice(0, 7),
-    title: c.commit.message.split("\n")[0],
-    author_name: c.commit.author.name,
-    created_at: c.commit.author.date,
-    web_url: c.html_url,
-  }));
+  return raw.map(toCommit);
 }
 
-type RawComment = {
-  id: number;
-  body: string;
-  user: { login: string } | null;
-  created_at: string;
+type RawLineComment = RawComment & {
   path?: string;
   line?: number | null;
   original_line?: number | null;
@@ -269,22 +214,13 @@ type RawComment = {
 };
 type RawReview = { id: number; body: string | null; user: { login: string } | null; submitted_at: string | null; state: string };
 
-const note = (c: { id: number; body: string; user: { login: string } | null; created_at: string }, position?: Note["position"]): Note => ({
-  id: c.id,
-  body: c.body,
-  author: { username: c.user?.login ?? "ghost" },
-  created_at: c.created_at,
-  system: false,
-  position: position ?? null,
-});
-
 // getMRDiscussions returns the pull request's comment threads: comments on
 // lines of the diff (grouped into threads by reply), conversation comments,
 // and review summaries that say something.
 export async function getMRDiscussions(repoId: number, number: number): Promise<Discussion[]> {
   const repo = await repoPath(repoId);
   const [lineComments, comments, reviews] = await Promise.all([
-    pages<RawComment>(`${repo}/pulls/${number}/comments`, {}),
+    pages<RawLineComment>(`${repo}/pulls/${number}/comments`, {}),
     pages<RawComment>(`${repo}/issues/${number}/comments`, {}),
     pages<RawReview>(`${repo}/pulls/${number}/reviews`, {}),
   ]);
@@ -294,15 +230,15 @@ export async function getMRDiscussions(repoId: number, number: number): Promise<
     const line = c.line ?? c.original_line ?? null;
     const position = c.side === "LEFT" ? { old_path: c.path, old_line: line } : { new_path: c.path, new_line: line };
     const t = threads.get(root) ?? { id: `line-${root}`, notes: [] };
-    t.notes.push(note(c, t.notes.length === 0 ? position : undefined));
+    t.notes.push(toNote(c, t.notes.length === 0 ? position : undefined));
     threads.set(root, t);
   }
   const all: Discussion[] = [
     ...threads.values(),
-    ...comments.map((c) => ({ id: `comment-${c.id}`, notes: [note(c)] })),
+    ...comments.map((c) => ({ id: `comment-${c.id}`, notes: [toNote(c)] })),
     ...reviews
       .filter((r) => r.body && r.body.trim())
-      .map((r) => ({ id: `review-${r.id}`, notes: [note({ id: r.id, body: r.body!, user: r.user, created_at: r.submitted_at ?? "" })] })),
+      .map((r) => ({ id: `review-${r.id}`, notes: [toNote({ id: r.id, body: r.body!, user: r.user, created_at: r.submitted_at ?? "" })] })),
   ];
   return all.sort((a, b) => a.notes[0].created_at.localeCompare(b.notes[0].created_at));
 }

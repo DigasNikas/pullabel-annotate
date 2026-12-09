@@ -15,10 +15,20 @@ import {
   type GroupRef,
   type MergedMR,
   type MRFilter,
-  type Note,
   type ProjectRef,
   type UserRef,
 } from "./types";
+import {
+  mergedInRange,
+  orEmpty,
+  repoPaths,
+  toCommit,
+  toMergedMR,
+  toNote,
+  type RawComment,
+  type RawCommit,
+  type RawPR as Raw,
+} from "./pulls";
 
 // Servers cap pages at their MAX_RESPONSE_ITEMS (50 by default), so only an
 // empty page ends a list.
@@ -59,30 +69,9 @@ async function pages<T>(path: string, params: Record<string, string>, more: (bat
   return out;
 }
 
-// A list the user may not see comes back empty.
-async function orEmpty<T>(p: Promise<T[]>): Promise<T[]> {
-  try {
-    return await p;
-  } catch (e) {
-    if (e instanceof ForgeError && (e.status === 403 || e.status === 404)) return [];
-    throw e;
-  }
-}
-
 type RawRepo = { id: number; full_name: string; html_url: string; default_branch?: string };
 
-// Datasets store repository IDs, which survive renames. Calls go by name, so
-// each ID is looked up once.
-const names = new Map<number, Promise<string>>();
-function repoPath(id: number): Promise<string> {
-  let p = names.get(id);
-  if (!p) {
-    p = gt<RawRepo>(`/repositories/${id}`).then((r) => `/repos/${r.full_name}`);
-    p.catch(() => names.delete(id));
-    names.set(id, p);
-  }
-  return p;
-}
+const repoPath = repoPaths((id) => gt<RawRepo>(`/repositories/${id}`));
 
 export async function getProject(idOrPath: number | string) {
   const path = typeof idOrPath === "number" || /^\d+$/.test(String(idOrPath)) ? `/repositories/${idOrPath}` : `/repos/${idOrPath}`;
@@ -157,37 +146,11 @@ export async function getUser(id: number): Promise<{ id: number; username: strin
   return { id: u.id, username: u.login };
 }
 
-type RawPR = {
-  number: number;
-  title: string;
-  body: string | null;
-  user: { id: number; login: string };
-  html_url: string;
-  merged: boolean;
-  merged_at: string | null;
-  closed_at: string | null;
-  merge_commit_sha: string | null;
-  head: { sha: string };
-  base: { sha: string };
-  merge_base?: string;
-  changed_files?: number;
-};
+// merged is false for a pull request closed without merging. merge_base is
+// what the diff is taken against; older servers leave it out.
+type RawPR = Raw & { merged: boolean; closed_at: string | null; merge_base?: string };
 
-function toMergedMR(repoId: number, pr: RawPR): MergedMR {
-  return {
-    project_id: repoId,
-    iid: pr.number,
-    title: pr.title,
-    author: { id: pr.user.id, username: pr.user.login },
-    merged_at: pr.merged_at ?? "",
-    web_url: pr.html_url,
-    merge_sha: pr.merge_commit_sha ?? "",
-    changes_count: pr.changed_files === undefined ? null : String(pr.changed_files),
-    description: pr.body ?? "",
-    head_sha: pr.head.sha,
-    base_sha: pr.merge_base || pr.base.sha,
-  };
-}
+const base = (pr: RawPR) => pr.merge_base || pr.base.sha;
 
 // listMergedMRs returns merged pull requests with merged_at in
 // [mergedAfter, mergedBefore). The API can't list by merge date, so this
@@ -195,25 +158,21 @@ function toMergedMR(repoId: number, pr: RawPR): MergedMR {
 // they closed before mergedAfter (a pull request closes when it merges).
 export async function listMergedMRs(repoId: number, f: MRFilter): Promise<MergedMR[]> {
   const after = f.mergedAfter ? new Date(f.mergedAfter).getTime() : -Infinity;
-  const before = f.mergedBefore ? new Date(f.mergedBefore).getTime() : Infinity;
   const params: Record<string, string> = { state: "closed", sort: "recentclose" };
   if (f.targetBranch) params[(await getConfig()).forge === "forgejo" ? "base" : "base_branch"] = f.targetBranch;
   const closedAt = (pr: RawPR) => new Date(pr.closed_at ?? pr.merged_at ?? 0).getTime();
   const all = await pages<RawPR>(`${await repoPath(repoId)}/pulls`, params, (batch) => batch.every((pr) => closedAt(pr) >= after));
-  const seen = new Set<number>();
-  const out: MergedMR[] = [];
-  for (const pr of all) {
-    if (!pr.merged || !pr.merged_at || seen.has(pr.number)) continue;
-    const t = new Date(pr.merged_at).getTime();
-    if (t < after || t >= before) continue;
-    seen.add(pr.number);
-    out.push(toMergedMR(repoId, pr));
-  }
-  return out.sort((a, b) => a.iid - b.iid);
+  return mergedInRange(
+    repoId,
+    all.filter((pr) => pr.merged),
+    f,
+    base,
+  );
 }
 
 export async function getMR(repoId: number, number: number): Promise<MergedMR> {
-  return toMergedMR(repoId, await gt<RawPR>(`${await repoPath(repoId)}/pulls/${number}`));
+  const pr = await gt<RawPR>(`${await repoPath(repoId)}/pulls/${number}`);
+  return toMergedMR(repoId, pr, base(pr));
 }
 
 // getMRDiffs returns each file's change. The files endpoint has no patch
@@ -315,34 +274,15 @@ export async function getRawFile(repoId: number, path: string, ref: string): Pro
   return (await gtFetch(`${await repoPath(repoId)}/raw/${encoded}`, { ref })).text();
 }
 
-type RawCommit = { sha: string; html_url: string; commit: { message: string; author: { name: string; date: string } } };
-
 export async function getMRCommits(repoId: number, number: number): Promise<Commit[]> {
   const raw = await pages<RawCommit>(`${await repoPath(repoId)}/pulls/${number}/commits`, { verification: "false", files: "false" });
-  return raw.map((c) => ({
-    id: c.sha,
-    short_id: c.sha.slice(0, 7),
-    title: c.commit.message.split("\n")[0],
-    author_name: c.commit.author.name,
-    created_at: c.commit.author.date,
-    web_url: c.html_url,
-  }));
+  return raw.map(toCommit);
 }
 
-type RawComment = { id: number; body: string; user: { login: string } | null; created_at: string };
 type RawReview = { id: number; body: string | null; user: { login: string } | null; submitted_at: string | null; comments_count: number };
 // position is the line in the new file, original_position in the old one;
 // the other is 0.
 type RawLineComment = RawComment & { path: string; position: number; original_position: number };
-
-const note = (c: RawComment, position?: Note["position"]): Note => ({
-  id: c.id,
-  body: c.body,
-  author: { username: c.user?.login ?? "ghost" },
-  created_at: c.created_at,
-  system: false,
-  position: position ?? null,
-});
 
 // getMRDiscussions returns the pull request's comment threads: comments on
 // lines of the diff, conversation comments, and review summaries that say
@@ -366,15 +306,15 @@ export async function getMRDiscussions(repoId: number, number: number): Promise<
     const key = `${c.path}:${newSide ? "new" : "old"}:${newSide ? c.position : c.original_position}`;
     const position = newSide ? { new_path: c.path, new_line: c.position } : { old_path: c.path, old_line: c.original_position };
     const t = threads.get(key) ?? { id: `line-${c.id}`, notes: [] };
-    t.notes.push(note(c, t.notes.length === 0 ? position : undefined));
+    t.notes.push(toNote(c, t.notes.length === 0 ? position : undefined));
     threads.set(key, t);
   }
   const all: Discussion[] = [
     ...threads.values(),
-    ...comments.map((c) => ({ id: `comment-${c.id}`, notes: [note(c)] })),
+    ...comments.map((c) => ({ id: `comment-${c.id}`, notes: [toNote(c)] })),
     ...reviews
       .filter((r) => r.body && r.body.trim())
-      .map((r) => ({ id: `review-${r.id}`, notes: [note({ id: r.id, body: r.body!, user: r.user, created_at: r.submitted_at ?? "" })] })),
+      .map((r) => ({ id: `review-${r.id}`, notes: [toNote({ id: r.id, body: r.body!, user: r.user, created_at: r.submitted_at ?? "" })] })),
   ];
   return all.sort((a, b) => a.notes[0].created_at.localeCompare(b.notes[0].created_at));
 }
