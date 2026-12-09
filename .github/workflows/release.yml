@@ -95,10 +95,11 @@ jobs:
           case "$version" in *-*) tag=next ;; esac
           node npm/build.js "$version" dist npm-out
           # Platform packages first, so the wrapper never points at missing ones.
-          for dir in npm-out/pullabel-annotate-*; do
+          # The ./ matters: npm reads "npm-out/name" as a GitHub repository.
+          for dir in ./npm-out/pullabel-annotate-*; do
             npm publish "$dir" --access public --provenance --tag "$tag"
           done
-          npm publish npm-out/pullabel-annotate --access public --provenance --tag "$tag"
+          npm publish ./npm-out/pullabel-annotate --access public --provenance --tag "$tag"
 
   # The Helm chart, as an OCI artifact next to the image:
   # helm install pullabel oci://ghcr.io/digasnikas/charts/pullabel-annotate
