@@ -14,21 +14,25 @@ config:
   # gitlab, github, gitea or forgejo. One forge per instance. Forgejo needs
   # allowTokenLogin and no forgeClientId.
   forge: gitlab
-  # Your GitLab (e.g. https://gitlab.example.com), required for GitLab. For
-  # GitHub, leave empty for github.com or set your GitHub Enterprise Server.
+  # Your GitLab, Gitea or Forgejo (e.g. https://gitlab.example.com), required
+  # for them. For GitHub, leave empty for github.com or set your GitHub
+  # Enterprise Server.
   forgeUrl: ""
   # GitLab: application ID of a non-confidential OAuth app (scope read_api,
   # redirect URI <publicUrl>/callback). GitHub: the client ID of a GitHub App
-  # with device flow enabled. No client secret on either.
-  # Required unless allowTokenLogin is true.
+  # with device flow enabled. Gitea: the client ID of a non-confidential
+  # OAuth2 app with that redirect URI. Forgejo: leave empty. No client secret
+  # on any of them. Required unless allowTokenLogin is true. See
+  # docs/forges.md.
   forgeClientId: ""
   # Let people sign in by pasting a read-only personal access token
-  # (GitLab: read_api; GitHub: fine-grained, read-only).
+  # (GitLab: read_api; GitHub: fine-grained, read-only; Gitea and Forgejo:
+  # read access). Required on Forgejo.
   allowTokenLogin: false
   # Required. Where people open Pullabel, e.g. https://pullabel.example.com
   publicUrl: ""
   # Required. Comma-separated groups allowed to sign in, or "*". On GitHub,
-  # organizations and organization/team.
+  # Gitea and Forgejo, organizations and organization/team.
   allowedGroups: ""
   # Comma-separated usernames with access to every dataset.
   admins: ""

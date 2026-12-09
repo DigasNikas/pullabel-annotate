@@ -1,5 +1,5 @@
 # Pullabel Annotate as a systemd service. Put settings in
-# /etc/pullabel/pullabel.env (see the README), then:
+# /etc/pullabel/pullabel.env (see docs/configuration.md), then:
 #   systemctl enable --now pullabel
 [Unit]
 Description=Pullabel Annotate

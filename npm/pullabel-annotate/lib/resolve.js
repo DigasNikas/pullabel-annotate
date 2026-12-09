@@ -8,7 +8,7 @@ const supported = {
 function platformPackage(platform, arch) {
   if (!(supported[platform] || []).includes(arch)) {
     throw new Error(
-      `Pullabel has no build for ${platform} ${arch}. Use the container image instead: https://github.com/DigasNikas/pullabel-annotate#run-it`,
+      `Pullabel has no build for ${platform} ${arch}. Use the container image instead: https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/install.md`,
     );
   }
   return `pullabel-annotate-${platform}-${arch}`;

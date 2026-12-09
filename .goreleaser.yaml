@@ -64,7 +64,10 @@ homebrew_casks:
 release:
   extra_files:
     - glob: docker-compose.yml
+    # GitHub renames release files that start with a dot (.env.example
+    # became default.env.example), so give it a name of its own.
     - glob: .env.example
+      name_template: pullabel.env.example
   footer: |
     Container image: `ghcr.io/digasnikas/pullabel-annotate:{{ .Version }}`.
     Helm chart: `oci://ghcr.io/digasnikas/charts/pullabel-annotate`, version {{ .Version }}.

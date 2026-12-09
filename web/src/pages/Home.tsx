@@ -190,7 +190,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
               From GitLab it needs a non-confidential OAuth app with the <code>read_api</code> scope; from GitHub, a GitHub App with
               read-only access to pull requests and contents, signing in by device code; from Gitea, a non-confidential OAuth app. No
               client secret on any of them. Forgejo signs in with read-only personal access tokens, and so can the others, to try it
-              without an app. The full setup guide is in the project's README.
+              without an app. The project's docs cover installing, configuring and running it.
             </p>
           </div>
           <pre className="code" tabIndex={0}>

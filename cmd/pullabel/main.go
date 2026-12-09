@@ -33,8 +33,8 @@ Usage:
                             --compose, also a docker-compose.yml with Postgres
   pullabel version          print the version
 
-Settings are described in the README:
-https://github.com/DigasNikas/pullabel-annotate#run-it
+Settings are described at
+https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/configuration.md
 `
 
 func main() {

@@ -211,7 +211,7 @@ var envOrder = []string{"FORGE", "FORGE_URL", "FORGE_CLIENT_ID", "ALLOW_TOKEN_LO
 
 func envFile(env map[string]string) string {
 	var b strings.Builder
-	b.WriteString("# Written by pullabel init. Every setting is described in the README.\n")
+	b.WriteString("# Written by pullabel init. Every setting is described in docs/configuration.md.\n")
 	for _, k := range envOrder {
 		if v := env[k]; v != "" {
 			fmt.Fprintf(&b, "%s=%s\n", k, v)

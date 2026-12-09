@@ -1,0 +1,117 @@
+# Operating Pullabel
+
+## Database
+
+Pullabel supports SQLite and Postgres. SQLite is built into the binary, so there's nothing to install.
+
+| | SQLite | Postgres |
+| --- | --- | --- |
+| When | One instance: your machine, a small team on one server | Several replicas, Kubernetes, or a database you already back up |
+| Set | Nothing (the default), or `DATABASE_URL=sqlite:///path/pullabel.db` | `DATABASE_URL=postgres://…` |
+| Replicas | One only | As many as you like |
+
+Without `DATABASE_URL`, the SQLite file is `pullabel-<forge>.db` in `PULLABEL_DATA`: `~/.pullabel` by default, `/data` in the container image, `/var/lib/pullabel` with the deb and rpm packages. The server logs the path at startup. SQLite runs in WAL mode, so you'll also see `-wal` and `-shm` files next to it.
+
+Pullabel stores datasets, label keys, the MRs in each dataset (project ID, MR number, merge commit), answers, history and sessions. It never stores MR content or forge tokens, so the database is small.
+
+### One database per forge
+
+Each forge (kind and URL) is a tenant with its own database. On first start, Pullabel records the forge in the database, and from then on it refuses to start against a database that belongs to another one:
+
+```
+pullabel: database: database belongs to another forge (gitlab https://gitlab.com), configuration says github https://github.com; give each forge its own DATABASE_URL
+```
+
+To run Pullabel for two forges, run two instances with two databases. The default SQLite file name already includes the forge, so the local default can't mix them up. Changing `FORGE_URL` only in the scheme, letter case or a trailing slash doesn't count as a different forge.
+
+### Backups
+
+On Postgres, use your usual tooling, e.g. `pg_dump`.
+
+On SQLite, either copy the file with the server stopped (take the `-wal` file too, if there is one), or copy it live with the `sqlite3` command-line tool:
+
+```sh
+sqlite3 ~/.pullabel/pullabel-gitlab.db ".backup pullabel-backup.db"
+```
+
+The export (one JSON Lines file per dataset) holds every label, but not the dataset settings or history, so it doesn't replace a backup.
+
+## Upgrades
+
+Install the new version and restart. Pullabel brings the database schema up to date at startup. On Postgres, the migration takes a lock, so replicas starting together during a rolling update wait for each other instead of colliding.
+
+Migrations only go forward. Back up before upgrading: to return to an older version, restore that backup.
+
+## Health checks and shutdown
+
+| Endpoint | Answers |
+| --- | --- |
+| `GET /healthz` | `200 ok` while the process is up. Use it for liveness. |
+| `GET /readyz` | `200 ok` when the database answers, `503` otherwise, and `503` once shutdown has begun. Use it for readiness. |
+
+On `SIGTERM` or `SIGINT`, Pullabel fails `/readyz` first, waits 5 seconds so load balancers stop sending traffic, then finishes in-flight requests for up to 20 seconds and exits. Rolling updates don't drop requests.
+
+## Reverse proxy and TLS
+
+Pullabel serves plain HTTP. For a team, put it behind a proxy or load balancer that terminates TLS, and set `PUBLIC_URL` to the `https://` address people use. Three things matter:
+
+- Serve it at the root of its own host name. It can't live under a path.
+- Pass the `Origin` header through unchanged. Pullabel refuses changes whose `Origin` isn't `PUBLIC_URL`.
+- Nothing else: no sticky sessions (sessions live in the database), no WebSockets, no special headers.
+
+With Caddy:
+
+```
+pullabel.example.com {
+	reverse_proxy localhost:8080
+}
+```
+
+With nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name pullabel.example.com;
+    # ssl_certificate …
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+    }
+}
+```
+
+## Network access
+
+The server itself talks to the forge's API only at sign-in, to learn who's signing in and which groups they're in. On GitHub it also relays the device-code sign-in and token renewals, because GitHub doesn't let browsers make those calls. Everything else, MR titles, diffs and comments included, goes straight from the forge to each person's browser, using their own token. So:
+
+- The server needs to reach the forge's API (`FORGE_URL`, or `api.github.com` for GitHub.com).
+- Each person's browser needs to reach the forge too. A forge only reachable from the server's network won't work.
+- Gitea and Forgejo need CORS on, which gitea.com and Codeberg already have. GitLab and GitHub allow it out of the box.
+
+Pullabel's Content Security Policy only lets the browser connect to Pullabel and to the forge.
+
+## Sessions and access
+
+Signing in creates a session that lasts 12 hours, kept in the database: it survives restarts and works across replicas. Expired sessions are deleted every hour.
+
+A person's groups, and whether they're an admin, are read when they sign in. A change on the forge, or to `ALLOWED_GROUPS` or `ADMINS`, applies from their next sign-in. To take access away from someone right away, remove them on the forge and delete their rows from the `sessions` table.
+
+Forge tokens stay in the person's browser. The server sees the token once at sign-in and doesn't store or log it.
+
+## Logs
+
+Pullabel logs to standard output, in plain text: startup (version, listen address, database), sign-in failures, dataset deletions (which dataset, by whom) and internal errors. It doesn't log each request. Put an access log on your proxy if you want one. With the deb or rpm, read logs with `journalctl -u pullabel`.
+
+## Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `pullabel: ALLOWED_GROUPS is required` | `PUBLIC_URL` is set, so Pullabel runs for a team and needs to know who may sign in. Set it, or `*`. |
+| `FORGE=forgejo signs in with personal access tokens only` | Set `ALLOW_TOKEN_LOGIN=true` and remove `FORGE_CLIENT_ID`. |
+| `database belongs to another forge` | The database was set up for another forge or URL. Give this forge its own `DATABASE_URL`. |
+| Can't reach the server from another machine or from outside a container | `PUBLIC_URL` isn't set, so Pullabel listens on `127.0.0.1` only. |
+| Sign-in says the account isn't in a group (or organization or team) allowed to use this Pullabel | The person isn't in `ALLOWED_GROUPS`. On GitHub, also check the GitHub App is installed on their organization. |
+| A private repository is missing from the dataset form | On GitHub, the app isn't installed on it. Elsewhere, the person can't read it on the forge. |
+| Labeling pages fail to load MRs on Gitea or Forgejo | CORS is off on the forge. |
+| Saving fails with "this server only accepts requests from …" | The browser's address isn't exactly `PUBLIC_URL`: another host name, `http` instead of `https`, or a different port. |

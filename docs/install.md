@@ -1,0 +1,110 @@
+# Install
+
+Pullabel is one binary that serves both the API and the web app. Every release ships it as:
+
+| Package | Where | Good for |
+| --- | --- | --- |
+| npm | `npx pullabel-annotate` | Trying it on your machine |
+| Homebrew | `brew install digasnikas/tap/pullabel` | Trying it on macOS or Linux |
+| Container image | `ghcr.io/digasnikas/pullabel-annotate` | Docker, Docker Compose, any container platform |
+| Helm chart | `oci://ghcr.io/digasnikas/charts/pullabel-annotate` | Kubernetes |
+| deb and rpm | [Releases](https://github.com/DigasNikas/pullabel-annotate/releases) | A Linux server with systemd |
+| Archives | [Releases](https://github.com/DigasNikas/pullabel-annotate/releases) | Anything else: Linux, macOS and Windows on amd64 and arm64 |
+
+Whichever you pick, you first need a way for people to sign in: an OAuth app on GitLab or Gitea, a GitHub App on GitHub, or personal access tokens. [Set up your forge](forges.md) covers each one. Then [configure](configuration.md) Pullabel with environment variables or a `.env` file.
+
+## `pullabel init`
+
+Every package includes `init`, which asks a few questions (forge, its URL, how people sign in, who may sign in, who's an admin) and writes a `.env` in the current directory. It checks the answers the same way the server does, so a `.env` it writes will start. It won't overwrite an existing `.env` unless you pass `--force`.
+
+`init --compose` also writes a `docker-compose.yml` with a bundled Postgres and a random password for it.
+
+## On your own machine
+
+```sh
+npx pullabel-annotate init
+npx pullabel-annotate
+```
+
+or
+
+```sh
+brew install digasnikas/tap/pullabel
+pullabel init
+pullabel
+```
+
+With no `PUBLIC_URL`, Pullabel runs in local mode: it listens on `127.0.0.1:8080`, lets in anyone who signs in (nobody else can reach it) and keeps its data in SQLite at `~/.pullabel/pullabel-<forge>.db`. The npm package downloads only the binary for your platform.
+
+## Docker Compose
+
+```sh
+mkdir pullabel && cd pullabel
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+  ghcr.io/digasnikas/pullabel-annotate init --compose
+docker compose up -d
+```
+
+The generated `docker-compose.yml` pins the image to the version that wrote it, publishes port 8080 (or `PULLABEL_PORT` from `.env`), and keeps Postgres data in a named volume. To use a Postgres you already run, delete the `postgres` service and set `DATABASE_URL` in `.env`.
+
+Each release also attaches `docker-compose.yml` and `pullabel.env.example` (save it as `.env`), if you'd rather fill them in by hand.
+
+## Docker
+
+```sh
+docker run -d -p 8080:8080 -v pullabel:/data --env-file .env \
+  ghcr.io/digasnikas/pullabel-annotate
+```
+
+With no `DATABASE_URL` the container keeps SQLite in `/data`, so mount a volume there. Always set `PUBLIC_URL` in a container: without it Pullabel listens on `127.0.0.1` inside the container, where nothing outside can reach it.
+
+The image is distroless, runs as user 65532, works with a read-only root filesystem, and is built for `linux/amd64` and `linux/arm64`. It's signed with cosign and comes with an SBOM.
+
+## Kubernetes (Helm)
+
+```sh
+kubectl create secret generic pullabel-db \
+  --from-literal=DATABASE_URL='postgres://pullabel:…@postgres:5432/pullabel'
+
+helm install pullabel oci://ghcr.io/digasnikas/charts/pullabel-annotate \
+  --set config.forge=gitlab \
+  --set config.forgeUrl=https://gitlab.example.com \
+  --set config.forgeClientId=<application id> \
+  --set config.publicUrl=https://pullabel.example.com \
+  --set config.allowedGroups=acme/engineering \
+  --set database.existingSecret=pullabel-db \
+  --set ingress.enabled=true --set ingress.host=pullabel.example.com
+```
+
+The chart runs two replicas by default, with liveness (`/healthz`) and readiness (`/readyz`) probes and a locked-down security context. It needs Postgres: it refuses to render a `sqlite://` URL with more than one replica, and with one replica SQLite lives in an `emptyDir` that's lost with the pod. [Configuration](configuration.md#helm-values) lists every value.
+
+## Linux server (deb or rpm)
+
+Download the package for your architecture from the [releases](https://github.com/DigasNikas/pullabel-annotate/releases), then:
+
+```sh
+sudo apt install ./pullabel_<version>_linux_amd64.deb     # or: sudo dnf install ./pullabel_<version>_linux_amd64.rpm
+sudoedit /etc/pullabel/pullabel.env
+sudo systemctl enable --now pullabel
+```
+
+The package installs `/usr/bin/pullabel` and a systemd service that reads `/etc/pullabel/pullabel.env` (kept on upgrade) and runs as a dynamic, unprivileged user. Without `DATABASE_URL`, SQLite lives in `/var/lib/pullabel`. Logs go to the journal: `journalctl -u pullabel`.
+
+Put a reverse proxy with TLS in front of it for a team: see [Operating Pullabel](operations.md#reverse-proxy-and-tls).
+
+## Plain binaries
+
+Each release has `tar.gz` archives for Linux and macOS and `zip` archives for Windows, on amd64 and arm64, with a `checksums.txt`. Unpack, put `pullabel` on your `PATH`, then `pullabel init` and `pullabel`.
+
+On macOS, a binary downloaded with a browser is quarantined by Gatekeeper; `xattr -d com.apple.quarantine pullabel` clears it. The Homebrew cask does this for you.
+
+## Commands
+
+```
+pullabel                  start the server (reads settings from the
+                          environment, then from .env in this directory)
+pullabel init [--compose] [--force]
+                          answer a few questions and write .env; with
+                          --compose, also a docker-compose.yml with Postgres
+pullabel version          print the version
+```
