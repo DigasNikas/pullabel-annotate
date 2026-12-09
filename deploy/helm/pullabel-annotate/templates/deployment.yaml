@@ -54,6 +54,10 @@ spec:
               value: {{ required "config.allowedGroups is required" .Values.config.allowedGroups | quote }}
             - name: ADMINS
               value: {{ .Values.config.admins | quote }}
+            {{- with .Values.config.sessionTtl }}
+            - name: SESSION_TTL
+              value: {{ . | quote }}
+            {{- end }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

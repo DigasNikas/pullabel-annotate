@@ -34,3 +34,6 @@ grep -A1 'name: FORGE$' /tmp/gh.yaml | grep -q '"github"'
 echo "ok   github: client ID only, forge url optional"
 helm template t "$chart" -f ci-values.yaml --set image.digest=sha256:abc | grep -q 'image: "ghcr.io/digasnikas/pullabel-annotate@sha256:abc"'
 echo "ok   digest pinning"
+! helm template t "$chart" -f ci-values.yaml | grep -q SESSION_TTL
+helm template t "$chart" -f ci-values.yaml --set config.sessionTtl=4h | grep -A1 'name: SESSION_TTL' | grep -q '"4h"'
+echo "ok   session lifetime only when set"

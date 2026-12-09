@@ -17,10 +17,7 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
-const (
-	CookieName = "pullabel_session"
-	sessionTTL = 12 * time.Hour
-)
+const CookieName = "pullabel_session"
 
 type User struct {
 	ID       int64    `json:"id"`
@@ -99,7 +96,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		Username:  id.Username,
 		Groups:    id.Groups,
 		Admin:     slices.Contains(a.cfg.Admins, id.Username),
-		ExpiresAt: a.now().Add(sessionTTL),
+		ExpiresAt: a.now().Add(a.sessionTTL()),
 	}
 	if err := a.st.CreateSession(r.Context(), sess); err != nil {
 		log.Printf("login: create session: %v", err)
@@ -175,4 +172,13 @@ func randomID() string {
 		panic(err)
 	}
 	return hex.EncodeToString(b)
+}
+
+// sessionTTL is how long a sign-in lasts: SESSION_TTL, or the default when
+// the config wasn't loaded from the environment (tests).
+func (a *Auth) sessionTTL() time.Duration {
+	if a.cfg.SessionTTL > 0 {
+		return a.cfg.SessionTTL
+	}
+	return config.DefaultSessionTTL
 }

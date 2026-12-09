@@ -256,3 +256,22 @@ func TestLogoutDeletesSession(t *testing.T) {
 		t.Fatalf("me after logout %d", w.Code)
 	}
 }
+
+func TestLoginUsesTheConfiguredSessionLifetime(t *testing.T) {
+	st, err := store.Open(context.Background(), "sqlite::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	idp := &fakeIdP{id: forge.Identity{ID: 1234, Username: "alice"}}
+	cfg := config.Config{PublicURL: "https://pullabel.example.com", AllowAll: true, SessionTTL: 2 * time.Hour}
+	a := NewAuth(cfg, st, idp, func() time.Time { return now })
+	c := sessionCookie(t, login(a, "good"))
+	if !c.Expires.Equal(now.Add(2 * time.Hour)) {
+		t.Errorf("cookie expires %v", c.Expires)
+	}
+	s, err := st.GetSession(context.Background(), c.Value, now)
+	if err != nil || !s.ExpiresAt.Equal(now.Add(2*time.Hour)) {
+		t.Fatalf("stored session = %+v, %v", s, err)
+	}
+}

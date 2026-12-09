@@ -45,3 +45,29 @@ func TestDeleteExpiredSessions(t *testing.T) {
 		}
 	})
 }
+
+func TestDeleteUserSessions(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		for _, sess := range []Session{
+			{ID: "a1", UserID: 1, Username: "Alice", ExpiresAt: t0.Add(time.Hour)},
+			{ID: "a2", UserID: 1, Username: "Alice", ExpiresAt: t0.Add(time.Hour)},
+			{ID: "b1", UserID: 2, Username: "bo", ExpiresAt: t0.Add(time.Hour)},
+		} {
+			must(t, s.CreateSession(ctx, sess))
+		}
+		// Forge usernames ignore case.
+		n, err := s.DeleteUserSessions(ctx, "alice")
+		must(t, err)
+		if n != 2 {
+			t.Fatalf("deleted %d, want 2", n)
+		}
+		if _, err := s.GetSession(ctx, "b1", t0); err != nil {
+			t.Fatalf("bo's session: %v", err)
+		}
+		n, err = s.DeleteAllSessions(ctx)
+		must(t, err)
+		if n != 1 {
+			t.Fatalf("deleted %d, want 1", n)
+		}
+	})
+}

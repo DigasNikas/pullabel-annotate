@@ -70,3 +70,23 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64
 	}
 	return res.RowsAffected()
 }
+
+// DeleteUserSessions signs a user out everywhere, by forge username (any
+// case). They sign in again to use Pullabel, and their groups and admin
+// rights are read afresh.
+func (s *Store) DeleteUserSessions(ctx context.Context, username string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, s.q("DELETE FROM sessions WHERE LOWER(username) = LOWER(?)"), username)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// DeleteAllSessions signs everyone out.
+func (s *Store) DeleteAllSessions(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM sessions")
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

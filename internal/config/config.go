@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -38,7 +39,17 @@ type Config struct {
 	// this certificate and key (PEM). Both or neither.
 	TLSCertFile string
 	TLSKeyFile  string
+	// SessionTTL is how long a sign-in lasts. Groups and admin rights are
+	// read at sign-in, so it's also how long a change to them can take to
+	// count. SESSION_TTL, 12h by default.
+	SessionTTL time.Duration
 }
+
+const (
+	DefaultSessionTTL = 12 * time.Hour
+	minSessionTTL     = 5 * time.Minute
+	maxSessionTTL     = 30 * 24 * time.Hour
+)
 
 // Load reads configuration through getenv (os.Getenv in production).
 func Load(getenv func(string) string) (Config, error) {
@@ -107,6 +118,14 @@ func Load(getenv func(string) string) (Config, error) {
 		AllowTokenLogin: allowToken,
 		TLSCertFile:     get("TLS_CERT_FILE"),
 		TLSKeyFile:      get("TLS_KEY_FILE"),
+	}
+	c.SessionTTL = DefaultSessionTTL
+	if v := get("SESSION_TTL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < minSessionTTL || d > maxSessionTTL {
+			return Config{}, fmt.Errorf("SESSION_TTL must be a duration between 5m and 720h, such as 8h or 30m, got %q", v)
+		}
+		c.SessionTTL = d
 	}
 	if (c.TLSCertFile == "") != (c.TLSKeyFile == "") {
 		return Config{}, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE go together: set both, or neither")

@@ -33,6 +33,9 @@ Usage:
   pullabel init [--compose] [--force]
                             answer a few questions and write .env; with
                             --compose, also a docker-compose.yml with Postgres
+  pullabel sign-out <username>... | --all
+                            end those users' sessions (or everyone's), so
+                            they sign in again and their groups are reread
   pullabel version          print the version
 
 Settings are described at
@@ -67,6 +70,12 @@ func dispatch(args []string) error {
 			}
 		}
 		return runInit(os.Stdin, os.Stdout, o)
+	case "sign-out":
+		getenv, err := config.WithEnvFile(".env", os.Getenv)
+		if err != nil {
+			return err
+		}
+		return runSignOut(context.Background(), getenv, args[1:], os.Stdout)
 	case "version", "--version", "-v":
 		fmt.Println(version)
 		return nil

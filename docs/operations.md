@@ -131,9 +131,18 @@ Pullabel's Content Security Policy only lets the browser connect to Pullabel and
 
 ## Sessions and access
 
-Signing in creates a session that lasts 12 hours, kept in the database: it survives restarts and works across replicas. Expired sessions are deleted every hour.
+Signing in creates a session that lasts 12 hours (`SESSION_TTL`), kept in the database: it survives restarts and works across replicas. Expired sessions are deleted every hour.
 
-A person's groups, and whether they're an admin, are read when they sign in. A change on the forge, or to `ALLOWED_GROUPS` or `ADMINS`, applies from their next sign-in. To take access away from someone right away, remove them on the forge and delete their rows from the `sessions` table.
+A person's groups, and whether they're an admin, are read when they sign in. A change on the forge, or to `ALLOWED_GROUPS` or `ADMINS`, applies from their next sign-in. Until then, someone removed from a group keeps the access their session started with. To end that at once, remove them on the forge, then sign them out:
+
+```sh
+pullabel sign-out alice                      # deb, rpm, Homebrew
+npx pullabel-annotate sign-out alice         # npx
+docker compose exec pullabel /pullabel sign-out alice
+kubectl exec deploy/<release>-pullabel-annotate -- /pullabel sign-out alice
+```
+
+`sign-out` reads the same settings as the server (the environment, then `.env`) and works while it runs. Give several usernames, or `--all` to sign everyone out, say after changing `ALLOWED_GROUPS`. Their next sign-in reads their groups again. A shorter `SESSION_TTL` narrows the gap for everyone, at the cost of signing in more often.
 
 Forge tokens stay in the person's browser. The server sees the token once at sign-in and doesn't store or log it.
 

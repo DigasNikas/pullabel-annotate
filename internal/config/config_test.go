@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string {
@@ -293,6 +294,28 @@ func TestLoadTLS(t *testing.T) {
 		}
 		if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want one mentioning %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestLoadSessionTTL(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.SessionTTL != 12*time.Hour {
+		t.Errorf("default SessionTTL = %v", c.SessionTTL)
+	}
+	e := validEnv()
+	e["SESSION_TTL"] = "90m"
+	if c, err := Load(env(e)); err != nil || c.SessionTTL != 90*time.Minute {
+		t.Errorf("SESSION_TTL=90m: %v, %v", c.SessionTTL, err)
+	}
+	for _, bad := range []string{"soon", "12", "1m", "800h", "-1h"} {
+		e := validEnv()
+		e["SESSION_TTL"] = bad
+		if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "SESSION_TTL") {
+			t.Errorf("SESSION_TTL=%s: err = %v", bad, err)
 		}
 	}
 }
