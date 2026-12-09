@@ -27,6 +27,8 @@ COPY --from=build /out/pullabel /pullabel
 # Without DATABASE_URL, data goes to SQLite in /data: mount a volume there.
 COPY --from=build --chown=65532:65532 /out/data /data
 ENV PULLABEL_DATA=/data
+# `init` writes .env and docker-compose.yml here: docker run -v "$PWD:/work" … init
+WORKDIR /work
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/pullabel"]

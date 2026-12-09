@@ -19,14 +19,15 @@ npx pullabel-annotate          # then open http://localhost:8080
 
 Or `brew install digasnikas/tap/pullabel`, then `pullabel init` and `pullabel`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`.
 
-For a team, `init --compose` writes a `docker-compose.yml` with its own Postgres:
+For a team, `init --compose` also writes a `docker-compose.yml` with its own Postgres:
 
 ```sh
 mkdir pullabel && cd pullabel
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-  ghcr.io/digasnikas/pullabel-annotate init --compose
+npx pullabel-annotate init --compose
 docker compose up -d
 ```
+
+No Node? `docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/digasnikas/pullabel-annotate init --compose` does the same.
 
 ## Documentation
 

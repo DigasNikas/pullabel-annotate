@@ -43,4 +43,6 @@ until curl -fsS "localhost:$port/readyz" >/dev/null 2>&1; do
 done
 check "sqlite in /data by default" 1 "$(docker logs "$id2" 2>&1 | grep -c 'keeping data in /data/pullabel-gitlab.db')"
 check "version" 1 "$(docker run --rm "$image" version | grep -c .)"
+# init writes into the mounted folder without -w: docker run -v "$PWD:/work" … init
+check "init works in /work" /work "$(docker inspect --format '{{.Config.WorkingDir}}' "$image")"
 exit $fail

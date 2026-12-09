@@ -40,9 +40,15 @@ With no `PUBLIC_URL`, Pullabel runs in local mode: it listens on `127.0.0.1:8080
 
 ```sh
 mkdir pullabel && cd pullabel
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-  ghcr.io/digasnikas/pullabel-annotate init --compose
+npx pullabel-annotate init --compose     # or: pullabel init --compose, with Homebrew
 docker compose up -d
+```
+
+`init` only writes two files, so it doesn't need Docker. On a machine without Node or Homebrew, run it from the image instead. The image writes into the folder you mount, and `-u` makes the files yours rather than the image's user:
+
+```sh
+docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD:/work" \
+  ghcr.io/digasnikas/pullabel-annotate init --compose
 ```
 
 The generated `docker-compose.yml` pins the image to the version that wrote it, publishes port 8080 (or `PULLABEL_PORT` from `.env`), and keeps Postgres data in a named volume. To use a Postgres you already run, delete the `postgres` service and set `DATABASE_URL` in `.env`.

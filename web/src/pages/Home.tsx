@@ -198,9 +198,7 @@ export default function Home({ onSignIn }: { onSignIn?: () => void }) {
               <span className="c"># On your laptop</span>
               {"\n"}npx pullabel-annotate init{"\n"}npx pullabel-annotate{"\n\n"}
               <span className="c"># For your team, with its own Postgres</span>
-              {"\n"}docker run --rm -it --user "$(id -u):$(id -g)" \{"\n"}
-              {"  "}-v "$PWD:/work" -w /work \{"\n"}
-              {"  "}ghcr.io/digasnikas/pullabel-annotate init --compose{"\n"}docker compose up -d{"\n\n"}
+              {"\n"}npx pullabel-annotate init --compose{"\n"}docker compose up -d{"\n\n"}
               <span className="c"># Kubernetes</span>
               {"\n"}helm install pullabel \{"\n"}
               {"  "}oci://ghcr.io/digasnikas/charts/pullabel-annotate \{"\n"}
