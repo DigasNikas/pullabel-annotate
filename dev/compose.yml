@@ -24,7 +24,7 @@ services:
         condition: service_healthy
 
   node:
-    image: node:24
+    image: node:26
     <<: *user
     working_dir: /src/web
     environment:
