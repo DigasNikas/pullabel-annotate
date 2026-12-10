@@ -14,7 +14,7 @@ Settings are read once, at startup. Restart Pullabel after changing them.
 | `ALLOW_TOKEN_LOGIN` | `false` | `true` lets people sign in by pasting a read-only personal access token. Required on Forgejo. |
 | `PUBLIC_URL` | none (local mode) | The address people open, scheme and host only, e.g. `https://pullabel.example.com`. Leave it empty to run Pullabel for yourself alone (see below). |
 | `ALLOWED_GROUPS` | `*` in local mode | Who may sign in: a comma-separated list, or `*` for anyone with an account on the forge. On GitLab, group paths (`acme/engineering`); members of subgroups count. On GitHub, Gitea and Forgejo, organizations (`acme`) or teams (`acme/backend`). |
-| `ADMINS` | none | Comma-separated forge usernames who can see and manage every dataset. |
+| `ADMINS` | none | Comma-separated people who can see and manage every dataset: `id:` and a forge user ID (`id:1234`), or a username. Prefer IDs: a username can be renamed or deleted and then taken by someone else. An admin who signs in by username gets a log line with their ID. |
 | `DATABASE_URL` | SQLite in `PULLABEL_DATA` | `postgres://user:password@host:5432/db?sslmode=…`, or `sqlite:///absolute/path/pullabel.db`. Use one database per forge. |
 | `PULLABEL_DATA` | `~/.pullabel`; `/data` in the image; `/var/lib/pullabel` with the deb and rpm | The directory for the SQLite database when `DATABASE_URL` isn't set. The file is named `pullabel-<forge>.db`. |
 | `LISTEN_ADDR` | `:8080`; `127.0.0.1:8080` in local mode | The address and port the server listens on. |

@@ -69,6 +69,21 @@ func TestLoadMissingRequired(t *testing.T) {
 	}
 }
 
+func TestLoadAdminIDs(t *testing.T) {
+	e := validEnv()
+	e["ADMINS"] = "id:42, alice"
+	c, err := Load(env(e))
+	if err != nil || !reflect.DeepEqual(c.Admins, []string{"id:42", "alice"}) {
+		t.Fatalf("admins = %v, err %v", c.Admins, err)
+	}
+	for _, bad := range []string{"id:", "id:x", "id:0", "id:-3"} {
+		e["ADMINS"] = bad
+		if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "ADMINS") {
+			t.Errorf("ADMINS=%s: want an error naming ADMINS, got %v", bad, err)
+		}
+	}
+}
+
 func TestLoadRejectsBadURLs(t *testing.T) {
 	cases := map[string]string{
 		"FORGE_URL":  "gitlab.com",

@@ -212,6 +212,32 @@ func TestLoginAdmin(t *testing.T) {
 	}
 }
 
+// ADMINS=id:N matches the forge's numeric user ID, which a renamed or
+// deleted account doesn't hand on to whoever takes its username next.
+func TestLoginAdminMatchesByID(t *testing.T) {
+	for _, c := range []struct {
+		admins []string
+		admin  bool
+	}{
+		{[]string{"id:1234"}, true},
+		{[]string{"id:99"}, false},
+		{[]string{"id:99", "alice"}, true}, // usernames still work
+		{[]string{"bob"}, false},
+	} {
+		a, _, _ := setup(t, []string{"acme"}, c.admins...)
+		body := login(a, "good").Body.String()
+		if got := strings.Contains(body, `"admin":true`); got != c.admin {
+			t.Errorf("ADMINS=%v: admin=%v, want %v", c.admins, got, c.admin)
+		}
+	}
+	// The same username with another ID isn't the admin who was listed.
+	a, _, idp := setup(t, []string{"acme"}, "id:1234")
+	idp.id.ID = 5678
+	if strings.Contains(login(a, "good").Body.String(), `"admin":true`) {
+		t.Error("alice with a new ID must not be admin")
+	}
+}
+
 func TestLoginRefreshesGroups(t *testing.T) {
 	a, _, idp := setup(t, []string{"*"})
 	a.cfg.AllowAll = true

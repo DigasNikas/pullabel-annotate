@@ -163,7 +163,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	}
 	env["ALLOWED_GROUPS"] = groups
 
-	admins, err := q.answer("Admins, who see and manage every dataset: comma-separated usernames", "", nil)
+	admins, err := q.answer("Admins, who see and manage every dataset: comma-separated usernames, or id:<user ID>", "", nil)
 	if err != nil {
 		return err
 	}

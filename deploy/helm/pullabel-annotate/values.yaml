@@ -34,7 +34,8 @@ config:
   # Required. Comma-separated groups allowed to sign in, or "*". On GitHub,
   # Gitea and Forgejo, organizations and organization/team.
   allowedGroups: ""
-  # Comma-separated usernames with access to every dataset.
+  # Comma-separated admins, with access to every dataset: id:<forge user ID>
+  # (preferred: usernames can change hands) or a username.
   admins: ""
   # How long a sign-in lasts, e.g. 8h. Groups are read at sign-in, so this is
   # also how long removing someone from a group can take to count. Empty: 12h.

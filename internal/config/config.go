@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -121,6 +122,13 @@ func Load(getenv func(string) string) (Config, error) {
 		AllowTokenLogin: allowToken,
 		TLSCertFile:     get("TLS_CERT_FILE"),
 		TLSKeyFile:      get("TLS_KEY_FILE"),
+	}
+	for _, a := range c.Admins {
+		if rest, ok := strings.CutPrefix(a, "id:"); ok {
+			if n, err := strconv.ParseInt(rest, 10, 64); err != nil || n <= 0 {
+				return Config{}, fmt.Errorf("ADMINS: %q must be id: and a forge user ID, such as id:1234", a)
+			}
+		}
 	}
 	switch c.LogFormat = strings.ToLower(get("LOG_FORMAT")); c.LogFormat {
 	case "":

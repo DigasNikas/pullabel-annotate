@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
@@ -95,7 +96,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		UserID:    id.ID,
 		Username:  id.Username,
 		Groups:    id.Groups,
-		Admin:     slices.Contains(a.cfg.Admins, id.Username),
+		Admin:     a.isAdmin(id),
 		ExpiresAt: a.now().Add(a.sessionTTL()),
 	}
 	if err := a.st.CreateSession(r.Context(), sess); err != nil {
@@ -115,6 +116,21 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	httpx.WriteJSON(w, http.StatusOK, map[string]User{"user": userOf(sess)})
+}
+
+// isAdmin matches ADMINS: id:N against the forge user ID, anything else
+// against the username. A username can be renamed or freed and taken by
+// someone else, so a match by name is logged with the ID to use instead.
+func (a *Auth) isAdmin(id forge.Identity) bool {
+	if slices.Contains(a.cfg.Admins, "id:"+strconv.FormatInt(id.ID, 10)) {
+		return true
+	}
+	if slices.Contains(a.cfg.Admins, id.Username) {
+		slog.Warn("admin matched by username, which someone else could take after a rename; list them in ADMINS by ID instead",
+			"username", id.Username, "use", "id:"+strconv.FormatInt(id.ID, 10))
+		return true
+	}
+	return false
 }
 
 func (a *Auth) allowed(groups []string) bool {
