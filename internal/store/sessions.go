@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"time"
@@ -18,13 +20,20 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
+// hashSessionID is what the sessions table keys on: the SHA-256 of the
+// cookie value, so the table alone can't be replayed as cookies.
+func hashSessionID(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:])
+}
+
 func (s *Store) CreateSession(ctx context.Context, sess Session) error {
 	groups, err := json.Marshal(sess.Groups)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, s.q("INSERT INTO sessions (id, user_id, username, group_paths, admin, expires_at) VALUES (?, ?, ?, ?, ?, ?)"),
-		sess.ID, sess.UserID, sess.Username, string(groups), boolInt(sess.Admin), formatTime(sess.ExpiresAt))
+		hashSessionID(sess.ID), sess.UserID, sess.Username, string(groups), boolInt(sess.Admin), formatTime(sess.ExpiresAt))
 	return err
 }
 
@@ -35,11 +44,12 @@ func (s *Store) GetSession(ctx context.Context, id string, now time.Time) (Sessi
 		groups, exp string
 		admin       int
 	)
-	err := s.db.QueryRowContext(ctx, s.q("SELECT id, user_id, username, group_paths, admin, expires_at FROM sessions WHERE id = ?"), id).
-		Scan(&sess.ID, &sess.UserID, &sess.Username, &groups, &admin, &exp)
+	err := s.db.QueryRowContext(ctx, s.q("SELECT user_id, username, group_paths, admin, expires_at FROM sessions WHERE id = ?"), hashSessionID(id)).
+		Scan(&sess.UserID, &sess.Username, &groups, &admin, &exp)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
+	sess.ID = id
 	if err != nil {
 		return Session{}, err
 	}
@@ -58,7 +68,7 @@ func (s *Store) GetSession(ctx context.Context, id string, now time.Time) (Sessi
 }
 
 func (s *Store) DeleteSession(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, s.q("DELETE FROM sessions WHERE id = ?"), id)
+	_, err := s.db.ExecContext(ctx, s.q("DELETE FROM sessions WHERE id = ?"), hashSessionID(id))
 	return err
 }
 

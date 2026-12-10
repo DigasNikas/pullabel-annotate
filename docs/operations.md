@@ -131,7 +131,7 @@ Pullabel's Content Security Policy only lets the browser connect to Pullabel and
 
 ## Sessions and access
 
-Signing in creates a session that lasts 12 hours (`SESSION_TTL`), kept in the database: it survives restarts and works across replicas. Expired sessions are deleted every hour.
+Signing in creates a session that lasts 12 hours (`SESSION_TTL`), kept in the database: it survives restarts and works across replicas. The database holds only a hash of each session cookie, so a backup or a copy of it can't be used to sign in as anyone. Expired sessions are deleted every hour.
 
 A person's groups, and whether they're an admin, are read when they sign in. A change on the forge, or to `ALLOWED_GROUPS` or `ADMINS`, applies from their next sign-in. Until then, someone removed from a group keeps the access their session started with. To end that at once, remove them on the forge, then sign them out:
 
