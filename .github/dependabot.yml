@@ -1,26 +1,36 @@
 # Weekly update pull requests, minor and patch bumps grouped into one per
 # ecosystem so they're quick to review. Actions are pinned by commit SHA;
-# Dependabot updates the SHA and the version comment together.
+# Dependabot updates the SHA and the version comment together. Releases
+# wait 7 days before Dependabot proposes them, so a compromised version
+# is likely caught and pulled first.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown:
+      default-days: 7
     groups:
       actions: { update-types: [minor, patch] }
 
   - package-ecosystem: gomod
     directory: /
     schedule: { interval: weekly }
+    cooldown:
+      default-days: 7
     groups:
       go: { update-types: [minor, patch] }
 
   - package-ecosystem: npm
     directory: /web
     schedule: { interval: weekly }
+    cooldown:
+      default-days: 7
     groups:
       web: { update-types: [minor, patch] }
 
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    cooldown:
+      default-days: 7
