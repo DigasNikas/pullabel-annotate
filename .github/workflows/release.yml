@@ -54,13 +54,14 @@ jobs:
 
   # Binaries, deb and rpm packages, the GitHub Release, the Homebrew cask and
   # the npm packages. The cask needs a HOMEBREW_TAP_TOKEN secret (a token that
-  # can push to DigasNikas/homebrew-tap) and npm an NPM_TOKEN secret; without
-  # them, those steps are skipped and the rest goes ahead.
+  # can push to DigasNikas/homebrew-tap); without it, that step is skipped and
+  # the rest goes ahead. npm needs no secret: each package trusts this workflow
+  # (npm trusted publishing), and publishes through its OIDC token.
   binaries:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write # npm provenance
+      id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -86,9 +87,7 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
       - name: Publish to npm
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ github.ref_name }}
-        if: env.NODE_AUTH_TOKEN != ''
         run: |
           version=${VERSION#v}
           tag=latest

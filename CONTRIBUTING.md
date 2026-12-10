@@ -36,6 +36,6 @@ Push a `vX.Y.Z` tag (`vX.Y.Z-rc1` for a pre-release). The release workflow then 
 - the Helm chart to `oci://ghcr.io/digasnikas/charts/pullabel-annotate`
 - binaries, deb and rpm packages to the GitHub Release (GoReleaser, `.goreleaser.yaml`)
 - the Homebrew cask to `DigasNikas/homebrew-tap`, if the `HOMEBREW_TAP_TOKEN` secret holds a token that can push there
-- the npm packages (`pullabel-annotate` and one per platform, built by `npm/build.js`), if the `NPM_TOKEN` secret is set; pre-releases go to the `next` tag
+- the npm packages (`pullabel-annotate` and one per platform, built by `npm/build.js`), published through npm trusted publishing, so no token is involved; pre-releases go to the `next` tag
 
 New packages on ghcr.io start private: after the first release, make the image and the chart public in their package settings. To check the GoReleaser setup without releasing, run `make web-build`, then `docker run --rm -v "$PWD:/src" -w /src goreleaser/goreleaser release --snapshot --clean`.
