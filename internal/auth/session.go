@@ -103,7 +103,9 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
+	// Secure is on whenever PUBLIC_URL is https://; plain http only serves
+	// local use, where a Secure cookie would never be sent back.
+	http.SetCookie(w, &http.Cookie{ // nosemgrep: cookie-missing-secure
 		Name:     CookieName,
 		Value:    sess.ID,
 		Path:     "/",
@@ -131,7 +133,15 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(CookieName); err == nil {
 		a.st.DeleteSession(r.Context(), c.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{ // nosemgrep: cookie-missing-secure
+		Name:     CookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   a.cfg.SecureCookies(),
+		SameSite: http.SameSiteLaxMode,
+	})
 	w.WriteHeader(http.StatusNoContent)
 }
 
