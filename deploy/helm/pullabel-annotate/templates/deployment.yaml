@@ -14,8 +14,13 @@ spec:
     metadata:
       labels:
         {{- include "pullabel.selectorLabels" . | nindent 8 }}
+      {{- if not .Values.database.existingSecret }}
       annotations:
-        checksum/db-secret: {{ .Values.database.url | sha256sum | trunc 16 | quote }}
+        # Restarts pods on each upgrade, so a changed database URL takes
+        # effect. Not a hash of the URL: pod readers could test password
+        # guesses against it.
+        pullabel/db-secret-revision: {{ .Release.Revision | quote }}
+      {{- end }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:

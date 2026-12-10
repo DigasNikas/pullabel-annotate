@@ -34,6 +34,15 @@ grep -A1 'name: FORGE$' /tmp/gh.yaml | grep -q '"github"'
 echo "ok   github: client ID only, forge url optional"
 helm template t "$chart" -f ci-values.yaml --set image.digest=sha256:abc | grep -q 'image: "ghcr.io/digasnikas/pullabel-annotate@sha256:abc"'
 echo "ok   digest pinning"
+# Pods restart when the chart's database Secret may have changed, without
+# putting a hash of the URL, password included, where pod readers see it.
+out=$(helm template t "$chart" -f ci-values.yaml --set database.url=postgres://u:hunter2@db/p)
+! echo "$out" | grep -q 'checksum/db-secret'
+echo "$out" | grep -q 'pullabel/db-secret-revision: "1"'
+echo "ok   no database URL hash on the pod"
+! helm template t "$chart" -f ci-values.yaml | grep -q 'kind: NetworkPolicy'
+helm template t "$chart" -f ci-values.yaml --set networkPolicy.enabled=true | grep -q 'kind: NetworkPolicy'
+echo "ok   network policy only when enabled"
 ! helm template t "$chart" -f ci-values.yaml | grep -q SESSION_TTL
 helm template t "$chart" -f ci-values.yaml --set config.sessionTtl=4h | grep -A1 'name: SESSION_TTL' | grep -q '"4h"'
 echo "ok   session lifetime only when set"

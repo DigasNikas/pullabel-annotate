@@ -13,6 +13,12 @@ Open {{ .Values.config.publicUrl }} and sign in with GitLab.
 The GitLab OAuth application must be non-confidential, use scope read_api,
 and have redirect URI {{ .Values.config.publicUrl }}/callback.
 {{- end }}
+{{- if and (hasPrefix "https://" .Values.config.publicUrl) .Values.ingress.enabled (not .Values.ingress.tls) }}
+
+ingress.tls is empty, so this ingress serves plain HTTP. That's fine if TLS
+ends before it (a load balancer, or an ingress annotation that adds it);
+otherwise sign-in tokens and session cookies cross the network unencrypted.
+{{- end }}
 {{- if and .Values.database.existingSecret (gt (int .Values.replicaCount) 1) }}
 
 The database URL comes from Secret {{ .Values.database.existingSecret }}. If it

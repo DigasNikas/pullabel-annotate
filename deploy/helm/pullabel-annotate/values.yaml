@@ -67,6 +67,17 @@ ingress:
   #  - secretName: pullabel-tls
   #    hosts: [pullabel.example.com]
 
+# Admit traffic to Pullabel's port only from these peers (NetworkPolicy
+# "from" entries, e.g. your ingress controller's namespace); empty: from
+# anywhere, on that port only. Outgoing traffic (forge, database, DNS) isn't
+# restricted.
+networkPolicy:
+  enabled: false
+  from: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: ingress-nginx
+
 resources:
   requests:
     cpu: 50m
