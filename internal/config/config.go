@@ -221,6 +221,21 @@ func (c Config) SecureCookies() bool {
 	return strings.HasPrefix(c.PublicURL, "https://")
 }
 
+// PlainHTTPAcrossNetwork reports a PUBLIC_URL that's http:// on a host other
+// than this machine: sign-in tokens and session cookies then cross the
+// network unencrypted.
+func (c Config) PlainHTTPAcrossNetwork() bool {
+	u, err := url.Parse(c.PublicURL)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	switch h := u.Hostname(); h {
+	case "localhost", "127.0.0.1", "::1":
+		return false
+	}
+	return true
+}
+
 func checkURL(name, raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

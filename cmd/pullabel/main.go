@@ -144,6 +144,10 @@ func run() error {
 		}
 		slog.Info("no DATABASE_URL: keeping data in SQLite", "path", strings.TrimPrefix(cfg.DatabaseURL, "sqlite://"))
 	}
+	if cfg.PlainHTTPAcrossNetwork() {
+		slog.Warn("PUBLIC_URL is plain http:// on a host other than this machine: sign-in tokens and session cookies cross the network unencrypted. Serve Pullabel over HTTPS: see docs/operations.md#https",
+			"public_url", cfg.PublicURL)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

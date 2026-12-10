@@ -350,3 +350,20 @@ func TestLoadLogFormat(t *testing.T) {
 		t.Errorf("LOG_FORMAT=xml: err = %v", err)
 	}
 }
+
+// Plain HTTP is fine on this machine; anywhere else it sends sign-in tokens
+// and session cookies unencrypted, which the server warns about at start.
+func TestPlainHTTPAcrossTheNetwork(t *testing.T) {
+	for url, want := range map[string]bool{
+		"https://pullabel.example.com": false,
+		"http://localhost:8080":        false,
+		"http://127.0.0.1:8080":        false,
+		"http://[::1]:8080":            false,
+		"http://pullabel.lan:8080":     true,
+		"http://10.0.0.5":              true,
+	} {
+		if got := (Config{PublicURL: url}).PlainHTTPAcrossNetwork(); got != want {
+			t.Errorf("%s: %v, want %v", url, got, want)
+		}
+	}
+}
