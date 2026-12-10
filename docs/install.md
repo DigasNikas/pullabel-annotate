@@ -106,6 +106,28 @@ Each release has `tar.gz` archives for Linux and macOS and `zip` archives for Wi
 
 On macOS, a binary downloaded with a browser is quarantined by Gatekeeper; `xattr -d com.apple.quarantine pullabel` clears it. The Homebrew cask does this for you.
 
+## Checking what you downloaded
+
+Release files, the image and the Helm chart are signed by the release workflow with Sigstore (keyless: no key to fetch, the signature names the workflow that made it). With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
+
+```sh
+id='^https://github.com/DigasNikas/pullabel-annotate/'
+issuer=https://token.actions.githubusercontent.com
+
+# Release files: checksums.txt is signed and lists every file.
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp "$id" --certificate-oidc-issuer "$issuer" checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+
+# The image and the chart.
+cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$issuer" \
+  ghcr.io/digasnikas/pullabel-annotate:<version>
+cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$issuer" \
+  ghcr.io/digasnikas/charts/pullabel-annotate:<version>
+```
+
+GitHub also keeps build provenance for each release file: `gh attestation verify <file> --repo DigasNikas/pullabel-annotate`. The deb and rpm packages aren't signed with a package key, so check them through `checksums.txt`.
+
 ## Commands
 
 ```

@@ -6,6 +6,12 @@
 version: 2
 project_name: pullabel
 
+before:
+  hooks:
+    # The compose file attached to a release runs that release's image, not
+    # whatever :latest is when someone downloads it.
+    - sh -c 'mkdir -p .cache/release && sed "s|pullabel-annotate:latest}|pullabel-annotate:{{ .Version }}}|" docker-compose.yml > .cache/release/docker-compose.yml && grep -q "pullabel-annotate:{{ .Version }}}" .cache/release/docker-compose.yml'
+
 builds:
   - main: ./cmd/pullabel
     binary: pullabel
@@ -24,6 +30,16 @@ archives:
 
 checksum:
   name_template: checksums.txt
+
+# checksums.txt, which covers every file, signed keyless with Sigstore:
+#   cosign verify-blob --bundle checksums.txt.sigstore.json \
+#     --certificate-identity-regexp '^https://github.com/DigasNikas/pullabel-annotate/' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--yes", "--bundle=${signature}", "${artifact}"]
 
 nfpms:
   - package_name: pullabel
@@ -63,7 +79,7 @@ homebrew_casks:
 
 release:
   extra_files:
-    - glob: docker-compose.yml
+    - glob: .cache/release/docker-compose.yml
     # GitHub renames release files that start with a dot (.env.example
     # became default.env.example), so give it a name of its own.
     - glob: .env.example
