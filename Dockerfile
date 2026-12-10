@@ -31,4 +31,5 @@ ENV PULLABEL_DATA=/data
 WORKDIR /work
 EXPOSE 8080
 USER nonroot:nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/pullabel", "healthcheck"]
 ENTRYPOINT ["/pullabel"]

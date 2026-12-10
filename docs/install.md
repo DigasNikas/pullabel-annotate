@@ -114,5 +114,10 @@ pullabel                  start the server (reads settings from the
 pullabel init [--compose] [--force]
                           answer a few questions and write .env; with
                           --compose, also a docker-compose.yml with Postgres
+pullabel sign-out <username>... | --all
+                          end those users' sessions (or everyone's), so
+                          they sign in again and their groups are reread
+pullabel healthcheck      exit 0 if the server running here is up (the
+                          image's HEALTHCHECK uses it)
 pullabel version          print the version
 ```
