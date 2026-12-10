@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } fr
 import { api, setUnauthenticatedHandler, Unauthenticated, type User } from "./api";
 import { getConfig, type Config } from "./config";
 import { setUnauthorizedHandler } from "./forge";
-import { clearForgeToken, forgeToken, startLogin } from "./oauth";
+import { clearForgeToken, forgeToken, forgetForgeToken, startLogin } from "./oauth";
 import Access from "./pages/Access";
 import Callback from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
@@ -115,10 +115,9 @@ export function SignedIn({ children }: { children: ReactNode }) {
   async function signOut() {
     // Requests still in flight will fail with 401; don't let them start sign-in.
     redirecting.current = true;
-    await api.send("DELETE", "/api/session").catch(() => {});
-    clearForgeToken();
-    // Land on the home page, which doesn't start sign-in by itself.
     const cfg = cfgRef.current;
+    await Promise.all([api.send("DELETE", "/api/session").catch(() => {}), forgetForgeToken(cfg)]);
+    // Land on the home page, which doesn't start sign-in by itself.
     setSession(null);
     if (cfg) setHome({ signIn: () => startLogin(cfg, "/") });
     navigate("/", { replace: true });

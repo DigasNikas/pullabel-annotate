@@ -137,7 +137,8 @@ test("an expired Pullabel session mid-page restarts sign-in", async () => {
   expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc");
 });
 
-test("sign out ends the session, forgets the GitLab token and lands on the home page", async () => {
+test("sign out ends the session, revokes and forgets the GitLab token and lands on the home page", async () => {
+  sessionStorage.setItem("pullabel.forge_signed_in", "1");
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === "/api/me") return json({ user: { id: 1, username: "alice", admin: false } });
     if (url === "/api/session" && init?.method === "DELETE") return new Response(null, { status: 204 });
@@ -155,6 +156,7 @@ test("sign out ends the session, forgets the GitLab token and lands on the home 
   // The router may commit the move to / a moment after the home page shows.
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/"));
   expect(fetchMock).toHaveBeenCalledWith("/api/session", expect.objectContaining({ method: "DELETE" }));
+  expect(fetchMock).toHaveBeenCalledWith("https://gitlab.example.com/oauth/revoke", expect.objectContaining({ method: "POST" }));
   expect(sessionStorage.getItem("pullabel.forge_token")).toBeNull();
   expect(startLogin).not.toHaveBeenCalled();
 });

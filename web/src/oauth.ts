@@ -16,6 +16,8 @@ const STATE = "pullabel.oauth_state";
 const RETURN_TO = "pullabel.return_to";
 const TOKEN = "pullabel.forge_token";
 const REFRESH = "pullabel.forge_refresh";
+// Set when the token came from the forge's sign-in, not pasted by the person.
+const SIGNED_IN = "pullabel.forge_signed_in";
 
 const redirectURI = () => `${location.origin}/callback`;
 
@@ -129,6 +131,7 @@ export async function completeLogin(cfg: Config, search: string): Promise<string
 async function keep(tokens: Tokens, refreshable: boolean): Promise<void> {
   await api.send("POST", "/api/session", { access_token: tokens.access_token });
   sessionStorage.setItem(TOKEN, tokens.access_token);
+  sessionStorage.setItem(SIGNED_IN, "1");
   if (refreshable && tokens.refresh_token) sessionStorage.setItem(REFRESH, tokens.refresh_token);
 }
 
@@ -178,6 +181,7 @@ export async function finishDeviceSignIn(
 export async function loginWithToken(raw: string): Promise<string> {
   const token = raw.trim();
   await api.send("POST", "/api/session", { access_token: token, kind: "personal" });
+  sessionStorage.removeItem(SIGNED_IN);
   sessionStorage.setItem(TOKEN, token);
   return takeReturnTo();
 }
@@ -200,6 +204,25 @@ export function forgeToken(): string | null {
 export function clearForgeToken(): void {
   sessionStorage.removeItem(TOKEN);
   sessionStorage.removeItem(REFRESH);
+  sessionStorage.removeItem(SIGNED_IN);
+}
+
+// forgetForgeToken is sign-out's end of the token: on GitLab, a token from
+// sign-in is revoked at GitLab first, so a copy taken earlier stops working
+// too. That's best effort and quick; the token is forgotten either way.
+// GitHub needs the app's client secret to revoke, which Pullabel doesn't
+// have, Gitea has no revoke endpoint, and a pasted token is the person's own.
+export async function forgetForgeToken(cfg: Config | null): Promise<void> {
+  const token = sessionStorage.getItem(TOKEN);
+  if (cfg?.forge === "gitlab" && token && sessionStorage.getItem(SIGNED_IN)) {
+    await fetch(`${cfg.forge_url}/oauth/revoke`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: cfg.client_id, token }).toString(),
+      signal: AbortSignal.timeout(3000),
+    }).catch(() => {});
+  }
+  clearForgeToken();
 }
 
 let refreshing: Promise<boolean> | null = null;

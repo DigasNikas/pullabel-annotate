@@ -7,6 +7,7 @@ import {
   loginWithToken,
   refreshForgeToken,
   startDeviceSignIn,
+  forgetForgeToken,
   startLogin,
 } from "./oauth";
 
@@ -140,6 +141,54 @@ describe("oauth", () => {
     await completeLogin(cfg, `?code=c&state=${state}`);
     expect(forgeToken()).toBe("glo-x");
     expect(sessionStorage.getItem("pullabel.forge_refresh")).toBeNull();
+  });
+});
+
+describe("sign-out", () => {
+  async function signInWithGitLab() {
+    await startLogin(cfg, "/", () => {});
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => (url.endsWith("/oauth/token") ? jsonResponse({ access_token: "glo-x" }) : jsonResponse({ user: {} }))),
+    );
+    await completeLogin(cfg, `?code=c&state=${state}`);
+  }
+
+  test("revokes a GitLab sign-in token at GitLab, then forgets it", async () => {
+    await signInWithGitLab();
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    await forgetForgeToken(cfg);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://gitlab.example.com/oauth/revoke");
+    expect(Object.fromEntries(new URLSearchParams(String(init.body)))).toEqual({ client_id: "client-1", token: "glo-x" });
+    expect(forgeToken()).toBeNull();
+  });
+
+  test("forgets the token even when GitLab doesn't answer", async () => {
+    await signInWithGitLab();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    );
+    await forgetForgeToken(cfg);
+    expect(forgeToken()).toBeNull();
+  });
+
+  // A pasted token is the person's own, made and revoked by them.
+  test("leaves a pasted personal token alone at the forge", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ user: {} })),
+    );
+    await loginWithToken("glpat-mine");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await forgetForgeToken(cfg);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(forgeToken()).toBeNull();
   });
 });
 
