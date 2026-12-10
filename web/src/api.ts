@@ -65,9 +65,19 @@ export type Dataset = {
   role: Role;
   can_manage: boolean;
   can_rate: boolean;
+  // Managers export; one who also rates only once they've finished.
+  can_export: boolean;
   progress: Progress;
 };
-export type DatasetSummary = { id: string; name: string; role: Role; can_manage: boolean; can_rate: boolean; progress: Progress };
+export type DatasetSummary = {
+  id: string;
+  name: string;
+  role: Role;
+  can_manage: boolean;
+  can_rate: boolean;
+  can_export: boolean;
+  progress: Progress;
+};
 export type ItemRef = {
   project_id: number;
   mr_iid: number;

@@ -47,6 +47,13 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	if ok, err := s.canExport(r.Context(), u, d); err != nil {
+		internalError(w, err)
+		return
+	} else if !ok {
+		httpx.WriteError(w, http.StatusForbidden, "finish_labeling_first")
+		return
+	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+d.ID+`.jsonl"`)
 	w.WriteHeader(http.StatusOK)

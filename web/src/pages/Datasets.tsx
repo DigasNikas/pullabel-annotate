@@ -110,7 +110,13 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
           <span className="manage">
             <Link to={`/datasets/${d.id}/progress`}>Progress</Link>
             <Link to={`/datasets/${d.id}/edit`}>Edit</Link>
-            <a href={`/api/datasets/${d.id}/export`}>Export</a>
+            {d.can_export ? (
+              <a href={`/api/datasets/${d.id}/export`}>Export</a>
+            ) : (
+              <span className="muted" title="The export shows everyone's labels, so it waits until yours are in.">
+                Export after you finish labeling
+              </span>
+            )}
           </span>
         )}
       </div>

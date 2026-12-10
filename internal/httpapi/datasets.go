@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -56,6 +57,20 @@ func canRate(u auth.User, d store.Dataset) bool { return isMember(u, d) }
 // canManage: owners and instance admins, including admins who are also members.
 func canManage(u auth.User, d store.Dataset) bool { return d.OwnerID == u.ID || u.Admin }
 
+// canExport: managers, except that one who also rates waits until they've
+// labeled or skipped every MR. The export shows everyone's labels, and seeing
+// them first would end blind labeling for that manager.
+func (s *server) canExport(ctx context.Context, u auth.User, d store.Dataset) (bool, error) {
+	if !canManage(u, d) {
+		return false, nil
+	}
+	if !canRate(u, d) {
+		return true, nil
+	}
+	left, err := s.st.Queue(ctx, d.ID, u.ID, 1)
+	return len(left) == 0, err
+}
+
 type datasetResponse struct {
 	ID               string         `json:"id"`
 	Name             string         `json:"name"`
@@ -66,11 +81,17 @@ type datasetResponse struct {
 	Role             string         `json:"role"`
 	CanManage        bool           `json:"can_manage"`
 	CanRate          bool           `json:"can_rate"`
+	CanExport        bool           `json:"can_export"`
 	Progress         store.Progress `json:"progress"`
 }
 
 func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status int, u auth.User, d store.Dataset) {
 	p, err := s.st.Progress(r.Context(), d.ID, u.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	export, err := s.canExport(r.Context(), u, d)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -85,7 +106,7 @@ func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status i
 	httpx.WriteJSON(w, status, datasetResponse{
 		ID: d.ID, Name: d.Name,
 		SourceProjectIDs: d.SourceProjectIDs, OwnerID: d.OwnerID, Keys: keys, Members: members,
-		Role: roleFor(u, d), CanManage: canManage(u, d), CanRate: canRate(u, d), Progress: p,
+		Role: roleFor(u, d), CanManage: canManage(u, d), CanRate: canRate(u, d), CanExport: export, Progress: p,
 	})
 }
 
@@ -123,6 +144,7 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 		Role      string         `json:"role"`
 		CanManage bool           `json:"can_manage"`
 		CanRate   bool           `json:"can_rate"`
+		CanExport bool           `json:"can_export"`
 		Progress  store.Progress `json:"progress"`
 	}
 	progress, err := s.st.ProgressAll(r.Context(), u.ID)
@@ -136,7 +158,12 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 		if role == "" {
 			continue
 		}
-		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), canRate(u, d), progress[d.ID]})
+		export, err := s.canExport(r.Context(), u, d)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), canRate(u, d), export, progress[d.ID]})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

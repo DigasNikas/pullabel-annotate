@@ -22,7 +22,7 @@ Label keys are free-form (`low`/`medium`/`high`, `1` to `4`, `feature`/`bugfix`)
 | Dataset owner | Edit the dataset, add MRs, see progress and history, export, delete. Labels only if also a rater |
 | Rater | Label every MR in the datasets they're on, and see only their own labels |
 
-Anyone who can sign in can create a dataset, from the projects they can read. An owner who also rates their own dataset can export, and so see others' labels; if that matters, have someone else own it. Authors label their own MRs like everyone else.
+Anyone who can sign in can create a dataset, from the projects they can read. An owner or admin who is also a rater on a dataset can export it only once they've labeled or skipped every MR in it, since the export shows everyone's labels. MRs added later lock the export again until those are done too. Authors label their own MRs like everyone else.
 
 Pullabel doesn't define teams. It uses the forge's groups, or organizations and teams (written `org` and `org/team`), read at sign-in. On GitLab, members of a group also count for its subgroups.
 

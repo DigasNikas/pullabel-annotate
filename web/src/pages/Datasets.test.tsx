@@ -18,6 +18,7 @@ const row = (over: Partial<DatasetSummary>): DatasetSummary => ({
   role: "rater",
   can_manage: false,
   can_rate: true,
+  can_export: false,
   progress: { items: 4, mine: 2, raters: 3 },
   ...over,
 });
@@ -43,9 +44,17 @@ test("with no datasets, New dataset appears once, in the empty state", async () 
   expect(screen.getAllByRole("link", { name: "New dataset" })).toHaveLength(1);
 });
 
-test("an admin who is also a rater can label and manage", async () => {
+test("an admin who is also a rater can label and manage, and export once they've finished", async () => {
   await show(row({ role: "rater", can_manage: true }));
-  for (const name of ["Label", "Edit", "Export"]) expect(screen.getByRole("link", { name })).toBeTruthy();
+  for (const name of ["Label", "Edit"]) expect(screen.getByRole("link", { name })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Export" })).toBeNull();
+  expect(screen.getByText("Export after you finish labeling")).toBeTruthy();
+});
+
+test("a manager who rates and has finished can export", async () => {
+  await show(row({ role: "owner", can_manage: true, can_export: true, progress: { items: 4, mine: 4, raters: 2 } }));
+  expect(screen.getByRole("link", { name: "Export" })).toBeTruthy();
+  expect(screen.queryByText("Export after you finish labeling")).toBeNull();
 });
 
 test("a plain rater only labels", async () => {
@@ -55,7 +64,7 @@ test("a plain rater only labels", async () => {
 });
 
 test("a non-member admin manages but doesn't label", async () => {
-  await show(row({ role: "admin", can_manage: true, can_rate: false }));
+  await show(row({ role: "admin", can_manage: true, can_rate: false, can_export: true }));
   expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
   expect(screen.getByRole("link", { name: "Export" })).toBeTruthy();
 });

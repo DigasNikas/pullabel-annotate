@@ -32,6 +32,7 @@ const dataset: Dataset = {
   role: "owner",
   can_manage: true,
   can_rate: true,
+  can_export: false,
   progress: { items: 0, mine: 0, raters: 0 },
 };
 

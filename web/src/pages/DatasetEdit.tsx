@@ -403,7 +403,14 @@ function DeleteDataset({ dataset }: { dataset: Dataset }) {
         <div className="confirm-delete">
           <p>
             This deletes {dataset.name} with its {n} {n === 1 ? t.one : t.short} and every answer raters gave, its labels and its history.
-            It can't be undone. <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to keep them.
+            It can't be undone.{" "}
+            {dataset.can_export ? (
+              <>
+                <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to keep them.
+              </>
+            ) : (
+              <>Export the labels first if you want to keep them: you can once you've finished labeling it yourself.</>
+            )}
           </p>
           <label htmlFor="confirm-name">
             Type <code>{dataset.name}</code> to confirm

@@ -26,6 +26,7 @@ const dataset = (over: Partial<Dataset> = {}): Dataset => ({
   role: "rater",
   can_manage: false,
   can_rate: true,
+  can_export: false,
   progress: { items: 2, mine: 0, raters: 0 },
   ...over,
 });

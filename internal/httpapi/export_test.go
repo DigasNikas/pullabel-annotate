@@ -93,3 +93,63 @@ func TestExportSkipRows(t *testing.T) {
 		t.Fatalf("skip row =\n%s\nwant prefix\n%s", lines[0], want)
 	}
 }
+
+// A manager who also rates can't export, and so see the other raters'
+// labels, until they've labeled or skipped every MR themselves.
+func TestExportWaitsForManagerWhoRates(t *testing.T) {
+	_, st, login := newTestServer(t)
+	ctx := context.Background()
+	owner := login(100, "olivia", nil, false)
+	in := validInput()
+	in["members"] = []map[string]string{{"kind": "user", "ref": "100"}, {"kind": "group", "ref": "acme/platform"}}
+	var d datasetJSON
+	if code := owner.json("POST", "/api/datasets", in, &d); code != 201 {
+		t.Fatalf("create: %d", code)
+	}
+	admin := login(500, "ada", []string{"acme/platform"}, true)
+	outsider := login(600, "otto", nil, true) // an admin who doesn't rate
+	st.AddItems(ctx, d.ID, []store.Item{{ProjectID: 42, MRIID: 7, MergeSHA: "a"}, {ProjectID: 42, MRIID: 8, MergeSHA: "b"}})
+	st.SetLabel(ctx, d.ID, 42, 7, 200, "high", time.Now())
+
+	path := "/api/datasets/" + d.ID + "/export"
+	canExport := func(c *client) bool {
+		var got struct {
+			CanExport bool `json:"can_export"`
+		}
+		c.json("GET", "/api/datasets/"+d.ID, nil, &got)
+		var list []struct {
+			ID        string `json:"id"`
+			CanExport bool   `json:"can_export"`
+		}
+		c.json("GET", "/api/datasets", nil, &list)
+		if len(list) != 1 || list[0].CanExport != got.CanExport {
+			t.Errorf("list and dataset disagree on can_export: %+v vs %v", list, got.CanExport)
+		}
+		return got.CanExport
+	}
+	for name, c := range map[string]*client{"owner": owner, "admin": admin} {
+		if code := c.json("GET", path, nil, nil); code != 403 {
+			t.Errorf("%s who rates, before finishing: export %d, want 403", name, code)
+		}
+		if canExport(c) {
+			t.Errorf("%s: can_export before finishing", name)
+		}
+	}
+	if code := outsider.json("GET", path, nil, nil); code != 200 || !canExport(outsider) {
+		t.Errorf("admin who doesn't rate: export %d", code)
+	}
+
+	// The owner labels one and skips the other; the admin labels both.
+	st.SetLabel(ctx, d.ID, 42, 7, 100, "low", time.Now())
+	st.Skip(ctx, d.ID, 42, 8, 100, time.Now(), "")
+	st.SetLabel(ctx, d.ID, 42, 7, 500, "low", time.Now())
+	st.SetLabel(ctx, d.ID, 42, 8, 500, "low", time.Now())
+	for name, c := range map[string]*client{"owner": owner, "admin": admin} {
+		if code := c.json("GET", path, nil, nil); code != 200 {
+			t.Errorf("%s who rates, after finishing: export %d, want 200", name, code)
+		}
+		if !canExport(c) {
+			t.Errorf("%s: no can_export after finishing", name)
+		}
+	}
+}
