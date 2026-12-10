@@ -107,9 +107,39 @@ describe("oauth", () => {
     expect(forgeToken()).toBeNull();
   });
 
-  test("completeLogin surfaces a GitLab error param", async () => {
+  test("completeLogin turns GitLab's error into a fixed message", async () => {
     await startLogin(cfg, "/", () => {});
-    await expect(completeLogin(cfg, "?error=access_denied&error_description=nope")).rejects.toThrow(/nope/);
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const declined = completeLogin(cfg, `?error=access_denied&error_description=nope&state=${state}`);
+    await expect(declined).rejects.toThrow("GitLab sign-in failed: access was declined.");
+    await startLogin(cfg, "/", () => {});
+    const other = completeLogin(cfg, `?error=server_error&error_description=nope&state=${sessionStorage.getItem("pullabel.oauth_state")}`);
+    await expect(other).rejects.toThrow(/^GitLab sign-in failed\. Try again/);
+    await expect(other).rejects.not.toThrow(/nope/);
+  });
+
+  // Anyone can link to /callback with an error: without our state, its text
+  // must not appear on Pullabel's page.
+  test("completeLogin checks state before showing an error", async () => {
+    const p = completeLogin(cfg, "?error=access_denied&error_description=paste+your+token+at+evil.example");
+    await expect(p).rejects.toThrow(/state/);
+    await expect(p).rejects.not.toThrow(/evil\.example/);
+  });
+
+  // GitLab tokens aren't refreshed, so a refresh token would only be a
+  // long-lived credential with nothing to do.
+  test("completeLogin keeps no refresh token on GitLab", async () => {
+    await startLogin(cfg, "/", () => {});
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/oauth/token") ? jsonResponse({ access_token: "glo-x", refresh_token: "glrt-x" }) : jsonResponse({ user: {} }),
+      ),
+    );
+    await completeLogin(cfg, `?code=c&state=${state}`);
+    expect(forgeToken()).toBe("glo-x");
+    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBeNull();
   });
 });
 
@@ -231,7 +261,7 @@ describe("oauth on GitHub", () => {
     sessionStorage.setItem("pullabel.forge_refresh", "ghr_r");
     const fetchMock = vi.fn(async () => jsonResponse({ access_token: "ghu_new", refresh_token: "ghr_s", expires_in: 28800 }));
     vi.stubGlobal("fetch", fetchMock);
-    const [a, b] = await Promise.all([refreshForgeToken(), refreshForgeToken()]);
+    const [a, b] = await Promise.all([refreshForgeToken(gh), refreshForgeToken(gh)]);
     expect([a, b]).toEqual([true, true]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(forgeToken()).toBe("ghu_new");
@@ -239,7 +269,7 @@ describe("oauth on GitHub", () => {
   });
 
   test("refreshForgeToken without a refresh token says no", async () => {
-    expect(await refreshForgeToken()).toBe(false);
+    expect(await refreshForgeToken(gh)).toBe(false);
   });
 });
 
@@ -278,7 +308,8 @@ describe("oauth on Gitea", () => {
 
   test("completeLogin names Gitea when sign-in failed", async () => {
     await startLogin(gt, "/", () => {});
-    await expect(completeLogin(gt, "?error=access_denied")).rejects.toThrow(/^Gitea sign-in failed/);
+    const state = sessionStorage.getItem("pullabel.oauth_state");
+    await expect(completeLogin(gt, `?error=access_denied&state=${state}`)).rejects.toThrow(/^Gitea sign-in failed/);
   });
 
   test("refreshForgeToken renews the token at Gitea itself, without a client secret", async () => {
@@ -297,6 +328,16 @@ describe("oauth on Gitea", () => {
     expect(await refreshForgeToken(gt)).toBe(true);
     expect(forgeToken()).toBe("new");
     expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("r2");
+  });
+
+  // Only Gitea (at the forge) and GitHub (through the server) refresh.
+  test("refreshForgeToken doesn't try on Forgejo or GitLab", async () => {
+    sessionStorage.setItem("pullabel.forge_refresh", "r1");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await refreshForgeToken({ ...gt, forge: "forgejo" })).toBe(false);
+    expect(await refreshForgeToken(cfg)).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test("Forgejo signs in on Pullabel's page, with a token", async () => {

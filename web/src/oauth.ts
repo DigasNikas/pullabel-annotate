@@ -91,10 +91,17 @@ type Tokens = { access_token: string; refresh_token?: string };
 export async function completeLogin(cfg: Config, search: string): Promise<string> {
   const q = new URLSearchParams(search);
   const name = terms(cfg.forge).name;
-  if (q.get("error")) throw new Error(`${name} sign-in failed: ${q.get("error_description") ?? q.get("error")}`);
+  // State first: anyone can link here with an error, and its text would show
+  // on Pullabel's page. The forge's own wording isn't shown either.
   const verifier = sessionStorage.getItem(VERIFIER);
   const state = sessionStorage.getItem(STATE);
   if (!verifier || !state || q.get("state") !== state) throw new Error("Sign-in state mismatch. Please try again.");
+  if (q.get("error"))
+    throw new Error(
+      q.get("error") === "access_denied"
+        ? `${name} sign-in failed: access was declined.`
+        : `${name} sign-in failed. Try again, and if it keeps failing, ask whoever runs Pullabel to check the app's settings.`,
+    );
 
   const res = await fetch(oauthOf(cfg).token, {
     method: "POST",
@@ -108,19 +115,21 @@ export async function completeLogin(cfg: Config, search: string): Promise<string
     }).toString(),
   });
   if (!res.ok) throw new Error(`${name} token exchange failed (${res.status})`);
-  await keep((await res.json()) as Tokens);
+  // Only Gitea tokens are refreshed (GitLab sends people back to sign in),
+  // so elsewhere a refresh token would be a credential with nothing to do.
+  await keep((await res.json()) as Tokens, cfg.forge === "gitea");
 
   const returnTo = sessionStorage.getItem(RETURN_TO) || "/";
   for (const k of [VERIFIER, STATE, RETURN_TO]) sessionStorage.removeItem(k);
   return returnTo;
 }
 
-// keep opens a session with a forge token, and keeps the token (and any
-// refresh token) only once the server has accepted it.
-async function keep(tokens: Tokens): Promise<void> {
+// keep opens a session with a forge token, and keeps the token (and, where
+// it's used, the refresh token) only once the server has accepted it.
+async function keep(tokens: Tokens, refreshable: boolean): Promise<void> {
   await api.send("POST", "/api/session", { access_token: tokens.access_token });
   sessionStorage.setItem(TOKEN, tokens.access_token);
-  if (tokens.refresh_token) sessionStorage.setItem(REFRESH, tokens.refresh_token);
+  if (refreshable && tokens.refresh_token) sessionStorage.setItem(REFRESH, tokens.refresh_token);
 }
 
 export type DeviceCode = { device_code: string; user_code: string; verification_uri: string; expires_in: number; interval: number };
@@ -159,7 +168,7 @@ export async function finishDeviceSignIn(
       if (answer.interval) interval = answer.interval;
       continue;
     }
-    await keep(answer);
+    await keep(answer, true);
     return takeReturnTo();
   }
 }
@@ -196,16 +205,17 @@ export function clearForgeToken(): void {
 let refreshing: Promise<boolean> | null = null;
 
 // refreshForgeToken renews an expired token with its refresh token: at Gitea
-// itself, which refreshes PKCE tokens without a client secret, or else (a
-// GitHub App token) relayed by the server. Calls made at the same time share
-// one refresh. It says whether there's a new token.
-export function refreshForgeToken(cfg?: Config): Promise<boolean> {
+// itself, which refreshes PKCE tokens without a client secret, or a GitHub
+// App token relayed by the server. Other forges don't refresh. Calls made at
+// the same time share one refresh. It says whether there's a new token.
+export function refreshForgeToken(cfg: Config): Promise<boolean> {
+  if (cfg.forge !== "gitea" && cfg.forge !== "github") return Promise.resolve(false);
   refreshing ??= (async () => {
     const refresh = sessionStorage.getItem(REFRESH);
     if (!refresh) return false;
     try {
       const t =
-        cfg?.forge === "gitea"
+        cfg.forge === "gitea"
           ? await refreshAtForge(cfg, refresh)
           : await api.send<Tokens>("POST", "/api/forge/refresh", { refresh_token: refresh });
       sessionStorage.setItem(TOKEN, t.access_token);

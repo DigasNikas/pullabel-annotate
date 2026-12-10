@@ -46,7 +46,7 @@ async function ghFetch(path: string, params?: Record<string, string>, accept = "
   const token = forgeToken();
   if (!token) unauthorized();
   let res = await call(token);
-  if (res.status === 401 && (await refreshForgeToken())) res = await call(forgeToken()!);
+  if (res.status === 401 && (await refreshForgeToken(await getConfig()))) res = await call(forgeToken()!);
   if (res.status === 401) unauthorized();
   if (!res.ok) throw new ForgeError(res.status);
   return res;
