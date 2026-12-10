@@ -92,14 +92,27 @@ func TestInitComposeGitHub(t *testing.T) {
 	}
 }
 
-// On this machine with another port, the compose file publishes that port.
-func TestInitComposeOnAnotherLocalPort(t *testing.T) {
-	dir := t.TempDir()
-	if _, err := answers(t, dir, true, false, "", "", "http://localhost:8090", "", "*", ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := readEnv(t, filepath.Join(dir, ".env"))["PULLABEL_PORT"]; got != "8090" {
-		t.Fatalf("PULLABEL_PORT = %q", got)
+// The compose file publishes Pullabel to this machine only, unless people
+// open it on plain HTTP from elsewhere.
+func TestInitComposePort(t *testing.T) {
+	for _, c := range []struct {
+		publicURL, port string
+		caddy           []string
+	}{
+		{"http://localhost:8090", "127.0.0.1:8090", nil},
+		{"http://localhost:8080", "", nil}, // the default, 127.0.0.1:8080
+		{"http://pullabel.lan:8090", "8090", nil},
+		{"http://pullabel.lan", "80", nil},
+		{"https://pullabel.acme.com", "", []string{"n"}}, // own proxy, on this host
+	} {
+		dir := t.TempDir()
+		lines := append([]string{"", "", c.publicURL, "abc", "*", ""}, c.caddy...)
+		if _, err := answers(t, dir, true, false, lines...); err != nil {
+			t.Fatal(err)
+		}
+		if got := readEnv(t, filepath.Join(dir, ".env"))["PULLABEL_PORT"]; got != c.port {
+			t.Errorf("%s: PULLABEL_PORT = %q, want %q", c.publicURL, got, c.port)
+		}
 	}
 }
 

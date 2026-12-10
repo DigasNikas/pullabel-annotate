@@ -51,7 +51,7 @@ docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD:/work" \
   ghcr.io/digasnikas/pullabel-annotate init --compose
 ```
 
-The generated `docker-compose.yml` pins the image to the version that wrote it, publishes port 8080 (or `PULLABEL_PORT` from `.env`), and keeps Postgres data in a named volume.
+The generated `docker-compose.yml` pins the image to the version that wrote it, publishes port 8080 to this machine only (or as `PULLABEL_PORT` in `.env` says), and keeps Postgres data in a named volume.
 
 When `PUBLIC_URL` is an `https://` address, `init` offers to put Caddy in front: it answers on ports 80 and 443, gets a certificate from Let's Encrypt for that name, and Pullabel's own port stays on the machine. That needs the name to point at the server and both ports open to the internet. Say no if you have a proxy already. To use a Postgres you already run, delete the `postgres` service and set `DATABASE_URL` in `.env`.
 

@@ -29,7 +29,7 @@ These are used by the generated `docker-compose.yml`, not by the server:
 | Variable | Meaning |
 | --- | --- |
 | `POSTGRES_PASSWORD` | Password for the bundled Postgres. `init --compose` generates one. |
-| `PULLABEL_PORT` | The host port to publish, 8080 by default. `127.0.0.1:8080` publishes it to this machine only, as with Caddy in front. |
+| `PULLABEL_PORT` | Where to publish Pullabel's port: `127.0.0.1:8080` by default, this machine only, as with Caddy in front. A bare port such as `8080` opens plain HTTP to the network. |
 | `COMPOSE_PROFILES` | `https` also starts Caddy on ports 80 and 443, with a Let's Encrypt certificate for `PUBLIC_URL`'s host name. |
 | `PULLABEL_IMAGE` | The image to run, if you build your own. |
 

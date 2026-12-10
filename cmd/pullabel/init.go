@@ -192,9 +192,19 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	}
 
 	if o.compose {
-		// Publish the container on the port people open, when that's here.
-		if u, _ := url.Parse(publicURL); u.Hostname() == "localhost" && u.Port() != "" && u.Port() != "8080" {
-			env["PULLABEL_PORT"] = u.Port()
+		// The compose file publishes to this machine only (127.0.0.1:8080).
+		// Another local port stays local; plain HTTP opened from elsewhere
+		// has to face the network, on the port people open.
+		if u, _ := url.Parse(publicURL); u != nil && u.Scheme == "http" {
+			port := u.Port()
+			switch {
+			case u.Hostname() == "localhost" && port != "" && port != "8080":
+				env["PULLABEL_PORT"] = "127.0.0.1:" + port
+			case u.Hostname() != "localhost" && port == "":
+				env["PULLABEL_PORT"] = "80"
+			case u.Hostname() != "localhost":
+				env["PULLABEL_PORT"] = port
+			}
 		}
 		b := make([]byte, 24)
 		rand.Read(b)
