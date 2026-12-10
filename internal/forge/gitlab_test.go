@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -64,23 +65,36 @@ func TestGitLabIdentity(t *testing.T) {
 
 func TestGitLabPersonalToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v4/personal_access_tokens/self" {
-			t.Errorf("unexpected forge call %s", r.URL.Path)
-		}
-		switch r.Header.Get("Authorization") {
-		case "Bearer pat":
-			fmt.Fprint(w, `{"id":7,"name":"Pullabel","scopes":["read_api","read_user"],"active":true}`)
-		case "Bearer oauth-404":
-			w.WriteHeader(404)
-		case "Bearer oauth-403":
-			w.WriteHeader(403)
-		case "Bearer oauth-400":
-			// What GitLab.com returns for an OAuth token.
-			w.WriteHeader(400)
-		case "Bearer down":
-			w.WriteHeader(500)
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		switch r.URL.Path {
+		case "/api/v4/personal_access_tokens/self":
+			switch tok {
+			case "pat":
+				fmt.Fprint(w, `{"id":7,"name":"Pullabel","scopes":["read_api","read_user"],"active":true}`)
+			case "oauth-404", "old-pat":
+				// Versions without the endpoint answer 404 to every token.
+				w.WriteHeader(404)
+			case "oauth-403", "pat-403":
+				w.WriteHeader(403)
+			case "oauth-400":
+				// What GitLab.com returns for an OAuth token.
+				w.WriteHeader(400)
+			case "down":
+				w.WriteHeader(500)
+			default:
+				w.WriteHeader(401)
+			}
+		case "/oauth/token/info":
+			switch tok {
+			case "oauth-404", "oauth-403", "oauth-400":
+				fmt.Fprint(w, `{"resource_owner_id":1,"scope":["read_api"],"expires_in":7200}`)
+			case "info-down":
+				w.WriteHeader(502)
+			default:
+				w.WriteHeader(401)
+			}
 		default:
-			w.WriteHeader(401)
+			t.Errorf("unexpected forge call %s", r.URL.Path)
 		}
 	}))
 	defer srv.Close()
@@ -91,15 +105,27 @@ func TestGitLabPersonalToken(t *testing.T) {
 	if err != nil || !personal || !readOnly {
 		t.Fatalf("pat: %v %v %v", personal, readOnly, err)
 	}
-	// Anything GitLab won't describe as a personal token is treated as not one;
-	// /user then decides whether it's valid at all.
-	for _, tok := range []string{"oauth-400", "oauth-404", "oauth-403", "unknown"} {
+	// GitLab confirms an OAuth token through /oauth/token/info.
+	for _, tok := range []string{"oauth-400", "oauth-404", "oauth-403"} {
 		if personal, _, err := g.PersonalToken(ctx, tok); personal || err != nil {
 			t.Errorf("%s: personal=%v err=%v", tok, personal, err)
 		}
 	}
-	if _, _, err := g.PersonalToken(ctx, "down"); err == nil {
-		t.Error("server error must be an error")
+	// Neither endpoint vouches for it: a personal token whose scopes are
+	// unknown, so one that may write.
+	for _, tok := range []string{"old-pat", "pat-403"} {
+		if personal, readOnly, err := g.PersonalToken(ctx, tok); !personal || readOnly || err != nil {
+			t.Errorf("%s: personal=%v readOnly=%v err=%v, want a personal token that can write", tok, personal, readOnly, err)
+		}
+	}
+	// Both answer 401: not a token at all, which /user then reports.
+	if personal, _, err := g.PersonalToken(ctx, "unknown"); personal || err != nil {
+		t.Errorf("unknown: personal=%v err=%v", personal, err)
+	}
+	for _, tok := range []string{"down", "info-down"} {
+		if _, _, err := g.PersonalToken(ctx, tok); err == nil {
+			t.Errorf("%s: a server error must be an error", tok)
+		}
 	}
 }
 

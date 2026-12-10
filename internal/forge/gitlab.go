@@ -87,14 +87,18 @@ func GitLabReadOnly(scopes []string) bool {
 	return slices.Contains(scopes, "read_api")
 }
 
-// PersonalToken asks GitLab what the token is. GitLab.com answers 400 for an
-// OAuth token, other versions 401, 403 or 404.
+// PersonalToken asks GitLab what the token is. A personal token describes
+// itself at /personal_access_tokens/self. Anything else must be confirmed as
+// an OAuth token by /oauth/token/info: versions without the first endpoint
+// answer 404 to every token, so a 404 alone proves nothing. A token neither
+// endpoint vouches for counts as a personal token that may write, unless
+// both answer 401: then it's no token at all, and /user says so.
 func (g *gitlab) PersonalToken(ctx context.Context, token string) (bool, bool, error) {
 	var t struct {
 		Scopes []string `json:"scopes"`
 	}
-	const path = "/api/v4/personal_access_tokens/self"
-	status, err := g.fetch(ctx, token, path, nil, &t)
+	const self = "/api/v4/personal_access_tokens/self"
+	status, err := g.fetch(ctx, token, self, nil, &t)
 	if err != nil {
 		return false, false, err
 	}
@@ -102,9 +106,26 @@ func (g *gitlab) PersonalToken(ctx context.Context, token string) (bool, bool, e
 	case http.StatusOK:
 		return true, GitLabReadOnly(t.Scopes), nil
 	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-		return false, false, nil
+	default:
+		return false, false, fmt.Errorf("forge %s: status %d", self, status)
 	}
-	return false, false, fmt.Errorf("forge %s: status %d", path, status)
+	const info = "/oauth/token/info"
+	var tokenInfo struct {
+		ResourceOwnerID int64 `json:"resource_owner_id"`
+	}
+	infoStatus, err := g.fetch(ctx, token, info, nil, &tokenInfo)
+	if err != nil {
+		return false, false, err
+	}
+	switch {
+	case infoStatus == http.StatusOK:
+		return false, false, nil
+	case infoStatus == http.StatusUnauthorized && status == http.StatusUnauthorized:
+		return false, false, nil
+	case infoStatus >= 500:
+		return false, false, fmt.Errorf("forge %s: status %d", info, infoStatus)
+	}
+	return true, false, nil
 }
 
 func (g *gitlab) get(ctx context.Context, token, path string, q url.Values, out any) error {

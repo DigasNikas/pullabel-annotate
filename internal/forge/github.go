@@ -80,18 +80,20 @@ func (g *github) Identity(ctx context.Context, token string) (Identity, error) {
 	return id, nil
 }
 
-// PersonalToken tells personal access tokens apart by their prefix; GitHub
-// has no endpoint that describes a token. Fine-grained tokens can be made
-// read-only. Classic tokens can't read a private repository without the
-// repo scope, which also writes, so they never count as read-only.
+// PersonalToken tells tokens apart by their prefix; GitHub has no endpoint
+// that describes a token. Sign-in hands out OAuth (gho_) or GitHub App user
+// (ghu_) tokens. Fine-grained personal tokens can be made read-only. Classic
+// tokens can't read a private repository without the repo scope, which also
+// writes, so they never count as read-only; nor does anything unrecognised,
+// such as a classic token from before prefixes (40 hex characters).
 func (g *github) PersonalToken(_ context.Context, token string) (bool, bool, error) {
 	switch {
+	case strings.HasPrefix(token, "gho_"), strings.HasPrefix(token, "ghu_"):
+		return false, false, nil
 	case strings.HasPrefix(token, "github_pat_"):
 		return true, true, nil
-	case strings.HasPrefix(token, "ghp_"):
-		return true, false, nil
 	}
-	return false, false, nil
+	return true, false, nil
 }
 
 const githubPerPage = 100

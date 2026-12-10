@@ -83,7 +83,7 @@ With `ALLOW_TOKEN_LOGIN=true`, the sign-in page also takes a pasted token. The s
 | Forge | Accepted |
 | --- | --- |
 | GitLab | Tokens with `read_api` (and optionally `read_user`). Anything broader is refused. |
-| GitHub | Fine-grained tokens (`github_pat_…`). Classic tokens (`ghp_…`) are refused, since they can't read private repositories without write access. |
+| GitHub | Fine-grained tokens (`github_pat_…`). Classic tokens (`ghp_…`, or 40 hex characters if made before 2021) are refused, since they can't read private repositories without write access. |
 | Gitea, Forgejo | Personal tokens of any kind. |
 
 Only GitLab lets Pullabel check a token's scopes. GitHub has no API that lists a fine-grained token's permissions, and Gitea and Forgejo can't describe a token's scopes, so on those forges Pullabel accepts the token as it is. A token created with write access keeps it: Pullabel itself only ever reads (its pages make `GET` requests to the forge and nothing else), but the token in the person's browser could do more. Tell people which permissions to tick:

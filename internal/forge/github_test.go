@@ -99,6 +99,10 @@ func TestGitHubPersonalToken(t *testing.T) {
 		"ghp_abc":          {true, false},
 		"ghu_abc":          {false, false}, // GitHub App user token from sign-in
 		"gho_abc":          {false, false},
+		// A classic token from before prefixes, and anything else unknown,
+		// counts as a personal token that can write.
+		"0123456789abcdef0123456789abcdef01234567": {true, false},
+		"ghs_abc": {true, false},
 	} {
 		personal, readOnly, err := g.PersonalToken(context.Background(), tok)
 		if err != nil || personal != want[0] || readOnly != want[1] {
