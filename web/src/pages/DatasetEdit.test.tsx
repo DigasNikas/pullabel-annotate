@@ -209,7 +209,7 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
         project_ids: [42],
         merged_after: "2026-01-01",
         merged_before: "2026-04-01",
-        target_branch: "main",
+        target_branch_filter: true,
         sampling: "random",
         requested: 240,
         found: 1180,
@@ -235,7 +235,7 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
   await waitFor(() => expect(section.textContent).toMatch(/from acme\/api/));
   await waitFor(() => expect(section.textContent).toMatch(/Added @uma as a rater/));
   expect(section.textContent).toMatch(/merged 2026-01-01 to 2026-04-01/);
-  expect(section.textContent).toMatch(/target branch main/);
+  expect(section.textContent).toMatch(/one target branch/);
   expect(section.textContent).toMatch(/random sample of 240 out of 1180 found/);
   expect(section.textContent).toMatch(/Retired the label unsure/);
   expect(section.textContent).toMatch(/Added @uma as a rater/);

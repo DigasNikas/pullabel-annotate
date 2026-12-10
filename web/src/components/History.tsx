@@ -136,7 +136,9 @@ function describe(e: HistoryEntry, names: Names, t: Terms): [string, string?] {
       if (after && before) how.push(`merged ${after} to ${before}`);
       else if (after) how.push(`merged since ${after}`);
       else if (before) how.push(`merged before ${before}`);
-      if (str(d.target_branch)) how.push(`target branch ${str(d.target_branch)}`);
+      // Newer entries say only that a branch was picked; older ones named it.
+      if (d.target_branch_filter === true) how.push("one target branch");
+      else if (str(d.target_branch)) how.push(`target branch ${str(d.target_branch)}`);
       if (d.sampling === "random") how.push(`random sample of ${d.requested} out of ${d.found} found`);
       if (d.sampling === "all" && d.found !== undefined) how.push(`all ${d.found} found`);
       if (d.sampling === "manual") how.push(d.found !== undefined ? `picked by hand out of ${d.found} found` : "picked by hand");

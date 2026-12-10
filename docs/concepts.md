@@ -28,7 +28,7 @@ Pullabel doesn't define teams. It uses the forge's groups, or organizations and 
 
 The owner or an admin can delete a dataset from its edit page, after typing its name. That removes its MRs, answers and history for good, so export first; the server log records who deleted it.
 
-The owner and admins also see **progress** (who's finished, which MRs have no labels yet or were often skipped, counts only, never answers) and a dataset's **history** (who changed what, and which searches added MRs).
+The owner and admins also see **progress** (who's finished, which MRs have no labels yet or were often skipped, counts only, never answers) and a dataset's **history** (who changed what, and which searches added MRs: projects, merge dates and sampling, but not branch names, which Pullabel never stores).
 
 ## What's stored
 

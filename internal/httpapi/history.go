@@ -113,10 +113,22 @@ func (in *searchInput) detail() (map[string]any, bool) {
 	if len(in.ProjectIDs) > 0 {
 		d["project_ids"] = in.ProjectIDs
 	}
-	for k, v := range map[string]string{"merged_after": in.MergedAfter, "merged_before": in.MergedBefore, "target_branch": in.TargetBranch, "sampling": in.Sampling} {
-		if v != "" {
-			d[k] = v
+	// Dates are kept as dates. The branch isn't kept, only that there was
+	// one: branch names are never stored (schema.sql).
+	for k, v := range map[string]string{"merged_after": in.MergedAfter, "merged_before": in.MergedBefore} {
+		if v == "" {
+			continue
 		}
+		if _, err := time.Parse(time.DateOnly, v); err != nil {
+			return nil, false
+		}
+		d[k] = v
+	}
+	if in.TargetBranch != "" {
+		d["target_branch_filter"] = true
+	}
+	if in.Sampling != "" {
+		d["sampling"] = in.Sampling
 	}
 	for k, v := range map[string]*int{"requested": in.Requested, "found": in.Found, "without_sha": in.WithoutSHA, "part": in.Part, "parts": in.Parts} {
 		if v == nil {

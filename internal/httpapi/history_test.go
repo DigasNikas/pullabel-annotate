@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -55,7 +57,7 @@ func TestDatasetHistoryTellsTheStory(t *testing.T) {
 		t.Errorf("actor = %v at %q", h[0].By, h[0].At)
 	}
 	added := h[0].Detail
-	if added["added"] != float64(2) || added["found"] != float64(180) || added["target_branch"] != "main" || added["sampling"] != "random" {
+	if added["added"] != float64(2) || added["found"] != float64(180) || added["target_branch_filter"] != true || added["target_branch"] != nil || added["sampling"] != "random" {
 		t.Errorf("mrs_added = %v", added)
 	}
 	if r := h[6].Detail; fmt.Sprint(r["added"]) != "[43]" || fmt.Sprint(r["removed"]) != "[]" {
@@ -113,5 +115,37 @@ func TestAddItemsRejectsABadSearch(t *testing.T) {
 	}
 	if got := len(history(t, owner, d.ID)); got != 1 {
 		t.Errorf("rejected imports left history entries: %d", got)
+	}
+}
+
+// The history keeps no branch names (schema.sql: never store them) and no
+// free text: only that a branch filter was used, and dates as dates.
+func TestAddItemsHistoryHasNoBranchOrFreeText(t *testing.T) {
+	_, st, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	add := func(iid int64, search map[string]any) int {
+		return owner.json("POST", "/api/datasets/"+d.ID+"/items", map[string]any{"items": []any{ref(iid)}, "search": search}, nil)
+	}
+	if code := add(1, map[string]any{"target_branch": "Fix CVE in auth", "merged_after": "2026-01-01"}); code != 200 {
+		t.Fatalf("add %d", code)
+	}
+	evs, err := st.ListEvents(context.Background(), d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range evs {
+		if strings.Contains(fmt.Sprint(e.Detail), "CVE") {
+			t.Errorf("event %s stores the branch name: %v", e.Kind, e.Detail)
+		}
+	}
+	for _, bad := range []map[string]any{
+		{"merged_after": "Fix CVE in auth"},
+		{"merged_before": "2026-13-01"},
+		{"merged_after": "2026-01-01T00:00:00Z"},
+	} {
+		if code := add(2, bad); code != 400 {
+			t.Errorf("search %v: %d, want 400", bad, code)
+		}
 	}
 }
