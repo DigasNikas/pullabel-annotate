@@ -10,18 +10,18 @@ It's one half of Pullabel: Annotate builds the dataset, and [Pullabel Classify](
 
 ## What it looks like
 
-A rater labels one merged pull request at a time: the description and the diff as the forge shows them, and the labels at the bottom (keys `1`, `2`, `3`). The line above the labels fills as they go.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/label-dark.png">
-  <img alt="The label page: a merged pull request's title and description, with the labels low, medium and high at the bottom" src="docs/images/label-light.png">
-</picture>
-
-The owner builds a dataset by searching the repositories for merged pull requests, narrowing what was found (here, leaving out a bot and keeping only ones with a description), and taking all of them or a sample.
+An owner builds a dataset by searching the repositories for merged pull requests, narrowing what was found (here, leaving out a bot and keeping only ones with a description), and taking all of them or a sample.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/find-dark.png">
   <img alt="Adding pull requests to a dataset: search by merge date and branch, narrow the results by title, description, comments, size and author, then sample" src="docs/images/find-light.png">
+</picture>
+
+Each rater then labels one merged pull request at a time: the description and the diff as the forge shows them, and the labels at the bottom (keys `1`, `2`, `3`). The line above the labels fills as they go.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/label-dark.png">
+  <img alt="The label page: a merged pull request's title and description, with the labels low, medium and high at the bottom" src="docs/images/label-light.png">
 </picture>
 
 Everyone sees their datasets and how far they've got.
