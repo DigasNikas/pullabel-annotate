@@ -22,6 +22,13 @@ func (s *server) forgeSignInRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/forge/device", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		code, err := d.Start(r.Context())
+		var refused forge.ErrOAuth
+		if errors.As(err, &refused) {
+			// GitHub refused, e.g. device_flow_disabled: the page says what to fix.
+			slog.Error("forge sign-in: GitHub refused a device code", "err", err)
+			httpx.WriteError(w, http.StatusBadRequest, refused.Code)
+			return
+		}
 		if err != nil {
 			slog.Error("forge sign-in: device code failed", "err", err)
 			httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")

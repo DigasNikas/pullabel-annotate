@@ -22,6 +22,8 @@ export function explainSignInError(err: unknown, forge: string = "gitlab"): stri
           : "Your GitLab account isn't in a group allowed to use this Pullabel.";
     }
   }
+  if (err instanceof ApiError && err.code === "device_flow_disabled")
+    return "This Pullabel's GitHub App can't sign people in yet: whoever runs Pullabel needs to tick Enable Device Flow in the app's settings on GitHub.";
   if (err instanceof ApiError && err.code === "sign_in_refused")
     return `${name} refused the sign-in, often because it took too long. Try again.`;
   if (err instanceof ApiError && err.code === "forge_unavailable")

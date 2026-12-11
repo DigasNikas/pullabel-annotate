@@ -97,3 +97,17 @@ func TestForgeDeviceSignInOnlyOnGitHub(t *testing.T) {
 		t.Fatalf("status %d", code)
 	}
 }
+
+// A GitHub App without device flow is refused with its reason, which the
+// sign-in page turns into what to fix.
+func TestForgeDeviceSignInRefused(t *testing.T) {
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"error":"device_flow_disabled","error_description":"Device Flow must be explicitly enabled for this App"}`))
+	}))
+	defer gh.Close()
+	ts := githubServer(t, gh.URL)
+	code, body, _ := post(t, ts.URL+"/api/forge/device", `{}`)
+	if code != 400 || !strings.Contains(body, `"device_flow_disabled"`) {
+		t.Fatalf("start: %d %s", code, body)
+	}
+}

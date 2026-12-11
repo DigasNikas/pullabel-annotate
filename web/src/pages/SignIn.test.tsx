@@ -157,3 +157,14 @@ test("on Forgejo, a token that can write is explained, and no app sign-in is off
   await user.click(screen.getByRole("button", { name: "Sign in with token" }));
   expect(await screen.findByText(/personal access token with read access only/)).toBeTruthy();
 });
+
+test("on GitHub, an app without device flow says what to fix", async () => {
+  cfg = { forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: false };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ error: "device_flow_disabled" }, 400)),
+  );
+  show();
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with GitHub" }));
+  expect(await screen.findByText(/Enable Device Flow/)).toBeTruthy();
+});
