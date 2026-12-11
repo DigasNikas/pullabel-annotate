@@ -36,10 +36,10 @@ checksum:
 #     --certificate-identity-regexp '^https://github.com/DigasNikas/pullabel-annotate/' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
 signs:
-  - cmd: cosign
+  - cmd: ./.github/sign-blob.sh
     artifacts: checksum
     signature: "${artifact}.sigstore.json"
-    args: ["sign-blob", "--yes", "--bundle=${signature}", "${artifact}"]
+    args: ["${signature}", "${artifact}"]
 
 nfpms:
   - package_name: pullabel
@@ -78,6 +78,8 @@ homebrew_casks:
           end
 
 release:
+  # A rerun of a release that failed partway replaces what it already uploaded.
+  replace_existing_artifacts: true
   extra_files:
     - glob: .cache/release/docker-compose.yml
     # GitHub renames release files that start with a dot (.env.example
