@@ -62,6 +62,9 @@ func (s *server) changeEvents(u auth.User, before, after store.Dataset) []store.
 	if added, removed := diff(before.Members, after.Members); len(added)+len(removed) > 0 {
 		evs = append(evs, s.event(u, "raters_changed", map[string]any{"added": added, "removed": removed}))
 	}
+	if !slices.Equal(before.HiddenParts, after.HiddenParts) {
+		evs = append(evs, s.event(u, "view_changed", map[string]any{"hidden": after.HiddenParts}))
+	}
 	return evs
 }
 

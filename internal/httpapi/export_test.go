@@ -153,3 +153,18 @@ func TestExportWaitsForManagerWhoRates(t *testing.T) {
 		}
 	}
 }
+
+// What raters saw isn't part of the export.
+func TestExportLeavesOutWhatRatersSaw(t *testing.T) {
+	_, st, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"hidden": []string{"title"}}, nil)
+	ctx := context.Background()
+	st.AddItems(ctx, d.ID, []store.Item{{ProjectID: 42, MRIID: 7, MergeSHA: "a"}})
+	st.SetLabel(ctx, d.ID, 42, 7, 1, "low", time.Now())
+	body := readBody(t, owner.do("GET", "/api/datasets/"+d.ID+"/export", nil))
+	if body == "" || strings.Contains(body, "hidden") || strings.Contains(body, "title") {
+		t.Fatalf("export = %s", body)
+	}
+}

@@ -149,3 +149,22 @@ func TestAddItemsHistoryHasNoBranchOrFreeText(t *testing.T) {
 		}
 	}
 }
+
+// Changing what raters see is recorded; a PATCH that leaves it alone isn't.
+func TestHistoryRecordsViewChanges(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	path := "/api/datasets/" + d.ID
+	owner.json("PATCH", path, map[string]any{"hidden": []string{"discussions", "forge_links"}}, nil)
+	owner.json("PATCH", path, map[string]any{"name": "risk v2", "hidden": []string{"discussions", "forge_links"}}, nil)
+	h := history(t, owner, d.ID)
+	if h[0].Kind != "renamed" || h[1].Kind != "view_changed" || fmt.Sprint(h[1].Detail["hidden"]) != "[discussions forge_links]" {
+		t.Fatalf("history = %+v", h[:2])
+	}
+	for _, e := range h[2:] {
+		if e.Kind == "view_changed" {
+			t.Errorf("unexpected %+v", e)
+		}
+	}
+}

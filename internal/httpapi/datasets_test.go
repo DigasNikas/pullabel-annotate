@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -331,5 +332,49 @@ func TestDatasetCanRate(t *testing.T) {
 	owner.json("GET", "/api/datasets", nil, &list)
 	if len(list) != 1 || list[0].CanRate {
 		t.Fatalf("list for unlisted owner: %+v", list)
+	}
+}
+
+// The owner picks which parts of an MR raters see; everything by default.
+func TestDatasetHidden(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	rater := login(200, "uma", nil, false)
+	in := validInput()
+	in["hidden"] = []string{"title"}
+	var d struct {
+		ID     string   `json:"id"`
+		Hidden []string `json:"hidden"`
+	}
+	if code := owner.json("POST", "/api/datasets", in, &d); code != 201 || fmt.Sprint(d.Hidden) != "[title]" {
+		t.Fatalf("create: %d %v", code, d.Hidden)
+	}
+	path := "/api/datasets/" + d.ID
+	var got struct {
+		Hidden []string `json:"hidden"`
+	}
+	if rater.json("GET", path, nil, &got); fmt.Sprint(got.Hidden) != "[title]" {
+		t.Errorf("rater sees hidden = %v", got.Hidden)
+	}
+	owner.json("PATCH", path, map[string]any{"name": "renamed"}, &got)
+	if fmt.Sprint(got.Hidden) != "[title]" {
+		t.Errorf("a PATCH without hidden changed it: %v", got.Hidden)
+	}
+	if code := owner.json("PATCH", path, map[string]any{"hidden": []string{}}, &got); code != 200 || got.Hidden == nil || len(got.Hidden) != 0 {
+		t.Errorf("clear: %d %#v", code, got.Hidden)
+	}
+	all := []string{"title", "author", "description", "changes", "commits", "discussions", "forge_links"}
+	for _, bad := range [][]string{{"diff"}, {"title", "title"}, all} {
+		if code := owner.json("PATCH", path, map[string]any{"hidden": bad}, nil); code != 400 {
+			t.Errorf("hidden %v: %d, want 400", bad, code)
+		}
+		in := validInput()
+		in["hidden"] = bad
+		if code := owner.json("POST", "/api/datasets", in, nil); code != 400 {
+			t.Errorf("create with hidden %v: %d, want 400", bad, code)
+		}
+	}
+	if code := owner.json("PATCH", path, map[string]any{"hidden": all[1:]}, &got); code != 200 || len(got.Hidden) != 6 {
+		t.Errorf("all but one: %d %v", code, got.Hidden)
 	}
 }

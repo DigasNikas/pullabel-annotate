@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -82,6 +83,7 @@ type datasetResponse struct {
 	CanManage        bool           `json:"can_manage"`
 	CanRate          bool           `json:"can_rate"`
 	CanExport        bool           `json:"can_export"`
+	Hidden           []string       `json:"hidden"`
 	Progress         store.Progress `json:"progress"`
 }
 
@@ -106,7 +108,7 @@ func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status i
 	httpx.WriteJSON(w, status, datasetResponse{
 		ID: d.ID, Name: d.Name,
 		SourceProjectIDs: d.SourceProjectIDs, OwnerID: d.OwnerID, Keys: keys, Members: members,
-		Role: roleFor(u, d), CanManage: canManage(u, d), CanRate: canRate(u, d), CanExport: export, Progress: p,
+		Role: roleFor(u, d), CanManage: canManage(u, d), CanRate: canRate(u, d), CanExport: export, Hidden: d.HiddenParts, Progress: p,
 	})
 }
 
@@ -172,6 +174,33 @@ type datasetInput struct {
 	Name             *string         `json:"name"`
 	SourceProjectIDs *[]int64        `json:"source_project_ids"`
 	Members          *[]store.Member `json:"members"`
+	Hidden           *[]string       `json:"hidden"`
+}
+
+// mrParts are the parts of an MR a dataset can hide from its raters, in the
+// order they're stored.
+var mrParts = []string{"title", "author", "description", "changes", "commits", "discussions", "forge_links"}
+
+// hiddenParts checks a list of parts to hide and returns it in mrParts
+// order: known parts, each once, and at least one part left to see.
+func hiddenParts(in []string) ([]string, bool) {
+	seen := map[string]bool{}
+	for _, p := range in {
+		if !slices.Contains(mrParts, p) || seen[p] {
+			return nil, false
+		}
+		seen[p] = true
+	}
+	if len(seen) == len(mrParts) {
+		return nil, false
+	}
+	out := []string{}
+	for _, p := range mrParts {
+		if seen[p] {
+			out = append(out, p)
+		}
+	}
+	return out, true
 }
 
 type createInput struct {
@@ -214,9 +243,11 @@ func (s *server) createDataset(w http.ResponseWriter, r *http.Request) {
 	if members == nil {
 		members = []store.Member{}
 	}
-	d, err := s.st.CreateDataset(r.Context(), d, s.event(u, "created", map[string]any{
-		"name": d.Name, "labels": labels, "project_ids": d.SourceProjectIDs, "raters": members,
-	}))
+	created := map[string]any{"name": d.Name, "labels": labels, "project_ids": d.SourceProjectIDs, "raters": members}
+	if len(d.HiddenParts) > 0 {
+		created["hidden"] = d.HiddenParts
+	}
+	d, err := s.st.CreateDataset(r.Context(), d, s.event(u, "created", created))
 	if err != nil {
 		internalError(w, err)
 		return
@@ -296,6 +327,13 @@ func applyInput(d *store.Dataset, in datasetInput) bool {
 		for i := range d.Members {
 			d.Members[i].Ref = strings.TrimSpace(d.Members[i].Ref)
 		}
+	}
+	if in.Hidden != nil {
+		hidden, ok := hiddenParts(*in.Hidden)
+		if !ok {
+			return false
+		}
+		d.HiddenParts = hidden
 	}
 	return true
 }
