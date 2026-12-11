@@ -260,8 +260,8 @@ export default function Label() {
         </div>
         <Link to={`/datasets/${id}/mine`}>Your labels</Link>
       </div>
-      {/* The MR: its header (with the link to GitLab) stays at the top while you read. */}
-      <section key={refKey(current)} className={`card mr${leaving ? " leaving" : ""}`} aria-busy={view.state === "loading"}>
+      {/* The MR: its title is the page's heading, and stays at the top (with the link to the forge) while you read. */}
+      <section key={refKey(current)} className={`mr${leaving ? " leaving" : ""}`} aria-busy={view.state === "loading"}>
         {view.state === "loading" && (
           <>
             <span className="sr-only">Loading from {t.name}…</span>

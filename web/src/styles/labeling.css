@@ -8,16 +8,15 @@
   margin-bottom: 4px;
 }
 
-/* The dataset is context; the MR below is what's being read, so the name
-   stays small and the MR starts high on the screen. */
+/* The dataset is context; the MR below is what's being read, so its name is
+   a quiet line under the back link and the MR's title is the heading. */
 .label-head h1 {
-  margin: 2px 0 14px;
-  font-size: 1.3rem;
-}
-
-.mr h2 {
-  font-size: 1.35rem;
-  margin-bottom: 6px;
+  margin: 4px 0 18px;
+  font-size: 1rem;
+  font-weight: 600;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  color: var(--muted);
 }
 
 .keys {
