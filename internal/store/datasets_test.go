@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -204,4 +205,54 @@ func TestListDatasetsWithProgress(t *testing.T) {
 			t.Errorf("a = %+v", progress[a.ID])
 		}
 	})
+}
+
+func TestDatasetHiddenParts(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		d, err := s.CreateDataset(ctx, Dataset{Name: "r", OwnerID: 1, HiddenParts: []string{"title", "forge_links"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.GetDataset(ctx, d.ID)
+		if err != nil || !reflect.DeepEqual(got.HiddenParts, []string{"title", "forge_links"}) {
+			t.Fatalf("hidden = %v, err %v", got.HiddenParts, err)
+		}
+		got.HiddenParts = []string{"commits"}
+		if err := s.UpdateDataset(ctx, got); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ = s.GetDataset(ctx, d.ID); !reflect.DeepEqual(got.HiddenParts, []string{"commits"}) {
+			t.Fatalf("after update hidden = %v", got.HiddenParts)
+		}
+		plain, err := s.CreateDataset(ctx, Dataset{Name: "p", OwnerID: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ = s.GetDataset(ctx, plain.ID); got.HiddenParts == nil || len(got.HiddenParts) != 0 {
+			t.Fatalf("default hidden = %#v, want []string{}", got.HiddenParts)
+		}
+	})
+}
+
+// Datasets from before the setting show raters everything.
+func TestHiddenPartsMigrationKeepsDatasets(t *testing.T) {
+	dsn := "sqlite://" + filepath.Join(t.TempDir(), "p.db")
+	old, err := openAt(ctx, dsn, len(migrations)-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.db.ExecContext(ctx, `INSERT INTO datasets (id, name, owner_id, source_project_ids, created_at)
+		VALUES ('d1', 'old', 1, '[]', '2026-12-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	s, err := Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got, err := s.GetDataset(ctx, "d1")
+	if err != nil || got.HiddenParts == nil || len(got.HiddenParts) != 0 {
+		t.Fatalf("hidden = %#v, err %v", got.HiddenParts, err)
+	}
 }

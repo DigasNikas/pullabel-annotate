@@ -48,12 +48,15 @@ var revisionsSQL string
 //go:embed session_hashes.sql
 var sessionHashesSQL string
 
+//go:embed hidden_parts.sql
+var hiddenPartsSQL string
+
 //go:embed instance.sql
 var instanceSQL string
 
 // migrations[i] takes the schema from version i to version i+1. Append new
 // steps; never edit a released one.
-var migrations = []string{schemaSQL, historySQL, skipTimesSQL, skipReasonsSQL, instanceSQL, revisionsSQL, sessionHashesSQL}
+var migrations = []string{schemaSQL, historySQL, skipTimesSQL, skipReasonsSQL, instanceSQL, revisionsSQL, sessionHashesSQL, hiddenPartsSQL}
 
 // migrationLockID is an arbitrary constant for pg_advisory_lock.
 const migrationLockID int64 = 0x70756c6c6162

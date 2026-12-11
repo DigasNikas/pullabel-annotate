@@ -102,3 +102,21 @@ func seedDataset(t *testing.T, s *Store, keys ...string) Dataset {
 func item(iid int64) Item {
 	return Item{ProjectID: 42, MRIID: iid, MergeSHA: "abcdef1", SampledBy: "random"}
 }
+
+// seedOldDataset writes a dataset by hand into a database opened at an
+// earlier schema version, whose datasets table lacks later columns.
+func seedOldDataset(t *testing.T, s *Store) Dataset {
+	t.Helper()
+	d := Dataset{ID: "old-dataset", Name: "risk", OwnerID: 1, SourceProjectIDs: []int64{42}}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO datasets (id, name, owner_id, source_project_ids, created_at)
+		VALUES ('old-dataset', 'risk', 1, '[42]', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	for i, k := range []string{"low", "medium", "high"} {
+		if _, err := s.db.ExecContext(ctx, "INSERT INTO label_keys (dataset_id, key, retired, position) VALUES ('old-dataset', ?, 0, ?)", k, i); err != nil {
+			t.Fatal(err)
+		}
+		d.Keys = append(d.Keys, Key{Key: k})
+	}
+	return d
+}

@@ -97,7 +97,7 @@ func TestSessionIDStoredHashed(t *testing.T) {
 // Sessions from before hashing are dropped: their rows hold raw IDs.
 func TestHashingMigrationSignsEveryoneOut(t *testing.T) {
 	dsn := "sqlite://" + filepath.Join(t.TempDir(), "p.db")
-	old, err := openAt(ctx, dsn, len(migrations)-1)
+	old, err := openAt(ctx, dsn, 6) // just before session hashes
 	must(t, err)
 	must(t, old.CreateSession(ctx, Session{ID: "raw", UserID: 1, ExpiresAt: t0.Add(time.Hour)}))
 	old.Close()
