@@ -73,25 +73,191 @@
   font-size: 0.85rem;
 }
 
+/* Descriptions and comments read the way they do on the forge: code as
+   pills, sections under a rule, tables with cells, the forge's callouts.
+   Familiar reading keeps raters on the change, not on the page. */
 .markdown {
+  --callout-note: var(--accent);
+  --callout-tip: #1a7f37;
+  --callout-important: #8250df;
+  --callout-warning: #9a6700;
+  --callout-caution: var(--error);
   line-height: 1.6;
-  max-width: 80ch;
+  max-width: 104ch;
+  overflow-wrap: break-word;
 }
 
-.markdown pre {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  padding: 10px 12px;
-  overflow-x: auto;
+@media (prefers-color-scheme: dark) {
+  .markdown {
+    --callout-tip: #3fb950;
+    --callout-important: #a371f7;
+    --callout-warning: #d29922;
+  }
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown pre,
+.markdown table,
+.markdown blockquote {
+  margin: 0 0 14px;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  margin: 26px 0 12px;
+  line-height: 1.25;
+  font-weight: 650;
+}
+
+.markdown h1,
+.markdown h2 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--line);
+}
+
+.markdown h1 {
+  font-size: 1.5em;
+}
+
+.markdown h2 {
+  font-size: 1.28em;
+}
+
+.markdown h3 {
+  font-size: 1.1em;
+}
+
+.markdown h4 {
+  font-size: 1em;
 }
 
 .markdown code {
-  font-size: 0.9em;
+  padding: 0.15em 0.4em;
+  border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  font-family: var(--mono);
+  font-size: 0.85em;
+}
+
+.markdown pre {
+  padding: 12px 14px;
+  border-radius: var(--r-container);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  overflow-x: auto;
+  line-height: 1.45;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+  font-size: 0.86em;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 2em;
+}
+
+.markdown li + li {
+  margin-top: 0.25em;
+}
+
+.markdown li > ul,
+.markdown li > ol {
+  margin: 0.25em 0 0;
+}
+
+.markdown .contains-task-list {
+  padding-left: 1.2em;
+}
+
+.markdown .task-list-item {
+  list-style: none;
+}
+
+.markdown .task-list-item input {
+  margin: 0 0.4em 0 -1.2em;
+  vertical-align: -0.1em;
+}
+
+.markdown blockquote {
+  padding: 0 1em;
+  border-left: 3px solid var(--line-strong);
+  color: var(--muted);
+}
+
+.markdown blockquote > :last-child {
+  margin-bottom: 0;
 }
 
 .markdown table {
-  width: auto;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+}
+
+.markdown th,
+.markdown td {
+  padding: 6px 13px;
+  border: 1px solid var(--line);
+}
+
+.markdown th {
+  font-size: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+}
+
+.markdown tr:nth-child(2n) td {
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
+}
+
+.markdown hr {
+  height: 2px;
+  margin: 22px 0;
+  border: 0;
+  background: var(--line);
+}
+
+/* GitHub's > [!NOTE] callouts, coloured by kind. */
+.markdown .markdown-alert {
+  --callout: var(--callout-note);
+  padding: 6px 14px;
+  border-left: 3px solid var(--callout);
+  color: inherit;
+}
+
+.markdown .markdown-alert.tip {
+  --callout: var(--callout-tip);
+}
+
+.markdown .markdown-alert.important {
+  --callout: var(--callout-important);
+}
+
+.markdown .markdown-alert.warning {
+  --callout: var(--callout-warning);
+}
+
+.markdown .markdown-alert.caution {
+  --callout: var(--callout-caution);
+}
+
+.markdown .markdown-alert-title {
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--callout);
 }
 
 .changes {
