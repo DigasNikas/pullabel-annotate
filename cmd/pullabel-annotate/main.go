@@ -55,6 +55,8 @@ Usage:
 
 Settings are described at
 https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/configuration.md
+Setting it up through an AI agent:
+https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/agents.md
 `
 
 func main() {

@@ -22,7 +22,7 @@ type appField struct {
 type appSpec struct {
 	Forge  string     `json:"forge"`
 	NoApp  bool       `json:"no_app,omitempty"`
-	Kind   string     `json:"kind,omitempty"` // what the forge calls it
+	Kind   string     `json:"kind,omitempty"` // what the forge calls it, with its article
 	Page   string     `json:"page,omitempty"`
 	Fields []appField `json:"fields,omitempty"`
 	Note   string     `json:"note,omitempty"` // what to do after, or instead
@@ -44,7 +44,7 @@ func forgeApp(forge, forgeURL, publicURL string) appSpec {
 	switch forge {
 	case "github":
 		return appSpec{
-			Forge: forge, Kind: "GitHub App", Page: forgeURL + "/settings/apps/new",
+			Forge: forge, Kind: "a GitHub App", Page: forgeURL + "/settings/apps/new",
 			Fields: []appField{
 				{"GitHub App name", "Pullabel Annotate (any name not taken on GitHub)"},
 				{"Homepage URL", public},
@@ -57,7 +57,7 @@ func forgeApp(forge, forgeURL, publicURL string) appSpec {
 		}
 	case "gitea":
 		return appSpec{
-			Forge: forge, Kind: "OAuth2 application", Page: forgeURL + "/user/settings/applications",
+			Forge: forge, Kind: "an OAuth2 application", Page: forgeURL + "/user/settings/applications",
 			Fields: []appField{
 				{"Application name", "Pullabel Annotate"},
 				{"Redirect URIs", callback},
@@ -73,7 +73,7 @@ func forgeApp(forge, forgeURL, publicURL string) appSpec {
 		}
 	}
 	return appSpec{
-		Forge: "gitlab", Kind: "OAuth application", Page: forgeURL + "/-/user_settings/applications",
+		Forge: "gitlab", Kind: "an OAuth application", Page: forgeURL + "/-/user_settings/applications",
 		Fields: []appField{
 			{"Name", "Pullabel Annotate"},
 			{"Redirect URI", callback},
@@ -91,7 +91,7 @@ func (s appSpec) text() string {
 		b.WriteString(s.Note + "\n")
 		return b.String()
 	}
-	fmt.Fprintf(&b, "Create a %s at %s with:\n", s.Kind, s.Page)
+	fmt.Fprintf(&b, "Create %s at %s with:\n", s.Kind, s.Page)
 	for _, f := range s.Fields {
 		fmt.Fprintf(&b, "  %s: %s\n", f.Name, f.Value)
 	}

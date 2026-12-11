@@ -10,15 +10,18 @@ import (
 	"testing"
 )
 
-// A fake GitLab: its API answers, and its authorize page sends a known
-// client on to sign in and refuses an unknown one.
+// A fake GitLab: its API answers, and its token endpoint refuses a made-up
+// code with invalid_grant for a known client, invalid_client otherwise (as
+// GitLab does: its authorize page sends everyone to sign in first).
 func fakeGitLab(t *testing.T, clientID string) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/oauth/authorize" && r.URL.Query().Get("client_id") == clientID:
-			http.Redirect(w, r, "/users/sign_in", http.StatusFound)
-		case r.URL.Path == "/oauth/authorize":
+		case r.URL.Path == "/oauth/token" && r.FormValue("client_id") == clientID:
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(`{"error":"invalid_grant"}`))
+		case r.URL.Path == "/oauth/token":
 			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error":"invalid_client","error_description":"Client authentication failed due to unknown client"}`))
 		default:
 			w.WriteHeader(http.StatusUnauthorized) // the API, without a token
 		}

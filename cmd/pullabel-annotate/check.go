@@ -142,33 +142,39 @@ func checkApp(client *http.Client, cfg config.Config) checkResult {
 			return checkResult{"app", "ok", "the GitHub App " + cfg.ForgeClientID + " signs people in with device flow"}
 		case errors.As(err, &refused) && refused.Code == "device_flow_disabled":
 			return checkResult{"app", "fail", "the GitHub App " + cfg.ForgeClientID + " needs Enable Device Flow ticked"}
+		case err != nil && strings.Contains(err.Error(), "status 404"):
+			return checkResult{"app", "fail", "GitHub doesn't know client ID " + cfg.ForgeClientID + ": copy the Client ID from the GitHub App's page"}
 		default:
 			return checkResult{"app", "fail", fmt.Sprintf("GitHub refused client ID %s: %v", cfg.ForgeClientID, err)}
 		}
 	case "gitlab", "gitea", "forgejo":
-		path := "/oauth/authorize"
+		// The authorize page sends everyone to sign in first, known app or
+		// not. The token endpoint answers without signing in: a made-up code
+		// is refused as invalid_grant for an app it knows, invalid_client
+		// for one it doesn't (or one made confidential).
+		path := "/oauth/token"
 		if cfg.Forge != "gitlab" {
-			path = "/login/oauth/authorize"
+			path = "/login/oauth/access_token"
 		}
-		q := url.Values{
-			"client_id": {cfg.ForgeClientID}, "redirect_uri": {callback}, "response_type": {"code"},
-			"state": {"check"}, "code_challenge": {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}, "code_challenge_method": {"S256"},
+		form := url.Values{
+			"client_id": {cfg.ForgeClientID}, "grant_type": {"authorization_code"}, "code": {"pullabel-check"},
+			"redirect_uri": {callback}, "code_verifier": {"pullabel-check-pullabel-check-pullabel-check-pullabel-check"},
 		}
-		if cfg.Forge == "gitlab" {
-			q.Set("scope", "read_api")
-		}
-		res, err := client.Get(cfg.ForgeURL + path + "?" + q.Encode())
+		res, err := client.PostForm(cfg.ForgeURL+path, form)
 		if err != nil {
 			return checkResult{"app", "fail", fmt.Sprintf("couldn't ask the forge about the app: %v", err)}
 		}
-		res.Body.Close()
+		defer res.Body.Close()
+		var answer struct {
+			Error string `json:"error"`
+		}
+		json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&answer)
 		switch {
-		case res.StatusCode >= 300 && res.StatusCode < 400:
+		case answer.Error == "invalid_client":
+			return checkResult{"app", "fail", "the forge doesn't accept client ID " + cfg.ForgeClientID +
+				": check it's the application's ID, and that the application isn't confidential"}
+		case res.StatusCode >= 400 && res.StatusCode < 500 && answer.Error != "":
 			return checkResult{"app", "ok", "the forge knows client ID " + cfg.ForgeClientID}
-		case res.StatusCode == http.StatusUnauthorized:
-			return checkResult{"app", "fail", "the forge doesn't know client ID " + cfg.ForgeClientID + ": copy the application's ID again"}
-		case res.StatusCode == http.StatusBadRequest:
-			return checkResult{"app", "fail", "the forge refused the app's redirect: its redirect URI must be " + callback}
 		}
 		return checkResult{"app", "skip", fmt.Sprintf("couldn't tell whether the forge knows client ID %s (it answered %s)", cfg.ForgeClientID, res.Status)}
 	}
