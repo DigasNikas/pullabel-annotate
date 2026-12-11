@@ -207,32 +207,24 @@ main:has(.dataset-page) {
   opacity: 0.55;
 }
 
-/* Advanced: a quiet row that opens onto settings most datasets leave alone.
-   Closed, it says in one line what raters see. */
-.dataset-page .sheet-advanced {
-  border-top: 1px solid var(--line);
-}
-
-.dataset-page .sheet-advanced > summary {
-  display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  gap: 40px;
-  align-items: baseline;
-  padding: 18px 0;
+/* A disclosure: a quiet line that opens onto settings most people leave
+   alone. Closed, it says in a few words where they stand. Used by Advanced
+   (a row of the sheet) and by Narrow them down (inside the MR finder). */
+.dataset-page .disclosure > summary {
   cursor: pointer;
   list-style: none;
 }
 
-.dataset-page .sheet-advanced > summary::-webkit-details-marker {
+.dataset-page .disclosure > summary::-webkit-details-marker {
   display: none;
 }
 
-.dataset-page .advanced-title {
+.dataset-page .disclosure-title {
   font-weight: 600;
   font-stretch: 112%;
 }
 
-.dataset-page .advanced-title::before {
+.dataset-page .disclosure-title::before {
   content: "";
   display: inline-block;
   width: 6px;
@@ -245,71 +237,109 @@ main:has(.dataset-page) {
   transition: transform 0.15s ease;
 }
 
-.dataset-page .sheet-advanced[open] .advanced-title::before {
+.dataset-page .disclosure[open] .disclosure-title::before {
   transform: rotate(45deg);
 }
 
-.dataset-page .advanced-state {
+.dataset-page .disclosure-state {
   font-size: 0.88rem;
   color: var(--muted);
 }
 
-.dataset-page .sheet-advanced[open] .advanced-state {
+.dataset-page .disclosure[open] .disclosure-state {
   visibility: hidden;
+}
+
+/* Advanced is a row of the sheet: its title in the left column. */
+.dataset-page .sheet-advanced {
+  border-top: 1px solid var(--line);
+}
+
+.dataset-page .sheet-advanced > summary {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 40px;
+  align-items: baseline;
+  padding: 18px 0;
 }
 
 .dataset-page .sheet-advanced > .sheet-row {
   border-top-style: dashed;
 }
 
-/* Parts raters see, grouped as on the label page. An unticked part is
-   struck through, like a retired label. */
-.dataset-page .rater-view {
+/* Options in groups: a tick, its name, and a line on what it means. An
+   unticked option is struck through, like a retired label. */
+.dataset-page .option-groups {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 0 20px;
   align-items: start;
 }
 
-.dataset-page .rater-view fieldset {
+.dataset-page .option-groups fieldset {
   margin: 0;
 }
 
-.dataset-page .rater-view legend {
+.dataset-page .option-groups legend {
   padding: 0 6px;
   font-size: 0.86rem;
   color: var(--muted);
 }
 
-.dataset-page .rater-view label {
+.dataset-page .option {
   display: grid;
   grid-template-columns: auto 1fr;
   column-gap: 10px;
   margin: 10px 0;
+  font-weight: 400;
   cursor: pointer;
 }
 
-.dataset-page .rater-view input {
+.dataset-page .option > input[type="checkbox"] {
   grid-row: span 2;
   margin-top: 4px;
 }
 
-.dataset-page .rater-view .part-name {
+.dataset-page .option-name {
+  margin: 0;
   font-weight: 500;
+  cursor: pointer;
 }
 
-.dataset-page .rater-view .part-where {
+.dataset-page .option-hint {
   font-size: 0.84rem;
   color: var(--muted);
 }
 
-.dataset-page .rater-view label.off .part-name {
+.dataset-page .option.off .option-name {
   color: var(--muted);
   text-decoration: line-through;
 }
 
-.dataset-page .rater-view input:disabled {
+.dataset-page .option input:disabled {
   cursor: not-allowed;
+}
+
+/* An option that takes a value rather than a tick. */
+.dataset-page .option-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 10px 0 4px;
+}
+
+.dataset-page .option-field input:not([type]),
+.dataset-page .option-field input[type="text"] {
+  flex: 1;
+  min-width: 10ch;
+}
+
+.dataset-page .option input[type="number"],
+.dataset-page .option-field input[type="number"] {
+  width: 5.5em;
+  min-height: 28px;
+  padding: 2px 6px;
 }
 
 @media (max-width: 860px) {
@@ -320,7 +350,7 @@ main:has(.dataset-page) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dataset-page .advanced-title::before {
+  .dataset-page .disclosure-title::before {
     transition: none;
   }
 }

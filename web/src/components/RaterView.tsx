@@ -51,10 +51,10 @@ export function RaterView({ hidden, onChange }: { hidden: Part[]; onChange: (h: 
   const toggle = (p: Part, show: boolean) => onChange(PARTS.filter((x) => (x === p ? !show : hidden.includes(x))));
 
   return (
-    <details className="sheet-advanced" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details className="disclosure sheet-advanced" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <span className="advanced-title">Advanced</span>
-        <span className="advanced-state">{hiddenSummary(hidden, t.name)}</span>
+        <span className="disclosure-title">Advanced</span>
+        <span className="disclosure-state">{hiddenSummary(hidden, t.name)}</span>
       </summary>
       <section className="sheet-row" aria-label="What raters see">
         <header className="sheet-head">
@@ -64,14 +64,14 @@ export function RaterView({ hidden, onChange }: { hidden: Part[]; onChange: (h: 
             everything.
           </p>
         </header>
-        <div className="sheet-body rater-view">
+        <div className="sheet-body option-groups">
           {GROUPS.map((g) => (
             <fieldset key={g.legend}>
               <legend>{g.legend}</legend>
               {g.parts.map((p) => {
                 const on = !hidden.includes(p);
                 return (
-                  <label key={p} className={on ? undefined : "off"}>
+                  <label key={p} className={on ? "option" : "option off"}>
                     <input
                       type="checkbox"
                       checked={on}
@@ -79,8 +79,8 @@ export function RaterView({ hidden, onChange }: { hidden: Part[]; onChange: (h: 
                       title={on && shown === 1 ? "Raters need something to look at" : undefined}
                       onChange={(e) => toggle(p, e.target.checked)}
                     />
-                    <span className="part-name">{text[p].name}</span>
-                    <span className="part-where">{text[p].where}</span>
+                    <span className="option-name">{text[p].name}</span>
+                    <span className="option-hint">{text[p].where}</span>
                   </label>
                 );
               })}

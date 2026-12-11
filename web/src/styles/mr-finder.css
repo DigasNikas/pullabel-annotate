@@ -22,79 +22,34 @@ section.mrs {
   border-top: 1px solid var(--line);
 }
 
-/* Narrowing the found MRs before sampling: title words, ticks, a size range
-   and the authors, then how many match. */
-.mr-finder .finder-narrow {
+/* Narrowing the found MRs: a disclosure inside step 2, its options grouped
+   like Advanced's, and how many match below them. */
+.dataset-page .finder-narrow {
   margin: 14px 0 18px;
-  padding: 10px 16px 6px;
+  padding: 2px 0 6px;
+  border-top: 1px dashed var(--line);
+  border-bottom: 1px dashed var(--line);
 }
 
-.mr-finder .finder-narrow legend {
-  padding: 0 6px;
-  font-weight: 600;
-}
-
-.mr-finder .finder-narrow label {
-  margin: 0;
-  font-weight: 400;
-}
-
-.mr-finder .narrow-title > label {
-  margin: 8px 0 6px;
-  font-weight: 500;
-}
-
-.mr-finder .narrow-title .row {
-  flex-wrap: nowrap;
-}
-
-.mr-finder .narrow-title input {
-  flex: 1;
-  min-width: 0;
-}
-
-.mr-finder .narrow-title p {
-  margin: 4px 0 0;
-}
-
-.mr-finder .narrow-checks {
+.dataset-page .finder-narrow > summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 22px;
-  margin: 14px 0 4px;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 12px 0;
 }
 
-.mr-finder .check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mr-finder .check input[type="number"] {
-  width: 5.5em;
-  min-height: 30px;
-  padding: 3px 6px;
-}
-
-.mr-finder .narrow-authors p {
-  margin: 12px 0 4px;
-  font-weight: 500;
-}
-
-.mr-finder .narrow-authors ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 2px 16px;
-  max-height: 180px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.mr-finder .narrow-count {
-  margin: 12px 0 6px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--line);
+.dataset-page .finder-narrow .narrow-count {
+  margin: 10px 0 6px;
   font-variant-numeric: tabular-nums;
+}
+
+.dataset-page .finder-narrow .narrow-authors {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+/* Files changed: the name on its own line, then the range. */
+.dataset-page .finder-narrow .option-field.files .option-name {
+  flex-basis: 100%;
 }

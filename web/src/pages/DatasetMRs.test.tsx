@@ -354,7 +354,7 @@ test("filters narrow the found MRs, and sampling takes from what's left", async 
   await user.type(screen.getByLabelText("Title"), "revert");
   expect(screen.getByText("3 of 4 match.")).toBeTruthy();
   await user.click(screen.getByRole("checkbox", { name: /dependabot\[bot\] \(1\)/ }));
-  await user.click(screen.getByRole("checkbox", { name: "Has a description" }));
+  await user.click(screen.getByRole("checkbox", { name: /Has a description/ }));
   expect(screen.getByText("1 of 4 match.")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByText("home");
