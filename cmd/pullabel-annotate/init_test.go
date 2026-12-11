@@ -15,7 +15,7 @@ import (
 func answers(t *testing.T, dir string, compose, force bool, lines ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := runInit(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, initOptions{dir: dir, compose: compose, force: force, version: "1.2.3", command: "pullabel"})
+	err := runInit(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, initOptions{dir: dir, compose: compose, force: force, version: "1.2.3", command: "pullabel-annotate"})
 	return out.String(), err
 }
 
@@ -52,7 +52,7 @@ func TestInitLocalGitLabWithTokens(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "docker-compose.yml")); err == nil {
 		t.Error("compose file written without --compose")
 	}
-	for _, s := range []string{"read_api", "Then run: pullabel", "http://localhost:8080"} {
+	for _, s := range []string{"read_api", "Then run: pullabel-annotate", "http://localhost:8080"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("output lacks %q:\n%s", s, out)
 		}
@@ -169,7 +169,7 @@ func TestComposeTemplateMatchesRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(root) != composeTemplate {
-		t.Fatal("cmd/pullabel/compose.yml and docker-compose.yml differ: keep them the same")
+		t.Fatal("cmd/pullabel-annotate/compose.yml and docker-compose.yml differ: keep them the same")
 	}
 }
 

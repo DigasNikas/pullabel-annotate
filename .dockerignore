@@ -6,7 +6,7 @@
 docs
 deploy
 dev
-pullabel
+pullabel-annotate
 web/node_modules
 web/*.tsbuildinfo
 internal/webui/dist/*

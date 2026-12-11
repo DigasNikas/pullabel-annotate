@@ -19,7 +19,7 @@ Pullabel stores datasets, label keys, the MRs in each dataset (project ID, MR nu
 Each forge (kind and URL) is a tenant with its own database. On first start, Pullabel records the forge in the database, and from then on it refuses to start against a database that belongs to another one:
 
 ```
-pullabel: database: database belongs to another forge (gitlab https://gitlab.com), configuration says github https://github.com; give each forge its own DATABASE_URL
+pullabel-annotate: database: database belongs to another forge (gitlab https://gitlab.com), configuration says github https://github.com; give each forge its own DATABASE_URL
 ```
 
 To run Pullabel for two forges, run two instances with two databases. The default SQLite file name already includes the forge, so the local default can't mix them up. Changing `FORGE_URL` only in the scheme, letter case or a trailing slash doesn't count as a different forge.
@@ -93,7 +93,7 @@ With the Helm chart, set `ingress.enabled`, `ingress.host` and `ingress.tls`.
 
 ### Caddy in the Compose setup
 
-`pullabel init --compose` offers this when `PUBLIC_URL` is `https://` with a real host name. It sets two lines in `.env`:
+`pullabel-annotate init --compose` offers this when `PUBLIC_URL` is `https://` with a real host name. It sets two lines in `.env`:
 
 ```sh
 COMPOSE_PROFILES=https          # also start the caddy service
@@ -108,7 +108,7 @@ Set `TLS_CERT_FILE` and `TLS_KEY_FILE` to a certificate (with its chain) and key
 
 It reads the files again when they change, so a renewal that overwrites them takes effect at the next connection, without a restart. If the new files don't load (say, the certificate is written but not the key yet), it keeps serving the previous certificate and logs why.
 
-The deb and rpm service runs as a dynamic user that can't read `/etc/letsencrypt` or bind to port 443 on its own. The unit already allows binding to low ports. Hand it the files with systemd credentials, in a drop-in (`sudo systemctl edit pullabel`):
+The deb and rpm service runs as a dynamic user that can't read `/etc/letsencrypt` or bind to port 443 on its own. The unit already allows binding to low ports. Hand it the files with systemd credentials, in a drop-in (`sudo systemctl edit pullabel-annotate`):
 
 ```ini
 [Service]
@@ -117,7 +117,7 @@ LoadCredential=key.pem:/etc/letsencrypt/live/pullabel.example.com/privkey.pem
 Environment=LISTEN_ADDR=:443 TLS_CERT_FILE=%d/cert.pem TLS_KEY_FILE=%d/key.pem
 ```
 
-systemd copies credentials when the service starts, so with this setup restart it after a renewal, e.g. with certbot's `--deploy-hook "systemctl restart pullabel"`.
+systemd copies credentials when the service starts, so with this setup restart it after a renewal, e.g. with certbot's `--deploy-hook "systemctl restart pullabel-annotate"`.
 
 ## Network access
 
@@ -136,10 +136,10 @@ Signing in creates a session that lasts 12 hours (`SESSION_TTL`), kept in the da
 A person's groups, and whether they're an admin, are read when they sign in. A change on the forge, or to `ALLOWED_GROUPS` or `ADMINS`, applies from their next sign-in. Until then, someone removed from a group keeps the access their session started with. To end that at once, remove them on the forge, then sign them out:
 
 ```sh
-pullabel sign-out alice                      # deb, rpm, Homebrew
+pullabel-annotate sign-out alice                      # deb, rpm, Homebrew
 npx pullabel-annotate sign-out alice         # npx
-docker compose exec pullabel /pullabel sign-out alice
-kubectl exec deploy/<release>-pullabel-annotate -- /pullabel sign-out alice
+docker compose exec pullabel /pullabel-annotate sign-out alice
+kubectl exec deploy/<release>-pullabel-annotate -- /pullabel-annotate sign-out alice
 ```
 
 `sign-out` reads the same settings as the server (the environment, then `.env`) and works while it runs. Give several usernames, or `--all` to sign everyone out, say after changing `ALLOWED_GROUPS`. Their next sign-in reads their groups again. A shorter `SESSION_TTL` narrows the gap for everyone, at the cost of signing in more often.
@@ -154,7 +154,7 @@ Pullabel logs to standard error: startup (version, listen address, database), on
 
 | Symptom | Cause |
 | --- | --- |
-| `pullabel: ALLOWED_GROUPS is required` | `PUBLIC_URL` is set, so Pullabel runs for a team and needs to know who may sign in. Set it, or `*`. |
+| `pullabel-annotate: ALLOWED_GROUPS is required` | `PUBLIC_URL` is set, so Pullabel runs for a team and needs to know who may sign in. Set it, or `*`. |
 | `FORGE=forgejo signs in with personal access tokens only` | Set `ALLOW_TOKEN_LOGIN=true` and remove `FORGE_CLIENT_ID`. |
 | `database belongs to another forge` | The database was set up for another forge or URL. Give this forge its own `DATABASE_URL`. |
 | Can't reach the server from another machine or from outside a container | `PUBLIC_URL` isn't set, so Pullabel listens on `127.0.0.1` only. |

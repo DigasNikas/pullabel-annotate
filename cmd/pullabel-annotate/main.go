@@ -29,16 +29,17 @@ var version = "dev"
 const usage = `Pullabel Annotate: blind, multi-rater labeling of merged MRs and PRs.
 
 Usage:
-  pullabel                  start the server (reads settings from the
+  pullabel-annotate         start the server (reads settings from the
                             environment, then from .env in this directory)
-  pullabel init [--compose] [--force]
+  pullabel-annotate init [--compose] [--force]
                             answer a few questions and write .env; with
                             --compose, also a docker-compose.yml with Postgres
-  pullabel sign-out <username>... | --all
+  pullabel-annotate sign-out <username>... | --all
                             end those users' sessions (or everyone's), so
                             they sign in again and their groups are reread
-  pullabel healthcheck      exit 0 if the server running here is up
-  pullabel version          print the version
+  pullabel-annotate healthcheck
+                            exit 0 if the server running here is up
+  pullabel-annotate version print the version
 
 Settings are described at
 https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/configuration.md
@@ -46,7 +47,7 @@ https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/configuration.md
 
 func main() {
 	if err := dispatch(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "pullabel:", err)
+		fmt.Fprintln(os.Stderr, "pullabel-annotate:", err)
 		os.Exit(1)
 	}
 }
@@ -57,7 +58,7 @@ func dispatch(args []string) error {
 	}
 	switch args[0] {
 	case "init":
-		o := initOptions{dir: initDir(), version: version, command: "pullabel"}
+		o := initOptions{dir: initDir(), version: version, command: "pullabel-annotate"}
 		if c := os.Getenv("PULLABEL_COMMAND"); c != "" {
 			o.command = c // set by the npm wrapper: npx pullabel-annotate
 		}

@@ -15,7 +15,7 @@ function platformPackage(platform, arch) {
 }
 
 function binaryName(platform) {
-  return platform === "win32" ? "pullabel.exe" : "pullabel";
+  return platform === "win32" ? "pullabel-annotate.exe" : "pullabel-annotate";
 }
 
 module.exports = { platformPackage, binaryName, supported };

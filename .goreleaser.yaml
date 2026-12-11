@@ -4,7 +4,7 @@
 #   make web-build
 #   docker run --rm -v "$PWD:/src" -w /src goreleaser/goreleaser release --snapshot --clean
 version: 2
-project_name: pullabel
+project_name: pullabel-annotate
 
 before:
   hooks:
@@ -13,8 +13,8 @@ before:
     - sh -c 'mkdir -p .cache/release && sed "s|pullabel-annotate:latest}|pullabel-annotate:{{ .Version }}}|" docker-compose.yml > .cache/release/docker-compose.yml && grep -q "pullabel-annotate:{{ .Version }}}" .cache/release/docker-compose.yml'
 
 builds:
-  - main: ./cmd/pullabel
-    binary: pullabel
+  - main: ./cmd/pullabel-annotate
+    binary: pullabel-annotate
     env: [CGO_ENABLED=0]
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
@@ -42,7 +42,7 @@ signs:
     args: ["${signature}", "${artifact}"]
 
 nfpms:
-  - package_name: pullabel
+  - package_name: pullabel-annotate
     vendor: Pullabel Annotate
     homepage: https://github.com/DigasNikas/pullabel-annotate
     maintainer: Diogo Nicolau
@@ -51,16 +51,16 @@ nfpms:
     formats: [deb, rpm]
     bindir: /usr/bin
     contents:
-      - src: deploy/systemd/pullabel.service
-        dst: /usr/lib/systemd/system/pullabel.service
-      - src: deploy/systemd/pullabel.env
-        dst: /etc/pullabel/pullabel.env
+      - src: deploy/systemd/pullabel-annotate.service
+        dst: /usr/lib/systemd/system/pullabel-annotate.service
+      - src: deploy/systemd/pullabel-annotate.env
+        dst: /etc/pullabel-annotate/pullabel-annotate.env
         type: config|noreplace
         file_info:
           mode: 0600
 
 homebrew_casks:
-  - name: pullabel
+  - name: pullabel-annotate
     repository:
       owner: DigasNikas
       name: homebrew-tap
@@ -74,7 +74,7 @@ homebrew_casks:
         # The binary isn't notarized; let macOS run it.
         install_steps: |
           on_macos do
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/pullabel"]
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/pullabel-annotate"]
           end
 
 release:
@@ -85,7 +85,7 @@ release:
     # GitHub renames release files that start with a dot (.env.example
     # became default.env.example), so give it a name of its own.
     - glob: .env.example
-      name_template: pullabel.env.example
+      name_template: pullabel-annotate.env.example
   footer: |
     Container image: `ghcr.io/digasnikas/pullabel-annotate:{{ .Version }}`.
     Helm chart: `oci://ghcr.io/digasnikas/charts/pullabel-annotate`, version {{ .Version }}.

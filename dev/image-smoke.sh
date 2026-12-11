@@ -24,8 +24,8 @@ check() {
 check healthz ok "$(curl -s "localhost:$port/healthz")"
 check readyz ok "$(curl -s "localhost:$port/readyz")"
 check "web app embedded" "<title>Pullabel Annotate" "$(curl -s "localhost:$port/" | grep -o '<title>[^<]*')"
-check "healthcheck command" 0 "$(docker exec "$id" /pullabel healthcheck >/dev/null 2>&1; echo $?)"
-check "HEALTHCHECK set" '["CMD","/pullabel","healthcheck"]' "$(docker inspect -f '{{json .Config.Healthcheck.Test}}' "$id")"
+check "healthcheck command" 0 "$(docker exec "$id" /pullabel-annotate healthcheck >/dev/null 2>&1; echo $?)"
+check "HEALTHCHECK set" '["CMD","/pullabel-annotate","healthcheck"]' "$(docker inspect -f '{{json .Config.Healthcheck.Test}}' "$id")"
 check "runs as non-root" 65532 "$(docker inspect -f '{{.Config.User}}' "$id" | cut -d: -f1 | sed 's/nonroot/65532/')"
 docker stop -t 25 "$id" >/dev/null
 check "graceful shutdown" 1 "$(docker logs "$id" 2>&1 | grep -c 'shutting down')"
@@ -70,7 +70,7 @@ until curl -kfsS "https://localhost:$tport/readyz" >/dev/null 2>&1; do
 done
 check "https readyz" ok "$(curl -ks "https://localhost:$tport/readyz")"
 check "serves the given certificate" 1 "$(curl -kvs "https://localhost:$tport/healthz" 2>&1 | grep -c 'subject: CN=localhost')"
-check "healthcheck command over https" 0 "$(docker exec "$id3" /pullabel healthcheck >/dev/null 2>&1; echo $?)"
+check "healthcheck command over https" 0 "$(docker exec "$id3" /pullabel-annotate healthcheck >/dev/null 2>&1; echo $?)"
 # init writes into the mounted folder without -w: docker run -v "$PWD:/work" … init
 check "init works in /work" /work "$(docker inspect --format '{{.Config.WorkingDir}}' "$image")"
 exit $fail

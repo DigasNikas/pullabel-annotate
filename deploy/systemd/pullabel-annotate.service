@@ -1,18 +1,18 @@
 # Pullabel Annotate as a systemd service. Put settings in
-# /etc/pullabel/pullabel.env (see docs/configuration.md), then:
-#   systemctl enable --now pullabel
+# /etc/pullabel-annotate/pullabel-annotate.env (see docs/configuration.md), then:
+#   systemctl enable --now pullabel-annotate
 [Unit]
 Description=Pullabel Annotate
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/pullabel
-EnvironmentFile=/etc/pullabel/pullabel.env
+ExecStart=/usr/bin/pullabel-annotate
+EnvironmentFile=/etc/pullabel-annotate/pullabel-annotate.env
 # Without DATABASE_URL, data goes to SQLite here.
-Environment=PULLABEL_DATA=/var/lib/pullabel
-StateDirectory=pullabel
-WorkingDirectory=/var/lib/pullabel
+Environment=PULLABEL_DATA=/var/lib/pullabel-annotate
+StateDirectory=pullabel-annotate
+WorkingDirectory=/var/lib/pullabel-annotate
 DynamicUser=yes
 # Lets LISTEN_ADDR=:443 work when Pullabel serves HTTPS itself; nothing more.
 AmbientCapabilities=CAP_NET_BIND_SERVICE

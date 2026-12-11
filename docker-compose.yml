@@ -4,7 +4,7 @@
 # To use your existing database instead, remove the postgres service and set DATABASE_URL in .env.
 # Pullabel is published to this machine only (127.0.0.1:8080). For HTTPS with a
 # Let's Encrypt certificate, set COMPOSE_PROFILES=https in .env: Caddy then
-# answers on ports 80 and 443 for PUBLIC_URL's host name. `pullabel init
+# answers on ports 80 and 443 for PUBLIC_URL's host name. `pullabel-annotate init
 # --compose` offers this. To open plain HTTP to the network instead, set
 # PULLABEL_PORT=8080: sign-in tokens and session cookies then cross it unencrypted.
 services:

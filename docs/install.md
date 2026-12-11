@@ -5,7 +5,7 @@ Pullabel is one binary that serves both the API and the web app. Every release s
 | Package | Where | Good for |
 | --- | --- | --- |
 | npm | `npx pullabel-annotate` | Trying it on your machine |
-| Homebrew | `brew install digasnikas/tap/pullabel` | Trying it on macOS or Linux |
+| Homebrew | `brew install digasnikas/tap/pullabel-annotate` | Trying it on macOS or Linux |
 | Container image | `ghcr.io/digasnikas/pullabel-annotate` | Docker, Docker Compose, any container platform |
 | Helm chart | `oci://ghcr.io/digasnikas/charts/pullabel-annotate` | Kubernetes |
 | deb and rpm | [Releases](https://github.com/DigasNikas/pullabel-annotate/releases) | A Linux server with systemd |
@@ -13,7 +13,7 @@ Pullabel is one binary that serves both the API and the web app. Every release s
 
 Whichever you pick, you first need a way for people to sign in: an OAuth app on GitLab or Gitea, a GitHub App on GitHub, or personal access tokens. [Set up your forge](forges.md) covers each one. Then [configure](configuration.md) Pullabel with environment variables or a `.env` file.
 
-## `pullabel init`
+## `pullabel-annotate init`
 
 Every package includes `init`, which asks a few questions (forge, its URL, how people sign in, who may sign in, who's an admin) and writes a `.env` in the current directory. It checks the answers the same way the server does, so a `.env` it writes will start. It won't overwrite an existing `.env` unless you pass `--force`.
 
@@ -29,9 +29,9 @@ npx pullabel-annotate
 or
 
 ```sh
-brew install digasnikas/tap/pullabel
-pullabel init
-pullabel
+brew install digasnikas/tap/pullabel-annotate
+pullabel-annotate init
+pullabel-annotate
 ```
 
 With no `PUBLIC_URL`, Pullabel runs in local mode: it listens on `127.0.0.1:8080`, lets in anyone who signs in (nobody else can reach it) and keeps its data in SQLite at `~/.pullabel/pullabel-<forge>.db`. The npm package downloads only the binary for your platform.
@@ -39,8 +39,8 @@ With no `PUBLIC_URL`, Pullabel runs in local mode: it listens on `127.0.0.1:8080
 ## Docker Compose
 
 ```sh
-mkdir pullabel && cd pullabel
-npx pullabel-annotate init --compose     # or: pullabel init --compose, with Homebrew
+mkdir pullabel-annotate && cd pullabel-annotate
+npx pullabel-annotate init --compose     # or: pullabel-annotate init --compose, with Homebrew
 docker compose up -d
 ```
 
@@ -55,7 +55,7 @@ The generated `docker-compose.yml` pins the image to the version that wrote it, 
 
 When `PUBLIC_URL` is an `https://` address, `init` offers to put Caddy in front: it answers on ports 80 and 443, gets a certificate from Let's Encrypt for that name, and Pullabel's own port stays on the machine. That needs the name to point at the server and both ports open to the internet. Say no if you have a proxy already. To use a Postgres you already run, delete the `postgres` service and set `DATABASE_URL` in `.env`.
 
-Each release also attaches `docker-compose.yml` and `pullabel.env.example` (save it as `.env`), if you'd rather fill them in by hand.
+Each release also attaches `docker-compose.yml` and `pullabel-annotate.env.example` (save it as `.env`), if you'd rather fill them in by hand.
 
 ## Docker
 
@@ -92,19 +92,19 @@ Download the package for your architecture from the [releases](https://github.co
 
 ```sh
 sudo apt install ./pullabel_<version>_linux_amd64.deb     # or: sudo dnf install ./pullabel_<version>_linux_amd64.rpm
-sudoedit /etc/pullabel/pullabel.env
-sudo systemctl enable --now pullabel
+sudoedit /etc/pullabel-annotate/pullabel-annotate.env
+sudo systemctl enable --now pullabel-annotate
 ```
 
-The package installs `/usr/bin/pullabel` and a systemd service that reads `/etc/pullabel/pullabel.env` (kept on upgrade) and runs as a dynamic, unprivileged user. Without `DATABASE_URL`, SQLite lives in `/var/lib/pullabel`. Logs go to the journal: `journalctl -u pullabel`.
+The package installs `/usr/bin/pullabel-annotate` and a systemd service that reads `/etc/pullabel-annotate/pullabel-annotate.env` (kept on upgrade) and runs as a dynamic, unprivileged user. Without `DATABASE_URL`, SQLite lives in `/var/lib/pullabel`. Logs go to the journal: `journalctl -u pullabel`.
 
 For a team, serve it over HTTPS: either with your own certificate (`TLS_CERT_FILE` and `TLS_KEY_FILE`) or behind a proxy. See [HTTPS](operations.md#https).
 
 ## Plain binaries
 
-Each release has `tar.gz` archives for Linux and macOS and `zip` archives for Windows, on amd64 and arm64, with a `checksums.txt`. Unpack, put `pullabel` on your `PATH`, then `pullabel init` and `pullabel`.
+Each release has `tar.gz` archives for Linux and macOS and `zip` archives for Windows, on amd64 and arm64, with a `checksums.txt`. Unpack, put `pullabel-annotate` on your `PATH`, then `pullabel-annotate init` and `pullabel-annotate`.
 
-On macOS, a binary downloaded with a browser is quarantined by Gatekeeper; `xattr -d com.apple.quarantine pullabel` clears it. The Homebrew cask does this for you.
+On macOS, a binary downloaded with a browser is quarantined by Gatekeeper; `xattr -d com.apple.quarantine pullabel-annotate` clears it. The Homebrew cask does this for you.
 
 ## Checking what you downloaded
 
@@ -131,15 +131,16 @@ GitHub also keeps build provenance for each release file: `gh attestation verify
 ## Commands
 
 ```
-pullabel                  start the server (reads settings from the
+pullabel-annotate         start the server (reads settings from the
                           environment, then from .env in this directory)
-pullabel init [--compose] [--force]
+pullabel-annotate init [--compose] [--force]
                           answer a few questions and write .env; with
                           --compose, also a docker-compose.yml with Postgres
-pullabel sign-out <username>... | --all
+pullabel-annotate sign-out <username>... | --all
                           end those users' sessions (or everyone's), so
                           they sign in again and their groups are reread
-pullabel healthcheck      exit 0 if the server running here is up (the
+pullabel-annotate healthcheck
+                          exit 0 if the server running here is up (the
                           image's HEALTHCHECK uses it)
-pullabel version          print the version
+pullabel-annotate version print the version
 ```

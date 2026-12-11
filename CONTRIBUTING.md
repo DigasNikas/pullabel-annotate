@@ -11,7 +11,7 @@ All development runs in containers, so you don't need Go or Node installed. You 
 | `make web-format` | Format the web app with Prettier |
 | `make web-test` | Web unit tests (Vitest) |
 | `make web-build` | Type-check and build the web app into `internal/webui/dist` |
-| `make build` | Web app plus a Linux `./pullabel` binary |
+| `make build` | Web app plus a Linux `./pullabel-annotate` binary |
 | `make dev` | Run the app on http://localhost:8080 against the dev Postgres (reads `dev/.env`) |
 | `make smoke` | Start the app, check the endpoints deployments rely on, stop it with SIGTERM |
 | `make image` | Build the production image as `pullabel-annotate:dev` |

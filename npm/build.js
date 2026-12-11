@@ -23,7 +23,7 @@ function build({ version, dist, out }) {
     const name = `pullabel-annotate-${os}-${cpu}`;
     const dir = path.join(out, name);
     fs.mkdirSync(path.join(dir, "bin"), { recursive: true });
-    const binName = os === "win32" ? "pullabel.exe" : "pullabel";
+    const binName = os === "win32" ? "pullabel-annotate.exe" : "pullabel-annotate";
     // artifacts.json paths start with the dist directory as GoReleaser
     // was configured ("dist/…"), relative to where it ran.
     const src = path.join(dist, ...a.path.split(/[\\/]/).slice(1));

@@ -38,7 +38,7 @@ services:
     image: golang:1.27
     <<: *user
     working_dir: /src
-    command: ["sh", "-c", "go build -o /tmp/pullabel ./cmd/pullabel && exec /tmp/pullabel"]
+    command: ["sh", "-c", "go build -o /tmp/pullabel-annotate ./cmd/pullabel-annotate && exec /tmp/pullabel-annotate"]
     env_file:
       - path: .env
         required: false

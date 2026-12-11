@@ -29,8 +29,8 @@ web-test: ## Run web unit tests
 web-build: ## Build the web app into web/dist
 	$(RUN_NODE) sh -c '[ -x node_modules/.bin/vite ] || npm ci; npm run build'
 
-build: web-build ## Build web app and Go binary (./pullabel, linux)
-	$(RUN_GO) go build -o pullabel ./cmd/pullabel
+build: web-build ## Build web app and Go binary (./pullabel-annotate, linux)
+	$(RUN_GO) go build -o pullabel-annotate ./cmd/pullabel-annotate
 
 image: ## Build the production image
 	docker build -t $(IMAGE) .

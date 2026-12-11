@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "homepage": "https://github.com/DigasNikas/pullabel-annotate",
   "repository": { "type": "git", "url": "git+https://github.com/DigasNikas/pullabel-annotate.git" },
-  "bin": { "pullabel-annotate": "bin/pullabel.js", "pullabel": "bin/pullabel.js" },
+  "bin": { "pullabel-annotate": "bin/pullabel-annotate.js" },
   "files": ["bin", "lib"],
   "engines": { "node": ">=18" }
 }

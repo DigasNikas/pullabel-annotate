@@ -1,6 +1,6 @@
 /.superpowers/
 /.claude/
-/pullabel
+/pullabel-annotate
 /dev/.env
 /web/node_modules/
 /internal/webui/dist/*
@@ -9,3 +9,4 @@
 /web/*.tsbuildinfo
 /dist/
 /npm-out/
+.DS_Store

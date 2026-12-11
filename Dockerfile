@@ -19,12 +19,12 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY --from=web /src/internal/webui/dist/ internal/webui/dist/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/pullabel ./cmd/pullabel \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/pullabel-annotate ./cmd/pullabel-annotate \
  && mkdir -p /out/data
 
 # One static binary (API + embedded web app), no shell, non-root.
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
-COPY --from=build /out/pullabel /pullabel
+COPY --from=build /out/pullabel-annotate /pullabel-annotate
 # Without DATABASE_URL, data goes to SQLite in /data: mount a volume there.
 COPY --from=build --chown=65532:65532 /out/data /data
 ENV PULLABEL_DATA=/data
@@ -32,5 +32,5 @@ ENV PULLABEL_DATA=/data
 WORKDIR /work
 EXPOSE 8080
 USER nonroot:nonroot
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/pullabel", "healthcheck"]
-ENTRYPOINT ["/pullabel"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/pullabel-annotate", "healthcheck"]
+ENTRYPOINT ["/pullabel-annotate"]

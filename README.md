@@ -17,12 +17,12 @@ npx pullabel-annotate init     # asks which forge and how people sign in, writes
 npx pullabel-annotate          # then open http://localhost:8080
 ```
 
-Or `brew install digasnikas/tap/pullabel`, then `pullabel init` and `pullabel`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`.
+Or `brew install digasnikas/tap/pullabel-annotate`, then `pullabel-annotate init` and `pullabel-annotate`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`.
 
 For a team, `init --compose` also writes a `docker-compose.yml` with its own Postgres:
 
 ```sh
-mkdir pullabel && cd pullabel
+mkdir pullabel-annotate && cd pullabel-annotate
 npx pullabel-annotate init --compose
 docker compose up -d
 ```

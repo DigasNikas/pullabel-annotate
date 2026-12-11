@@ -1,6 +1,6 @@
 # Configuration
 
-Pullabel reads its settings from environment variables. It also reads a `.env` file from the directory it starts in; a variable set in the environment wins over the same one in `.env`. `pullabel init` writes that file for you.
+Pullabel reads its settings from environment variables. It also reads a `.env` file from the directory it starts in; a variable set in the environment wins over the same one in `.env`. `pullabel-annotate init` writes that file for you.
 
 Settings are read once, at startup. Restart Pullabel after changing them.
 
@@ -87,7 +87,7 @@ ALLOW_TOKEN_LOGIN=true
 
 ## When a setting is wrong
 
-Pullabel checks its settings at startup and stops with a message naming the variable, for example `pullabel: ALLOWED_GROUPS is required` or `pullabel: PUBLIC_URL must not have a path, got "https://example.com/pullabel"`. Pullabel has to be served from the root of its own host name; it can't live under a path.
+Pullabel checks its settings at startup and stops with a message naming the variable, for example `pullabel-annotate: ALLOWED_GROUPS is required` or `pullabel-annotate: PUBLIC_URL must not have a path, got "https://example.com/pullabel"`. Pullabel has to be served from the root of its own host name; it can't live under a path.
 
 It also stops if the database was set up for another forge: see [One database per forge](operations.md#one-database-per-forge).
 

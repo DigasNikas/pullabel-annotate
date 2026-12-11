@@ -10,10 +10,10 @@ function fakeDist() {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), "dist-"));
   const artifacts = [];
   for (const [goos, goarch, dir] of [
-    ["linux", "amd64", "pullabel_linux_amd64_v1"],
-    ["windows", "arm64", "pullabel_windows_arm64_v8.0"],
+    ["linux", "amd64", "pullabel-annotate_linux_amd64_v1"],
+    ["windows", "arm64", "pullabel-annotate_windows_arm64_v8.0"],
   ]) {
-    const name = goos === "windows" ? "pullabel.exe" : "pullabel";
+    const name = goos === "windows" ? "pullabel-annotate.exe" : "pullabel-annotate";
     fs.mkdirSync(path.join(dist, dir));
     fs.writeFileSync(path.join(dist, dir, name), "binary");
     artifacts.push({ type: "Binary", goos, goarch, path: path.join("dist", dir, name), name });
@@ -33,15 +33,17 @@ test("build makes one package per binary and a wrapper that depends on them", ()
   assert.equal(linux.version, "1.2.3");
   assert.deepEqual(linux.os, ["linux"]);
   assert.deepEqual(linux.cpu, ["x64"]);
-  const bin = path.join(out, "pullabel-annotate-linux-x64", "bin", "pullabel");
+  const bin = path.join(out, "pullabel-annotate-linux-x64", "bin", "pullabel-annotate");
   assert.equal(fs.readFileSync(bin, "utf8"), "binary");
   assert.equal(fs.statSync(bin).mode & 0o111, 0o111);
-  assert.ok(fs.existsSync(path.join(out, "pullabel-annotate-win32-arm64", "bin", "pullabel.exe")));
+  assert.ok(fs.existsSync(path.join(out, "pullabel-annotate-win32-arm64", "bin", "pullabel-annotate.exe")));
 
   const wrapper = JSON.parse(fs.readFileSync(path.join(out, "pullabel-annotate", "package.json")));
   assert.equal(wrapper.version, "1.2.3");
   assert.deepEqual(wrapper.optionalDependencies, { "pullabel-annotate-linux-x64": "1.2.3", "pullabel-annotate-win32-arm64": "1.2.3" });
-  assert.ok(fs.existsSync(path.join(out, "pullabel-annotate", "bin", "pullabel.js")));
+  assert.ok(fs.existsSync(path.join(out, "pullabel-annotate", "bin", "pullabel-annotate.js")));
+  // One command, named like the package.
+  assert.deepEqual(wrapper.bin, { "pullabel-annotate": "bin/pullabel-annotate.js" });
   assert.ok(fs.existsSync(path.join(out, "pullabel-annotate", "README.md")));
 });
 
