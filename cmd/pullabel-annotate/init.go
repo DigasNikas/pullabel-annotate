@@ -157,24 +157,13 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 		shown = "http://localhost:8080"
 	}
 
-	if f.name == "forgejo" {
-		fmt.Fprintln(out, "\nForgejo can't limit what an app's sign-in may do, so people sign in with")
-		fmt.Fprintf(out, "personal access tokens that only read (%s/user/settings/applications).\n", forgeURL)
+	app := forgeApp(f.name, forgeURL, publicURL)
+	fmt.Fprintln(out)
+	if app.NoApp {
+		fmt.Fprint(out, app.text())
 		env["ALLOW_TOKEN_LOGIN"] = "true"
 	} else {
-		fmt.Fprintln(out)
-		switch f.name {
-		case "gitlab":
-			fmt.Fprintf(out, "Create an OAuth application at %s/-/user_settings/applications:\n", forgeURL)
-			fmt.Fprintf(out, "  redirect URI %s/callback, Confidential unchecked, scope read_api.\n", shown)
-		case "github":
-			fmt.Fprintf(out, "Create a GitHub App at %s/settings/apps/new:\n", forgeURL)
-			fmt.Fprintln(out, "  tick Enable Device Flow, untick the webhook's Active, and give read-only")
-			fmt.Fprintln(out, "  Contents, Pull requests and (organization) Members. No client secret needed.")
-		case "gitea":
-			fmt.Fprintf(out, "Create an OAuth2 application at %s/user/settings/applications:\n", forgeURL)
-			fmt.Fprintf(out, "  redirect URI %s/callback, Confidential client unchecked.\n", shown)
-		}
+		fmt.Fprint(out, app.text())
 		fmt.Fprintln(out, "Or leave the client ID empty to sign in with read-only personal access tokens.")
 		id, err := q.answer("client-id", "Client ID", "", nil)
 		if err != nil {

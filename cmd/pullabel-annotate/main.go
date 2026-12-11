@@ -39,6 +39,9 @@ Usage:
                             --admins, --caddy y|n, and --token-login. With
                             --no-input nothing is asked, and init stops naming
                             any answer it still needs
+  pullabel-annotate forge-app [--forge F] [--forge-url URL] [--public-url URL] [--json]
+                            say how to create the app people sign in with, on
+                            the forge (settings from .env unless given)
   pullabel-annotate sign-out <username>... | --all
                             end those users' sessions (or everyone's), so
                             they sign in again and their groups are reread
@@ -72,6 +75,8 @@ func dispatch(args []string) error {
 			o.command = c // set by the npm wrapper: npx pullabel-annotate
 		}
 		return runInit(os.Stdin, os.Stdout, o)
+	case "forge-app":
+		return runForgeApp(".env", os.Getenv, args[1:], os.Stdout)
 	case "sign-out":
 		getenv, err := config.WithEnvFile(".env", os.Getenv)
 		if err != nil {
