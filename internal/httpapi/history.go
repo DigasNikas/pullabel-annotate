@@ -97,6 +97,15 @@ type searchInput struct {
 	WithoutSHA   *int    `json:"without_sha"`
 	Part         *int    `json:"part"`
 	Parts        *int    `json:"parts"`
+	Filters      *struct {
+		Title          string `json:"title"`
+		AuthorsLeftOut *int   `json:"authors_left_out"`
+		Description    bool   `json:"description"`
+		MinComments    *int   `json:"min_comments"`
+		MinFiles       *int   `json:"min_files"`
+		MaxFiles       *int   `json:"max_files"`
+		Matched        *int   `json:"matched"`
+	} `json:"filters"`
 }
 
 // detail validates the search and returns it as history detail.
@@ -132,6 +141,31 @@ func (in *searchInput) detail() (map[string]any, bool) {
 	}
 	if in.Sampling != "" {
 		d["sampling"] = in.Sampling
+	}
+	// What narrowed the found MRs: choices and numbers, never the title
+	// words or the authors' names.
+	if f := in.Filters; f != nil {
+		fd := map[string]any{}
+		switch f.Title {
+		case "":
+		case "include", "exclude":
+			fd["title"] = f.Title
+		default:
+			return nil, false
+		}
+		if f.Description {
+			fd["description"] = true
+		}
+		for k, v := range map[string]*int{"authors_left_out": f.AuthorsLeftOut, "min_comments": f.MinComments, "min_files": f.MinFiles, "max_files": f.MaxFiles, "matched": f.Matched} {
+			if v == nil {
+				continue
+			}
+			if *v < 0 {
+				return nil, false
+			}
+			fd[k] = *v
+		}
+		d["filters"] = fd
 	}
 	for k, v := range map[string]*int{"requested": in.Requested, "found": in.Found, "without_sha": in.WithoutSHA, "part": in.Part, "parts": in.Parts} {
 		if v == nil {

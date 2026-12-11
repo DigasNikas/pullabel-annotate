@@ -168,3 +168,37 @@ func TestHistoryRecordsViewChanges(t *testing.T) {
 		}
 	}
 }
+
+// The filters that narrowed a search are recorded as what was filtered on,
+// numbers and choices only.
+func TestAddItemsHistoryKeepsFilters(t *testing.T) {
+	_, st, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	add := func(iid int64, filters any) int {
+		return owner.json("POST", "/api/datasets/"+d.ID+"/items", map[string]any{"items": []any{ref(iid)}, "search": map[string]any{"filters": filters}}, nil)
+	}
+	good := map[string]any{"title": "exclude", "authors_left_out": 2, "description": true, "min_comments": 1, "min_files": 1, "max_files": 30, "matched": 12}
+	if code := add(1, good); code != 200 {
+		t.Fatalf("add %d", code)
+	}
+	evs, err := st.ListEvents(context.Background(), d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fmt.Sprint(evs[0].Detail["filters"])
+	for _, want := range []string{"title:exclude", "authors_left_out:2", "description:true", "min_comments:1", "max_files:30", "matched:12"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("filters = %s, want %s in it", got, want)
+		}
+	}
+	for _, bad := range []map[string]any{
+		{"title": "Bump"},
+		{"min_comments": -1},
+		{"words": "Bump"},
+	} {
+		if code := add(2, bad); code != 400 {
+			t.Errorf("filters %v: %d, want 400", bad, code)
+		}
+	}
+}
