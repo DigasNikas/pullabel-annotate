@@ -13,6 +13,7 @@ import {
 } from "../forge";
 import { DiffFile, fileStats, fileTitle, startsFolded, type ViewMode } from "./DiffFile";
 import { Markdown } from "./Markdown";
+import type { Part } from "../api";
 
 type Tab = "description" | "changes" | "commits" | "discussions";
 type Loaded<T> = T | "loading" | { error: string };
@@ -25,10 +26,13 @@ const VIEW_KEY = "pullabel.diff_view";
 // it comes from GitLab in the browser, with the rater's own access.
 // Keys: d switches between description and changes, n and p move between files.
 // headSha is the head commit stored with the item, for reading more context;
-// without one, the head commit the forge reports.
-export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
+// without one, the head commit the forge reports. hidden lists the parts the
+// dataset keeps from raters: their tabs are left out, and with one left
+// there are no tabs at all.
+export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha?: string; hidden?: Part[] }) {
   const t = useTerms();
-  const [tab, setTab] = useState<Tab>("description");
+  const shown = (["description", "changes", "commits", "discussions"] as Tab[]).filter((x) => !hidden.includes(x));
+  const [tab, setTab] = useState<Tab>(shown[0] ?? "description");
   const [diffs, setDiffs] = useState<Loaded<FileDiff[]> | null>(null);
   const [commits, setCommits] = useState<Loaded<Commit[]> | null>(null);
   const [discussions, setDiscussions] = useState<Loaded<Discussion[]> | null>(null);
@@ -82,13 +86,14 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
     document.getElementById(`file-${fileTitle(f)}`)?.scrollIntoView({ block: "start" });
   };
 
-  const keys = useRef({ tab, goTo, count: shownFiles.length });
-  keys.current = { tab, goTo, count: shownFiles.length };
+  const both = shown.includes("description") && shown.includes("changes");
+  const keys = useRef({ tab, goTo, count: shownFiles.length, both });
+  keys.current = { tab, goTo, count: shownFiles.length, both };
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
       const k = keys.current;
-      if (e.key === "d") setTab((was) => (was === "changes" ? "description" : "changes"));
+      if (e.key === "d" && k.both) setTab((was) => (was === "changes" ? "description" : "changes"));
       else if (k.tab === "changes" && e.key === "n") k.goTo(Math.min(current.current + 1, k.count - 1));
       else if (k.tab === "changes" && e.key === "p") k.goTo(Math.max(current.current - 1, 0));
     }
@@ -101,25 +106,31 @@ export function MRView({ mr, headSha }: { mr: MergedMR; headSha?: string }) {
     localStorage.setItem(VIEW_KEY, m);
   };
   const viewedCount = files.filter((f) => viewed[fileTitle(f)]).length;
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "description", label: "Description" },
-    { id: "changes", label: files.length ? `Changes (${files.length})` : "Changes" },
-    { id: "commits", label: "Commits" },
-    { id: "discussions", label: "Discussions" },
-  ];
+  const tabs = (
+    [
+      { id: "description", label: "Description" },
+      { id: "changes", label: files.length ? `Changes (${files.length})` : "Changes" },
+      { id: "commits", label: "Commits" },
+      { id: "discussions", label: "Discussions" },
+    ] as { id: Tab; label: string }[]
+  ).filter((x) => shown.includes(x.id));
 
   return (
     <div className="mr-view">
-      <div role="tablist" className="tabs" aria-label={t.one}>
-        {tabs.map((it) => (
-          <button key={it.id} role="tab" type="button" aria-selected={tab === it.id} onClick={() => setTab(it.id)}>
-            {it.label}
-          </button>
-        ))}
-        <span className="muted tab-hint">
-          <kbd>d</kbd>description / changes
-        </span>
-      </div>
+      {tabs.length > 1 && (
+        <div role="tablist" className="tabs" aria-label={t.one}>
+          {tabs.map((it) => (
+            <button key={it.id} role="tab" type="button" aria-selected={tab === it.id} onClick={() => setTab(it.id)}>
+              {it.label}
+            </button>
+          ))}
+          {both && (
+            <span className="muted tab-hint">
+              <kbd>d</kbd>description / changes
+            </span>
+          )}
+        </div>
+      )}
 
       {tab === "description" &&
         (mr.description ? (

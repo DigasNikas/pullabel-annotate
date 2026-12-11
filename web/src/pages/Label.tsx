@@ -1,9 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTerms } from "../terms";
 import { Link, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { LabelDone } from "../components/LabelDone";
-import { api, ApiError, type Dataset, type ItemRef } from "../api";
+import { api, ApiError, type Dataset, type ItemRef, type Part } from "../api";
 import { commitURL, getMR, ForgeError, ForgeUnauthorized, type MergedMR } from "../forge";
 import { shortcutFor } from "../keys";
 import { revisionDrift } from "../revision";
@@ -216,17 +216,21 @@ export default function Label() {
   const drift = current && view.state === "ready" ? revisionDrift(current, view.mr) : null;
   const canLabel = view.state === "ready" && !drift;
   const activeKeys = dataset?.keys.filter((k) => !k.retired) ?? [];
+  // The parts of the MR this dataset keeps from raters.
+  const hidden = dataset?.hidden ?? [];
+  const shows = (p: Part) => !hidden.includes(p);
 
   // Keyboard: 1-9 label, s skip, u undo, o open on GitLab.
-  const handlers = useRef({ label, skip, undo, view, activeKeys, canLabel });
-  handlers.current = { label, skip, undo, view, activeKeys, canLabel };
+  const handlers = useRef({ label, skip, undo, view, activeKeys, canLabel, hidden });
+  handlers.current = { label, skip, undo, view, activeKeys, canLabel, hidden };
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
       const h = handlers.current;
       if (e.key === "s") h.skip();
       else if (e.key === "u") h.undo();
-      else if (e.key === "o" && h.view.state === "ready") window.open(h.view.mr.web_url, "_blank", "noopener");
+      else if (e.key === "o" && h.view.state === "ready" && !h.hidden.includes("forge_links"))
+        window.open(h.view.mr.web_url, "_blank", "noopener");
       else if (h.canLabel && /^[1-9]$/.test(e.key)) {
         const k = h.activeKeys[Number(e.key) - 1];
         if (k) h.label(k.key);
@@ -278,25 +282,40 @@ export default function Label() {
           <>
             <div className="mr-head">
               <div className="mr-title">
-                <h2>{view.mr.title}</h2>
+                <h2>{shows("title") ? view.mr.title : `${t.ref}${view.mr.iid}`}</h2>
                 <p className="muted">
-                  {t.ref}
-                  {view.mr.iid} by {view.mr.author.username} · merged {new Date(view.mr.merged_at).toLocaleDateString()}
-                  {view.mr.changes_count && ` · ${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`}
-                  {current && (
-                    <>
-                      {" "}
-                      · you're labeling commit{" "}
-                      <a href={commitURL(view.mr.web_url, current.merge_sha)} target="_blank" rel="noopener noreferrer">
-                        <code>{current.merge_sha.slice(0, 7)}</code>
-                      </a>
-                    </>
-                  )}
+                  {[
+                    shows("title") && `${t.ref}${view.mr.iid}${shows("author") ? ` by ${view.mr.author.username}` : ""}`,
+                    !shows("title") && shows("author") && `By ${view.mr.author.username}`,
+                    shows("author") && `merged ${new Date(view.mr.merged_at).toLocaleDateString()}`,
+                    view.mr.changes_count && `${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`,
+                    current && (
+                      <>
+                        you're labeling commit{" "}
+                        {shows("forge_links") ? (
+                          <a href={commitURL(view.mr.web_url, current.merge_sha)} target="_blank" rel="noopener noreferrer">
+                            <code>{current.merge_sha.slice(0, 7)}</code>
+                          </a>
+                        ) : (
+                          <code>{current.merge_sha.slice(0, 7)}</code>
+                        )}
+                      </>
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .map((part, i) => (
+                      <Fragment key={i}>
+                        {i > 0 && " · "}
+                        {part}
+                      </Fragment>
+                    ))}
                 </p>
               </div>
-              <a className="button primary open-mr" href={view.mr.web_url} target="_blank" rel="noopener noreferrer">
-                <kbd>o</kbd>Open in {t.name}
-              </a>
+              {shows("forge_links") && (
+                <a className="button primary open-mr" href={view.mr.web_url} target="_blank" rel="noopener noreferrer">
+                  <kbd>o</kbd>Open in {t.name}
+                </a>
+              )}
             </div>
             {drift && (
               <p role="alert" className="error">
@@ -315,7 +334,9 @@ export default function Label() {
               </p>
             )}
             <Suspense fallback={<p className="muted mr-loading">Loading the {t.one} viewer…</p>}>
-              <MRView key={refKey(current!)} mr={view.mr} headSha={current?.head_sha} />
+              {(["description", "changes", "commits", "discussions"] as Part[]).some(shows) && (
+                <MRView key={refKey(current!)} mr={view.mr} headSha={current?.head_sha} hidden={hidden} />
+              )}
             </Suspense>
           </>
         )}

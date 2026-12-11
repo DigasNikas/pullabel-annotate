@@ -24,6 +24,7 @@ const dataset: Dataset = {
   can_manage: false,
   can_rate: true,
   can_export: false,
+  hidden: [],
   progress: { items: 3, mine: 1, raters: 2 },
 };
 
@@ -128,4 +129,21 @@ test("Mine pages a long list, and reads titles for the page on screen only, a fe
   await screen.findByText("Title 50");
   expect(screen.queryByText("Title 1")).toBeNull();
   expect(getMR).toHaveBeenCalledTimes(50);
+});
+
+test("Mine shows MR numbers, not titles, when the dataset hides titles", async () => {
+  vi.mocked(api.get).mockImplementation(async (path: string) => (path.endsWith("/mine") ? answers : { ...dataset, hidden: ["title"] }));
+  show();
+  const link = await screen.findByRole("link", { name: "!1" });
+  expect(link.getAttribute("href")).toBe("https://gitlab.example.com/acme/api/-/merge_requests/1");
+  expect(screen.queryByText("Title 1")).toBeNull();
+});
+
+test("Mine links nowhere when the dataset hides forge links", async () => {
+  vi.mocked(api.get).mockImplementation(async (path: string) =>
+    path.endsWith("/mine") ? answers : { ...dataset, hidden: ["forge_links"] },
+  );
+  show();
+  await screen.findByText("Title 1");
+  expect(screen.queryAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("https://"))).toHaveLength(0);
 });

@@ -55,6 +55,9 @@ export type Role = "owner" | "rater" | "admin";
 // raters: people who have labeled at least one MR in the dataset.
 export type Progress = { items: number; mine: number; raters: number };
 export type Member = { kind: "group" | "user"; ref: string };
+// The parts of an MR a dataset can hide from its raters, in display order.
+export const PARTS = ["title", "author", "description", "changes", "commits", "discussions", "forge_links"] as const;
+export type Part = (typeof PARTS)[number];
 export type Dataset = {
   id: string;
   name: string;
@@ -67,6 +70,8 @@ export type Dataset = {
   can_rate: boolean;
   // Managers export; one who also rates only once they've finished.
   can_export: boolean;
+  // What raters don't see while labeling.
+  hidden: Part[];
   progress: Progress;
 };
 export type DatasetSummary = {

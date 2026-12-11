@@ -27,6 +27,7 @@ const dataset = (over: Partial<Dataset> = {}): Dataset => ({
   can_manage: false,
   can_rate: true,
   can_export: false,
+  hidden: [],
   progress: { items: 2, mine: 0, raters: 0 },
   ...over,
 });
@@ -118,6 +119,29 @@ test("Label s skips and o opens the MR", async () => {
   await user.keyboard("s");
   await waitFor(() => expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/items/42/1/skip"));
   await screen.findByText("Title 2");
+});
+
+test("Label shows the MR number in place of a hidden title", async () => {
+  setup(dataset({ hidden: ["title"] }), [[ref(1)]], { 1: mr(1) });
+  await screen.findByRole("heading", { name: "!1" });
+  expect(screen.queryByText("Title 1")).toBeNull();
+});
+
+test("Label leaves out the author and merge date when hidden", async () => {
+  setup(dataset({ hidden: ["author"] }), [[ref(1)]], { 1: mr(1) });
+  await screen.findByText("Title 1");
+  expect(screen.queryByText(/user7/)).toBeNull();
+  expect(screen.queryByText(/merged/)).toBeNull();
+});
+
+test("Label without forge links has no way out to the forge, o included", async () => {
+  setup(dataset({ hidden: ["forge_links"] }), [[ref(1)]], { 1: mr(1) });
+  await screen.findByText("Title 1");
+  expect(screen.queryByRole("link", { name: /Open in/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /abcdef1/ })).toBeNull();
+  expect(screen.getByText("abcdef1")).toBeTruthy();
+  await userEvent.setup().keyboard("o");
+  expect(window.open).not.toHaveBeenCalled();
 });
 
 test("Label counts your labels as you go", async () => {

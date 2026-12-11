@@ -41,6 +41,9 @@ export default function Mine() {
 
   if (!dataset || !answers) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
   const keys = dataset.keys.filter((k) => !k.retired);
+  // What the dataset keeps from raters stays hidden here too.
+  const showTitle = !dataset.hidden.includes("title");
+  const showLinks = !dataset.hidden.includes("forge_links");
 
   return (
     <>
@@ -67,16 +70,22 @@ export default function Mine() {
                         You can't open this {t.one} on {t.name}
                       </span>
                     )}
-                    {m && m !== "noaccess" && (
-                      <a href={m.web_url} target="_blank" rel="noopener noreferrer">
-                        {m.title}
-                      </a>
+                    {m &&
+                      m !== "noaccess" &&
+                      (showLinks ? (
+                        <a href={m.web_url} target="_blank" rel="noopener noreferrer">
+                          {showTitle ? m.title : `${t.ref}${a.mr_iid}`}
+                        </a>
+                      ) : (
+                        <span>{showTitle ? m.title : `${t.ref}${a.mr_iid}`}</span>
+                      ))}
+                    {showTitle && (
+                      <span className="muted">
+                        {" "}
+                        {t.ref}
+                        {a.mr_iid}
+                      </span>
                     )}
-                    <span className="muted">
-                      {" "}
-                      {t.ref}
-                      {a.mr_iid}
-                    </span>
                   </div>
                   <div className="row">{a.skipped ? <span className="muted">Skipped</span> : <span className="tape">{a.label}</span>}</div>
                   <div className="row answer-actions">

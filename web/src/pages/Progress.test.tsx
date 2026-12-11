@@ -29,6 +29,7 @@ const dataset: Dataset = {
   can_manage: true,
   can_rate: false,
   can_export: true,
+  hidden: [],
   progress: { items: 3, mine: 0, raters: 2 },
 };
 

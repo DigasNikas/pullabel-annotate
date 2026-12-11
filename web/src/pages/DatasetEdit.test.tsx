@@ -125,6 +125,7 @@ test("DatasetEdit edit mode shows picked projects and people and patches without
     can_manage: true,
     can_rate: false,
     can_export: true,
+    hidden: [],
     progress: { items: 0, mine: 0, raters: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
@@ -171,6 +172,7 @@ test("DatasetEdit edit mode adds a label with Enter and retires one", async () =
     can_manage: true,
     can_rate: false,
     can_export: true,
+    hidden: [],
     progress: { items: 0, mine: 0, raters: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
@@ -197,6 +199,7 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
     can_manage: true,
     can_rate: false,
     can_export: true,
+    hidden: [],
     progress: { items: 0, mine: 0, raters: 0 },
   };
   const by = { id: 1, username: "olivia" };
@@ -257,6 +260,7 @@ test("DatasetEdit deletes a dataset once its name is typed back", async () => {
     can_manage: true,
     can_rate: false,
     can_export: true,
+    hidden: [],
     progress: { items: 12, mine: 0, raters: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
@@ -295,6 +299,7 @@ test("on GitHub, the history and the delete warning count PRs", async () => {
     can_manage: true,
     can_rate: false,
     can_export: true,
+    hidden: [],
     progress: { items: 12, mine: 0, raters: 0 },
   };
   const history = [

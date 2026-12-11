@@ -177,3 +177,23 @@ test("MRView reads more context at the stored head commit, not the forge's curre
   await user.click(within(file).getByRole("button", { name: /Show 6 hidden lines/ }));
   await waitFor(() => expect(getRawFile).toHaveBeenCalledWith(42, "retry.go", "stored1"));
 });
+
+test("MRView leaves out the parts the dataset hides", async () => {
+  render(<MRView mr={mr} hidden={["discussions", "commits"]} />);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Description", "Changes"]);
+});
+
+test("MRView with one part left shows it without tabs, starting there", async () => {
+  render(<MRView mr={mr} hidden={["description", "commits", "discussions"]} />);
+  expect(screen.queryByRole("tablist")).toBeNull();
+  expect(await screen.findByRole("region", { name: "retry.go" })).toBeTruthy();
+  expect(screen.queryByText(/retries were lost/)).toBeNull();
+});
+
+test("MRView starts on the first part shown, and d never opens a hidden one", async () => {
+  render(<MRView mr={mr} hidden={["description"]} />);
+  expect(screen.getByRole("tab", { name: /Changes/ }).getAttribute("aria-selected")).toBe("true");
+  await userEvent.setup().keyboard("d");
+  expect(screen.queryByText(/retries were lost/)).toBeNull();
+  expect(screen.getByRole("tab", { name: /Changes/ }).getAttribute("aria-selected")).toBe("true");
+});
