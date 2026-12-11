@@ -79,3 +79,17 @@ func TestGitHubDeviceFlow(t *testing.T) {
 		t.Fatalf("bad refresh: %v", err)
 	}
 }
+
+// GitHub refuses a device sign-in with a 200 and an error, for instance
+// when the app hasn't Enable Device Flow ticked; that's the error to report.
+func TestGitHubDeviceStartRefused(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"error":"device_flow_disabled","error_description":"Device Flow must be explicitly enabled for this App"}`))
+	}))
+	defer srv.Close()
+	_, err := NewGitHubDevice(srv.URL, "c", nil).Start(context.Background())
+	var refused ErrOAuth
+	if !errors.As(err, &refused) || refused.Code != "device_flow_disabled" {
+		t.Fatalf("err = %v, want ErrOAuth device_flow_disabled", err)
+	}
+}

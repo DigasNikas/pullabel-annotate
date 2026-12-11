@@ -10,6 +10,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -201,4 +204,47 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// Check says whether dsn can be used, without changing anything: it doesn't
+// create files or migrate. A SQLite file that isn't there yet is fine if its
+// directory is; Postgres has to answer. The detail says what was found.
+func Check(ctx context.Context, dsn string) (string, error) {
+	switch {
+	case dsn == "sqlite::memory:":
+		return "SQLite in memory (data is lost on restart)", nil
+	case strings.HasPrefix(dsn, "sqlite://"):
+		path := strings.TrimPrefix(dsn, "sqlite://")
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			if info, err := os.Stat(filepath.Dir(path)); err != nil || !info.IsDir() {
+				return "", fmt.Errorf("the directory for %s doesn't exist", path)
+			}
+			return "SQLite at " + path + " (created at first start)", nil
+		} else if err != nil {
+			return "", err
+		}
+		// Read the header rather than open it: opening a database in WAL
+		// mode writes files beside it.
+		f, err := os.Open(path)
+		if err != nil {
+			return "", fmt.Errorf("can't read %s: %w", path, err)
+		}
+		defer f.Close()
+		head := make([]byte, 16)
+		if _, err := io.ReadFull(f, head); err != nil || string(head) != "SQLite format 3\x00" {
+			return "", fmt.Errorf("%s isn't a SQLite database", path)
+		}
+		return "SQLite at " + path, nil
+	case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
+		db, err := sql.Open("pgx", dsn)
+		if err != nil {
+			return "", err
+		}
+		defer db.Close()
+		if err := db.PingContext(ctx); err != nil {
+			return "", fmt.Errorf("Postgres doesn't answer: %w", err)
+		}
+		return "Postgres answers", nil
+	}
+	return "", fmt.Errorf("unsupported DATABASE_URL (want postgres://, sqlite:///path or sqlite::memory:)")
 }

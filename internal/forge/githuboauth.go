@@ -63,14 +63,22 @@ func NewGitHubDevice(forgeURL, clientID string, client *http.Client) *GitHubDevi
 
 // Start asks GitHub for a code the user approves at its verification page.
 func (d *GitHubDevice) Start(ctx context.Context) (DeviceCode, error) {
-	var out DeviceCode
+	var out struct {
+		DeviceCode
+		Error            string `json:"error"`
+		ErrorDescription string `json:"error_description"`
+	}
 	if err := d.post(ctx, "/login/device/code", url.Values{}, &out); err != nil {
 		return DeviceCode{}, err
 	}
-	if out.DeviceCode == "" || out.UserCode == "" {
+	// GitHub refuses with a 200 and an error, e.g. device_flow_disabled.
+	if out.Error != "" {
+		return DeviceCode{}, ErrOAuth{Code: out.Error, Message: out.ErrorDescription}
+	}
+	if out.DeviceCode.DeviceCode == "" || out.UserCode == "" {
 		return DeviceCode{}, errors.New("forge device code: no code in the answer")
 	}
-	return out, nil
+	return out.DeviceCode, nil
 }
 
 // Poll asks whether the user approved the code: a token, ErrPending, or
