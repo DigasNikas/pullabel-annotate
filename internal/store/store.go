@@ -242,7 +242,7 @@ func Check(ctx context.Context, dsn string) (string, error) {
 		}
 		defer db.Close()
 		if err := db.PingContext(ctx); err != nil {
-			return "", fmt.Errorf("Postgres doesn't answer: %w", err)
+			return "", fmt.Errorf("postgres doesn't answer: %w", err)
 		}
 		return "Postgres answers", nil
 	}
