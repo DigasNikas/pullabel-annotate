@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,11 +26,53 @@ import (
 var composeTemplate string
 
 type initOptions struct {
-	dir     string // where .env (and docker-compose.yml) go
-	compose bool   // also write docker-compose.yml, with its own Postgres
-	force   bool   // replace an existing .env
-	version string // this release, to pin the compose image to
-	command string // how the user runs Pullabel, for the closing hint
+	dir        string            // where .env (and docker-compose.yml) go
+	compose    bool              // also write docker-compose.yml, with its own Postgres
+	force      bool              // replace an existing .env
+	version    string            // this release, to pin the compose image to
+	command    string            // how the user runs Pullabel, for the closing hint
+	answers    map[string]string // given as flags, by flag name: these aren't asked
+	noInput    bool              // ask nothing: defaults or flags, or stop naming what's missing
+	tokenLogin bool              // allow token sign-in even with an app
+}
+
+// initValueFlags are init's questions, by the flag that answers each.
+var initValueFlags = []string{"forge", "forge-url", "public-url", "client-id", "allowed-groups", "admins", "caddy"}
+
+// parseInitArgs reads init's options: --flag value or --flag=value for each
+// question, and the switches --compose, --force, --no-input, --token-login.
+func parseInitArgs(args []string) (initOptions, error) {
+	o := initOptions{answers: map[string]string{}}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch a {
+		case "--compose":
+			o.compose = true
+			continue
+		case "--force":
+			o.force = true
+			continue
+		case "--no-input":
+			o.noInput = true
+			continue
+		case "--token-login":
+			o.tokenLogin = true
+			continue
+		}
+		name, value, hasValue := strings.Cut(strings.TrimPrefix(a, "--"), "=")
+		if !strings.HasPrefix(a, "--") || !slices.Contains(initValueFlags, name) {
+			return o, fmt.Errorf("init: unknown option %q", a)
+		}
+		if !hasValue {
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+				return o, fmt.Errorf("init: --%s needs a value", name)
+			}
+			i++
+			value = args[i]
+		}
+		o.answers[name] = strings.TrimSpace(value)
+	}
+	return o, nil
 }
 
 var forges = []struct {
@@ -48,7 +91,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	if _, err := os.Stat(envPath); err == nil && !o.force {
 		return fmt.Errorf("%s already exists; run init --force to replace it", envPath)
 	}
-	q := &asker{in: bufio.NewScanner(in), out: out}
+	q := &asker{in: bufio.NewScanner(in), out: out, given: o.answers, noInput: o.noInput}
 	env := map[string]string{}
 
 	fmt.Fprintln(out, "Pullabel Annotate setup. Press Enter to take the answer in [brackets].")
@@ -58,7 +101,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 		choices = append(choices, fmt.Sprintf("%d %s", i+1, f.name))
 	}
 	fi := -1
-	if err := q.ask("Forge ("+strings.Join(choices, ", ")+")", "gitlab", func(a string) error {
+	if err := q.ask("forge", "Forge ("+strings.Join(choices, ", ")+")", "gitlab", func(a string) error {
 		for i, f := range forges {
 			if strings.EqualFold(a, f.name) || a == strconv.Itoa(i+1) {
 				fi = i
@@ -72,7 +115,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	f := forges[fi]
 	env["FORGE"] = f.name
 
-	forgeURL, err := q.answer(f.urlQuestion, f.url, func(a string) error {
+	forgeURL, err := q.answer("forge-url", f.urlQuestion, f.url, func(a string) error {
 		if a == "" && f.name == "github" {
 			return nil
 		}
@@ -91,7 +134,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	if o.compose {
 		publicQuestion, publicDefault = "Where people will open Pullabel", "http://localhost:8080"
 	}
-	publicURL, err := q.answer(publicQuestion, publicDefault, func(a string) error {
+	publicURL, err := q.answer("public-url", publicQuestion, publicDefault, func(a string) error {
 		if a == "" {
 			return nil
 		}
@@ -133,7 +176,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 			fmt.Fprintf(out, "  redirect URI %s/callback, Confidential client unchecked.\n", shown)
 		}
 		fmt.Fprintln(out, "Or leave the client ID empty to sign in with read-only personal access tokens.")
-		id, err := q.answer("Client ID", "", nil)
+		id, err := q.answer("client-id", "Client ID", "", nil)
 		if err != nil {
 			return err
 		}
@@ -152,7 +195,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	if local {
 		groupsQuestion += " (empty: anyone, since only this machine can reach it)"
 	}
-	groups, err := q.answer(groupsQuestion, "", func(a string) error {
+	groups, err := q.answer("allowed-groups", groupsQuestion, "", func(a string) error {
 		if a == "" && !local {
 			return errors.New("name at least one, or * for anyone")
 		}
@@ -163,7 +206,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 	}
 	env["ALLOWED_GROUPS"] = groups
 
-	admins, err := q.answer("Admins, who see and manage every dataset: comma-separated usernames, or id:<user ID>", "", nil)
+	admins, err := q.answer("admins", "Admins, who see and manage every dataset: comma-separated usernames, or id:<user ID>", "", nil)
 	if err != nil {
 		return err
 	}
@@ -174,7 +217,7 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 		fmt.Fprintf(out, "\nCaddy can run in front of Pullabel and get an HTTPS certificate for %s\n", host.Hostname())
 		fmt.Fprintln(out, "from Let's Encrypt. That needs the name to point at this machine, and ports")
 		fmt.Fprintln(out, "80 and 443 open to the internet. Say no if you have your own proxy.")
-		yes, err := q.answer("Run Caddy for HTTPS (y/n)", "y", func(a string) error {
+		yes, err := q.answer("caddy", "Run Caddy for HTTPS (y/n)", "y", func(a string) error {
 			if a = strings.ToLower(a); a != "y" && a != "yes" && a != "n" && a != "no" {
 				return errors.New("y or n")
 			}
@@ -209,6 +252,13 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 		b := make([]byte, 24)
 		rand.Read(b)
 		env["POSTGRES_PASSWORD"] = hex.EncodeToString(b)
+	}
+
+	if o.tokenLogin {
+		env["ALLOW_TOKEN_LOGIN"] = "true"
+	}
+	if len(q.missing) > 0 {
+		return fmt.Errorf("without input, init needs these too:\n  %s", strings.Join(q.missing, "\n  "))
 	}
 
 	// The same checks the server makes when it starts.
@@ -277,13 +327,32 @@ func checkHTTPURL(a string) error {
 }
 
 type asker struct {
-	in  *bufio.Scanner
-	out io.Writer
+	in      *bufio.Scanner
+	out     io.Writer
+	given   map[string]string // answers given as flags, by flag name
+	noInput bool
+	missing []string // under noInput, flags a question needed and didn't get
 }
 
 // answer asks until valid accepts the answer (or the default, for an empty
-// answer).
-func (q *asker) answer(question, def string, valid func(string) error) (string, error) {
+// answer). A flag answers without asking; under noInput the default does,
+// and a question it can't answer is noted as a missing flag.
+func (q *asker) answer(flag, question, def string, valid func(string) error) (string, error) {
+	if a, ok := q.given[flag]; ok {
+		fmt.Fprintf(q.out, "%s: %s\n", question, a)
+		if valid != nil {
+			if err := valid(a); err != nil {
+				return "", fmt.Errorf("--%s %q: %v", flag, a, err)
+			}
+		}
+		return a, nil
+	}
+	if q.noInput {
+		if valid != nil && valid(def) != nil {
+			q.missing = append(q.missing, fmt.Sprintf("--%s (%s)", flag, question))
+		}
+		return def, nil
+	}
 	for {
 		if def != "" {
 			fmt.Fprintf(q.out, "%s [%s]: ", question, def)
@@ -312,8 +381,8 @@ func (q *asker) answer(question, def string, valid func(string) error) (string, 
 	}
 }
 
-func (q *asker) ask(question, def string, valid func(string) error) error {
-	_, err := q.answer(question, def, valid)
+func (q *asker) ask(flag, question, def string, valid func(string) error) error {
+	_, err := q.answer(flag, question, def, valid)
 	return err
 }
 

@@ -240,3 +240,103 @@ func TestInitWithoutComposeNeverOffersCaddy(t *testing.T) {
 		t.Errorf("offered Caddy without --compose:\n%s", out)
 	}
 }
+
+// flagged runs init with flags only, the way an agent does.
+func flagged(t *testing.T, dir string, args ...string) (string, error) {
+	t.Helper()
+	o, err := parseInitArgs(args)
+	if err != nil {
+		return "", err
+	}
+	o.dir, o.version, o.command = dir, "1.2.3", "pullabel-annotate"
+	var out bytes.Buffer
+	err = runInit(strings.NewReader(""), &out, o)
+	return out.String(), err
+}
+
+// Every question has a flag; with --no-input nothing is asked.
+func TestInitWithFlagsOnly(t *testing.T) {
+	typed := t.TempDir()
+	if _, err := answers(t, typed, true, false, "2", "", "https://pullabel.acme.com", "Iv23abc", "acme/eng", "id:7", "n"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	out, err := flagged(t, dir, "--no-input", "--compose", "--forge", "github", "--public-url=https://pullabel.acme.com",
+		"--client-id", "Iv23abc", "--allowed-groups", "acme/eng", "--admins", "id:7", "--caddy", "no")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	got, want := readEnv(t, filepath.Join(dir, ".env")), readEnv(t, filepath.Join(typed, ".env"))
+	delete(got, "POSTGRES_PASSWORD")
+	delete(want, "POSTGRES_PASSWORD")
+	if !equal(got, want) {
+		t.Fatalf("flags gave %v, typed answers %v", got, want)
+	}
+	if !strings.Contains(out, "Enable Device Flow") {
+		t.Errorf("the forge app instructions are still shown:\n%s", out)
+	}
+}
+
+// --no-input names everything still missing at once, and writes nothing.
+func TestInitNoInputNamesWhatsMissing(t *testing.T) {
+	dir := t.TempDir()
+	_, err := flagged(t, dir, "--no-input", "--public-url", "https://pullabel.acme.com")
+	if err == nil || !strings.Contains(err.Error(), "--allowed-groups") {
+		t.Fatalf("err = %v, want one naming --allowed-groups", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, ".env")); statErr == nil {
+		t.Error(".env written despite missing answers")
+	}
+	// Local mode needs nothing at all.
+	if _, err := flagged(t, t.TempDir(), "--no-input"); err != nil {
+		t.Errorf("local setup with defaults: %v", err)
+	}
+}
+
+// A bad flag fails at once with the question's own message.
+func TestInitRefusesABadFlag(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		msg  string
+	}{
+		{[]string{"--forge", "bitbucket"}, "pick gitlab, github, gitea or forgejo"},
+		{[]string{"--public-url", "ftp://x"}, "full address"},
+		{[]string{"--forge-url"}, "--forge-url needs a value"},
+		{[]string{"--colour", "blue"}, "unknown option"},
+	} {
+		_, err := flagged(t, t.TempDir(), append([]string{"--no-input"}, c.args...)...)
+		if err == nil || !strings.Contains(err.Error(), c.msg) {
+			t.Errorf("%v: err = %v, want %q", c.args, err, c.msg)
+		}
+	}
+}
+
+// Flags answer their questions; the rest are still asked.
+func TestInitMixesFlagsAndQuestions(t *testing.T) {
+	dir := t.TempDir()
+	o, err := parseInitArgs([]string{"--forge", "gitea", "--forge-url", "https://gitea.acme.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.dir, o.command = dir, "pullabel-annotate"
+	var out bytes.Buffer
+	// public URL, client ID, allowed groups, admins
+	if err := runInit(strings.NewReader("\n\n\numa\n"), &out, o); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	got := readEnv(t, filepath.Join(dir, ".env"))
+	if got["FORGE"] != "gitea" || got["FORGE_URL"] != "https://gitea.acme.com" || got["ADMINS"] != "uma" {
+		t.Fatalf(".env = %v", got)
+	}
+}
+
+// --token-login keeps token sign-in on beside an app.
+func TestInitTokenLoginFlag(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := flagged(t, dir, "--no-input", "--client-id", "abc", "--token-login"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readEnv(t, filepath.Join(dir, ".env")); got["ALLOW_TOKEN_LOGIN"] != "true" || got["FORGE_CLIENT_ID"] != "abc" {
+		t.Fatalf(".env = %v", got)
+	}
+}

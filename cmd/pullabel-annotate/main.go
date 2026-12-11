@@ -31,9 +31,14 @@ const usage = `Pullabel Annotate: blind, multi-rater labeling of merged MRs and 
 Usage:
   pullabel-annotate         start the server (reads settings from the
                             environment, then from .env in this directory)
-  pullabel-annotate init [--compose] [--force]
+  pullabel-annotate init [--compose] [--force] [--no-input] [answers]
                             answer a few questions and write .env; with
-                            --compose, also a docker-compose.yml with Postgres
+                            --compose, also a docker-compose.yml with Postgres.
+                            Each question has a flag: --forge, --forge-url,
+                            --public-url, --client-id, --allowed-groups,
+                            --admins, --caddy y|n, and --token-login. With
+                            --no-input nothing is asked, and init stops naming
+                            any answer it still needs
   pullabel-annotate sign-out <username>... | --all
                             end those users' sessions (or everyone's), so
                             they sign in again and their groups are reread
@@ -58,19 +63,13 @@ func dispatch(args []string) error {
 	}
 	switch args[0] {
 	case "init":
-		o := initOptions{dir: initDir(), version: version, command: "pullabel-annotate"}
+		o, err := parseInitArgs(args[1:])
+		if err != nil {
+			return fmt.Errorf("%w\n\n%s", err, usage)
+		}
+		o.dir, o.version, o.command = initDir(), version, "pullabel-annotate"
 		if c := os.Getenv("PULLABEL_COMMAND"); c != "" {
 			o.command = c // set by the npm wrapper: npx pullabel-annotate
-		}
-		for _, a := range args[1:] {
-			switch a {
-			case "--compose":
-				o.compose = true
-			case "--force":
-				o.force = true
-			default:
-				return fmt.Errorf("init: unknown option %q\n\n%s", a, usage)
-			}
 		}
 		return runInit(os.Stdin, os.Stdout, o)
 	case "sign-out":
