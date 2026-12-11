@@ -101,10 +101,12 @@ test("getUser fetches a user by id", async () => {
 test("getMR maps a single MR", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => json(mr(9, "2026-06-01T00:00:00Z", { changes_count: "12", merge_commit_sha: null, squash_commit_sha: "sss1111" }))),
+    vi.fn(async () =>
+      json(mr(9, "2026-06-01T00:00:00Z", { changes_count: "12", merge_commit_sha: null, squash_commit_sha: "sss1111", user_notes_count: 4 })),
+    ),
   );
   const m = await getMR(42, 9);
-  expect(m).toMatchObject({ iid: 9, changes_count: "12", merge_sha: "sss1111", title: "MR 9" });
+  expect(m).toMatchObject({ iid: 9, changes_count: "12", merge_sha: "sss1111", title: "MR 9", comments: 4 });
 });
 
 test("401 throws ForgeUnauthorized and calls the handler", async () => {

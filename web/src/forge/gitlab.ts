@@ -21,6 +21,7 @@ type RawMR = Omit<MergedMR, "merge_sha" | "changes_count" | "head_sha" | "base_s
   sha: string;
   changes_count?: string | null;
   description?: string | null;
+  user_notes_count?: number;
   diff_refs?: { head_sha: string; base_sha: string; start_sha: string } | null;
 };
 
@@ -40,6 +41,7 @@ function toMergedMR(raw: RawMR): MergedMR {
     merge_sha: pickMergeSha(raw),
     changes_count: raw.changes_count ?? null,
     description: raw.description ?? "",
+    ...(raw.user_notes_count !== undefined && { comments: raw.user_notes_count }),
     head_sha: raw.diff_refs?.head_sha ?? raw.sha,
     base_sha: raw.diff_refs?.base_sha,
   };

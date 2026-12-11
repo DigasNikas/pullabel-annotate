@@ -30,6 +30,13 @@ test("toMergedMR maps a pull request, with the base the caller picks", () => {
   });
 });
 
+// Comment counts: the conversation's and the review's, where the forge says.
+test("toMergedMR counts comments when the pull request carries them", () => {
+  expect(toMergedMR(42, { ...pr(5, "2026-05-01T00:00:00Z"), comments: 3, review_comments: 2 }, "b").comments).toBe(5);
+  expect(toMergedMR(42, { ...pr(5, "2026-05-01T00:00:00Z"), comments: 3 }, "b").comments).toBe(3);
+  expect(toMergedMR(42, pr(5, "2026-05-01T00:00:00Z"), "b").comments).toBeUndefined();
+});
+
 test("mergedInRange keeps merged pull requests in [after, before), once each, by number", () => {
   const list = [
     pr(3, "2026-03-01T00:00:00Z"),

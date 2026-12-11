@@ -14,6 +14,8 @@ export type RawPR = {
   head: { sha: string };
   base: { sha: string };
   changed_files?: number;
+  comments?: number;
+  review_comments?: number;
 };
 
 // toMergedMR maps a pull request. base is the commit its diff is taken
@@ -30,6 +32,7 @@ export function toMergedMR(repoId: number, pr: RawPR, base: string): MergedMR {
     merge_sha: pr.merge_commit_sha ?? "",
     changes_count: pr.changed_files === undefined ? null : String(pr.changed_files),
     description: pr.body ?? "",
+    ...(pr.comments !== undefined && { comments: pr.comments + (pr.review_comments ?? 0) }),
     head_sha: pr.head.sha,
     base_sha: base,
   };

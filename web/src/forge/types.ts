@@ -35,6 +35,9 @@ export type MergedMR = {
   merge_sha: string;
   changes_count: string | null;
   description?: string;
+  // Comments people wrote (conversation and review), where the forge says;
+  // the GitHub list doesn't, a single pull request does.
+  comments?: number;
   head_sha?: string; // the MR's last commit, which its diff shows
   base_sha?: string; // what that diff is taken against
 };
