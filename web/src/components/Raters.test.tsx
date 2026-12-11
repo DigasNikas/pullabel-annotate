@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { listMembers, listMyGroups } from "../forge";
+import { listMembers, listMyGroups, searchUsers } from "../forge";
 import type { Option } from "./Picker";
 import { Raters } from "./Raters";
 import { SessionContext } from "../session";
@@ -11,6 +11,7 @@ vi.mock("../forge", async (orig) => ({
   ...(await orig<typeof import("../forge")>()),
   listMembers: vi.fn(),
   listMyGroups: vi.fn(),
+  searchUsers: vi.fn(),
 }));
 
 const alice = { id: 1, username: "alice", name: "Alice" };
@@ -21,6 +22,7 @@ const me = { id: 9, username: "me", name: "Me" };
 beforeEach(() => {
   vi.mocked(listMyGroups).mockResolvedValue([{ id: 7, full_path: "acme/eng", web_url: "" }]);
   vi.mocked(listMembers).mockImplementation(async (source) => (source.kind === "group" ? [alice, bruno, me] : [alice, uma, me]));
+  vi.mocked(searchUsers).mockResolvedValue([]);
 });
 afterEach(() => {
   cleanup();
@@ -127,5 +129,31 @@ test("on GitHub, the picker speaks of organizations, teams and repositories", as
   );
   await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
   const box = screen.getByRole("combobox", { name: "Add a group or person" });
-  expect(box.getAttribute("placeholder")).toBe("Your organizations and teams, and members of the repositories above");
+  expect(box.getAttribute("placeholder")).toBe("Your organizations and teams, members of the repositories above, or anyone by name");
+});
+
+// A forge may not list a repository's people to a read-only app (GitHub only
+// lists collaborators to those who can write). Anyone can still be found by
+// name, after the project's own members.
+test("Raters finds people by name on the forge when the project lists none", async () => {
+  vi.mocked(listMembers).mockResolvedValue([]);
+  vi.mocked(searchUsers).mockImplementation(async (q) => (q === "digas" ? [{ id: 5, username: "DigasNikas", name: "" }, uma] : []));
+  render(<Harness />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
+  await user.type(screen.getByRole("combobox", { name: "Add a group or person" }), "digas");
+  await user.click(await screen.findByRole("option", { name: /@DigasNikas/ }));
+  await waitFor(() => expect(state().u).toEqual(["5"]));
+});
+
+test("Raters lists the project's members before other people with the name, once each", async () => {
+  vi.mocked(searchUsers).mockResolvedValue([uma, { id: 4, username: "umar", name: "Umar" }]);
+  render(<Harness />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
+  await user.type(screen.getByRole("combobox", { name: "Add a group or person" }), "um");
+  await screen.findByRole("option", { name: /@umar/ });
+  const names = screen.getAllByRole("option").map((o) => o.textContent ?? "");
+  expect(names.filter((n) => /@uma\b/.test(n))).toHaveLength(1);
+  expect(names.findIndex((n) => /@uma\b/.test(n))).toBeLessThan(names.findIndex((n) => /@umar/.test(n)));
 });

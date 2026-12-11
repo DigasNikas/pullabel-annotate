@@ -137,6 +137,16 @@ export async function listMembers(source: { kind: "project" | "group"; ref: stri
   return raw.filter((u) => u.login.toLowerCase().includes(q)).map((u) => ({ id: u.id, username: u.login, name: "" }));
 }
 
+// searchUsers finds GitHub accounts by login, for adding raters the
+// repository doesn't list: GitHub lists collaborators only to those who can
+// write, which a read-only app can't.
+export async function searchUsers(query: string): Promise<UserRef[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const res = await gh<{ items: { id: number; login: string }[] }>("/search/users", { q: `${q} in:login`, per_page: "10" });
+  return res.items.map((u) => ({ id: u.id, username: u.login, name: "" }));
+}
+
 export async function getUser(id: number): Promise<{ id: number; username: string }> {
   const u = await gh<{ id: number; login: string }>(`/user/${id}`);
   return { id: u.id, username: u.login };

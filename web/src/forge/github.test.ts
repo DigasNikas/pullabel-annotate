@@ -10,6 +10,7 @@ import {
   listMergedMRs,
   listMyGroups,
   listMyProjects,
+  searchUsers,
 } from "./github";
 import { ForgeUnauthorized, setUnauthorizedHandler } from "./types";
 
@@ -247,4 +248,13 @@ test("GitHub commits: every page", async () => {
     })),
   });
   expect(await getMRCommits(42, 5)).toHaveLength(180);
+});
+
+test("GitHub finds people by login through user search, a few at a time", async () => {
+  const calls = fake({
+    "/search/users": (q) => json({ items: q.get("q") === "digas in:login" ? [{ id: 5, login: "DigasNikas" }] : [] }),
+  });
+  expect(await searchUsers("digas")).toEqual([{ id: 5, username: "DigasNikas", name: "" }]);
+  expect(calls.find((c) => c.path === "/search/users")!.query.get("per_page")).toBe("10");
+  expect(await searchUsers(" ")).toEqual([]);
 });

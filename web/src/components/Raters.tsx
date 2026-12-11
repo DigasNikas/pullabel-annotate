@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTerms } from "../terms";
-import { listMembers, listMyGroups, type UserRef } from "../forge";
+import { listMembers, listMyGroups, searchUsers, type UserRef } from "../forge";
 import { Picker, type Option } from "./Picker";
 import { Section } from "./Section";
 
@@ -50,8 +50,12 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
   async function candidates(q: string): Promise<Option[]> {
     const added = new Set(users.map((u) => u.value));
     const picked = new Set(groups.map((g) => g.value));
-    const [myGroups, ...projectMembers] = await Promise.all([
+    // People found by name come after the projects' own members: the forge
+    // may not list a project's people at all (GitHub shows collaborators
+    // only to those who can write).
+    const [myGroups, found, ...projectMembers] = await Promise.all([
       listMyGroups(q),
+      searchUsers(q.replace(/^@/, "")).catch((): UserRef[] => []),
       ...projectIds.map((id) => listMembers({ kind: "project", ref: id }, q)),
     ]);
     const groupOpts = myGroups
@@ -65,6 +69,11 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
       userOpts.push({ value: `u:${u.id}`, label: `@${u.username}`, hint: u.name });
     }
     userOpts.sort((a, b) => a.label.localeCompare(b.label));
+    for (const u of found) {
+      if (seen.has(u.id) || added.has(String(u.id))) continue;
+      seen.add(u.id);
+      userOpts.push({ value: `u:${u.id}`, label: `@${u.username}`, hint: u.name || undefined });
+    }
     return [...groupOpts, ...userOpts];
   }
 
@@ -102,8 +111,12 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
             chips={false}
             onChange={(sel) => sel.length && add(sel[sel.length - 1])}
             load={candidates}
-            placeholder={`${t.yourGroups}, and members of the ${t.projects} above`}
-            emptyText={projectIds.length ? "Nothing left to add." : `No matching ${t.groups}. Pick a ${t.project} to see its members too.`}
+            placeholder={`${t.yourGroups}, members of the ${t.projects} above, or anyone by name`}
+            emptyText={
+              projectIds.length
+                ? `No one by that name on ${t.name}, and nothing left to add.`
+                : `No matching ${t.groups} or people. Pick a ${t.project} to see its members too.`
+            }
           />
           <button type="button" onClick={() => setAdding(false)}>
             Done

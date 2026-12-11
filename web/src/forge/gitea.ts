@@ -139,6 +139,14 @@ export async function listMembers(source: { kind: "project" | "group"; ref: stri
     .map((u) => ({ id: u.id, username: u.login, name: u.full_name ?? "" }));
 }
 
+// searchUsers finds accounts by login or name.
+export async function searchUsers(query: string): Promise<UserRef[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const res = await gt<{ data: RawUser[] }>("/users/search", { q, limit: "10" });
+  return res.data.map((u) => ({ id: u.id, username: u.login, name: u.full_name ?? "" }));
+}
+
 export async function getUser(id: number): Promise<{ id: number; username: string }> {
   const res = await gt<{ data: RawUser[] }>("/users/search", { uid: String(id) });
   const u = res.data.find((x) => x.id === id);

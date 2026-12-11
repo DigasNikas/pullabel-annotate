@@ -95,6 +95,14 @@ export async function listMembers(source: { kind: "project" | "group"; ref: stri
   return raw.filter((m) => m.state === "active").map(({ id, username, name }) => ({ id, username, name }));
 }
 
+// searchUsers finds active accounts on the instance by name or username.
+export async function searchUsers(query: string): Promise<UserRef[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const raw = await gl<(UserRef & { state: string })[]>("/users", { search: q, active: "true", per_page: "10" });
+  return raw.filter((u) => u.state === "active").map(({ id, username, name }) => ({ id, username, name }));
+}
+
 export async function getUser(id: number): Promise<{ id: number; username: string }> {
   const u = await gl<{ id: number; username: string }>(`/users/${id}`);
   return { id: u.id, username: u.username };

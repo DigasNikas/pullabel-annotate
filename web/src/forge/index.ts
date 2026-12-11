@@ -14,6 +14,7 @@ export type ForgeClient = {
   listMyProjects(search: string): Promise<ProjectRef[]>;
   listMyGroups(search: string): Promise<GroupRef[]>;
   listMembers(source: { kind: "project" | "group"; ref: string }, query: string): Promise<UserRef[]>;
+  searchUsers(query: string): Promise<UserRef[]>;
   getUser(id: number): Promise<{ id: number; username: string }>;
   listMergedMRs(projectId: number, f: MRFilter): Promise<MergedMR[]>;
   getMR(projectId: number, iid: number): Promise<MergedMR>;
@@ -38,6 +39,7 @@ export const getProject: ForgeClient["getProject"] = async (id) => (await client
 export const listMyProjects: ForgeClient["listMyProjects"] = async (q) => (await client()).listMyProjects(q);
 export const listMyGroups: ForgeClient["listMyGroups"] = async (q) => (await client()).listMyGroups(q);
 export const listMembers: ForgeClient["listMembers"] = async (s, q) => (await client()).listMembers(s, q);
+export const searchUsers: ForgeClient["searchUsers"] = async (q) => (await client()).searchUsers(q);
 export const getUser: ForgeClient["getUser"] = async (id) => (await client()).getUser(id);
 export const listMergedMRs: ForgeClient["listMergedMRs"] = async (p, f) => (await client()).listMergedMRs(p, f);
 export const getMR: ForgeClient["getMR"] = async (p, i) => (await client()).getMR(p, i);
