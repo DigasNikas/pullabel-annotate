@@ -133,14 +133,25 @@ GitHub also keeps build provenance for each release file: `gh attestation verify
 ```
 pullabel-annotate         start the server (reads settings from the
                           environment, then from .env in this directory)
-pullabel-annotate init [--compose] [--force]
+pullabel-annotate init [--compose] [--force] [--no-input] [answers]
                           answer a few questions and write .env; with
-                          --compose, also a docker-compose.yml with Postgres
+                          --compose, also a docker-compose.yml with Postgres.
+                          Each question has a flag: --forge, --forge-url,
+                          --public-url, --client-id, --allowed-groups,
+                          --admins, --caddy y|n, and --token-login. With
+                          --no-input nothing is asked, and init stops naming
+                          any answer it still needs
+pullabel-annotate forge-app [--forge F] [--forge-url URL] [--public-url URL] [--json]
+                          say how to create the app people sign in with, on
+                          the forge (settings from .env unless given)
+pullabel-annotate check [--json]
+                          say whether the settings will work: the database,
+                          the forge and its app (changes nothing; exits 1 on
+                          a problem)
 pullabel-annotate sign-out <username>... | --all
                           end those users' sessions (or everyone's), so
                           they sign in again and their groups are reread
 pullabel-annotate healthcheck
-                          exit 0 if the server running here is up (the
-                          image's HEALTHCHECK uses it)
+                          exit 0 if the server running here is up
 pullabel-annotate version print the version
 ```

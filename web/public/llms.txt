@@ -1,0 +1,14 @@
+# Pullabel Annotate
+
+> Blind, multi-rater labeling of merged GitLab merge requests and GitHub, Gitea or Forgejo pull requests. A dataset owner picks repositories, label keys and raters; each rater labels every merged change on their own, and the owner exports the labels as JSON Lines. The server stores labels and commit IDs, never code.
+
+Agents installing it for someone: follow the setup guide. The person creates the sign-in app on their forge themselves; `pullabel-annotate forge-app` says exactly what they enter.
+
+## Docs
+
+- [Setting it up as an agent](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/agents.md): questions to ask, `init --no-input`, `forge-app`, `check`, per install route
+- [Install](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/install.md): npm, Homebrew, Docker, Docker Compose, Helm, deb and rpm, binaries
+- [Configuration](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/configuration.md): every setting and its default
+- [Set up your forge](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/forges.md): the sign-in app on each forge
+- [Operating it](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/operations.md): databases, upgrades, HTTPS, troubleshooting
+- [How it works](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/concepts.md): datasets, roles, blind labeling, security model

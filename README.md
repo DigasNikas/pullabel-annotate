@@ -29,10 +29,13 @@ docker compose up -d
 
 No Node? `docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/digasnikas/pullabel-annotate init --compose` does the same.
 
+Setting it up through an AI agent? Point it at [docs/agents.md](docs/agents.md).
+
 ## Documentation
 
 | | |
 | --- | --- |
+| [Setting up as an agent](docs/agents.md) | The short path for an AI agent installing Pullabel for someone |
 | [Install](docs/install.md) | npm, Homebrew, Docker, Docker Compose, Helm, deb and rpm, plain binaries |
 | [Set up your forge](docs/forges.md) | The sign-in app to create on GitLab, GitHub or Gitea, and token sign-in for Forgejo |
 | [Configuration](docs/configuration.md) | Every setting, its default, and the Helm values that set it |
