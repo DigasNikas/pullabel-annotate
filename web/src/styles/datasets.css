@@ -88,3 +88,8 @@
     justify-content: start;
   }
 }
+
+/* Export, before a manager who rates has finished: in place, not a link. */
+.dataset-actions .manage .locked {
+  cursor: help;
+}

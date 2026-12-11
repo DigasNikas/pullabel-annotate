@@ -48,13 +48,16 @@ test("an admin who is also a rater can label and manage, and export once they've
   await show(row({ role: "rater", can_manage: true }));
   for (const name of ["Label", "Edit"]) expect(screen.getByRole("link", { name })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Export" })).toBeNull();
-  expect(screen.getByText("Export after you finish labeling")).toBeTruthy();
+  // Export stays in its place, greyed, and says why on hover.
+  const locked = screen.getByText("Export");
+  expect(locked.tagName).not.toBe("A");
+  expect(locked.getAttribute("title")).toMatch(/labeled or skipped every/);
 });
 
 test("a manager who rates and has finished can export", async () => {
   await show(row({ role: "owner", can_manage: true, can_export: true, progress: { items: 4, mine: 4, raters: 2 } }));
   expect(screen.getByRole("link", { name: "Export" })).toBeTruthy();
-  expect(screen.queryByText("Export after you finish labeling")).toBeNull();
+  expect(screen.getByRole("link", { name: "Export" }).getAttribute("title")).toBeNull();
 });
 
 test("a plain rater only labels", async () => {

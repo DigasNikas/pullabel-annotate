@@ -113,8 +113,11 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
             {d.can_export ? (
               <a href={`/api/datasets/${d.id}/export`}>Export</a>
             ) : (
-              <span className="muted" title="The export shows everyone's labels, so it waits until yours are in.">
-                Export after you finish labeling
+              <span
+                className="muted locked"
+                title={`Opens once you've labeled or skipped every ${t.one}: the export shows everyone's labels.`}
+              >
+                Export
               </span>
             )}
           </span>
