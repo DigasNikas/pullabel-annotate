@@ -26,6 +26,8 @@ Anyone who can sign in can create a dataset, from the projects they can read. An
 
 Pullabel doesn't define teams. It uses the forge's groups, or organizations and teams (written `org` and `org/team`), read at sign-in. On GitLab, members of a group also count for its subgroups.
 
+By default raters see the whole MR while labeling: title, author and merge date, description, changes, commits, discussions and links to the forge. Under **Advanced** on the dataset form the owner can hide any of these, to keep raters on what's being scored: only titles, say, or the diff without the discussion. At least one part stays. This shapes Pullabel's page only: raters can still open the MR on the forge with their own account. The export doesn't record it; changes to it show in the dataset's history.
+
 The owner or an admin can delete a dataset from its edit page, after typing its name. That removes its MRs, answers and history for good, so export first; the server log records who deleted it.
 
 The owner and admins also see **progress** (who's finished, which MRs have no labels yet or were often skipped, counts only, never answers) and a dataset's **history** (who changed what, and which searches added MRs: projects, merge dates and sampling, but not branch names, which Pullabel never stores).
