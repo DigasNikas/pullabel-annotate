@@ -5,7 +5,7 @@ In these docs, MR means a GitLab merge request or a pull request, and project me
 ## The flow
 
 1. An owner creates a **dataset**: the source projects, the label keys, and the raters (forge groups, organizations, teams or individual people).
-2. The owner adds merged MRs, in as many rounds as they like. Each round searches the projects by merge date and target branch, then adds every match, a random sample, or MRs picked by hand.
+2. The owner adds merged MRs, in as many rounds as they like. Each round searches the projects by merge date and target branch, narrows what it found if the owner wants (title words in or out, authors left out, with a description, with comments, by files changed), then adds all of it, a random sample, or MRs picked by hand.
 3. Each rater works through a queue and labels every MR once. The labeling page shows the MR as the forge has it (description, diff, commits, comment threads), read in the rater's browser with their own access.
 4. Labeling is **blind**: raters never see each other's labels. They can change their own at any time, or skip an MR.
 5. The owner **exports** the raw labels, one row per rater per MR.

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset, type ItemRef } from "../api";
-import { getProject, getUser, listMembers, listMergedMRs, listMyGroups, listMyProjects, type MergedMR } from "../forge";
+import { getProject, getUser, listMembers, getMR, listMergedMRs, listMyGroups, listMyProjects, type MergedMR } from "../forge";
 import { SessionContext } from "../session";
 import DatasetEdit from "./DatasetEdit";
 
@@ -18,6 +18,7 @@ vi.mock("../forge", async (orig) => ({
   listMyGroups: vi.fn(),
   listMembers: vi.fn(),
   listMergedMRs: vi.fn(),
+  getMR: vi.fn(),
 }));
 
 const dataset: Dataset = {
@@ -333,4 +334,54 @@ test("a label added and removed again before saving sends nothing", async () => 
   await user.type(await screen.findByLabelText("New label"), "high{Enter}");
   await user.click(screen.getByRole("button", { name: "Delete high" }));
   expect(screen.getByText(/Everything is saved/)).toBeTruthy();
+});
+
+// Found MRs are narrowed down before sampling, and the history records how.
+test("filters narrow the found MRs, and sampling takes from what's left", async () => {
+  const bot = { id: 9, username: "dependabot[bot]" };
+  const found: MergedMR[] = [
+    { ...mrs(1)[0], iid: 1, title: "Retry webhooks", description: "Why" },
+    { ...mrs(1)[0], iid: 2, title: "Bump lodash", description: "deps", author: bot },
+    { ...mrs(1)[0], iid: 3, title: "Fix login", description: "" },
+    { ...mrs(1)[0], iid: 4, title: "Revert retry", description: "Broke prod" },
+  ];
+  vi.mocked(listMergedMRs).mockResolvedValue(found);
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/4 merged MRs found/);
+  expect(screen.getByText("4 of 4 match.")).toBeTruthy();
+  await user.type(screen.getByLabelText("Title"), "revert");
+  expect(screen.getByText("3 of 4 match.")).toBeTruthy();
+  await user.click(screen.getByRole("checkbox", { name: /dependabot\[bot\] \(1\)/ }));
+  await user.click(screen.getByRole("checkbox", { name: "Has a description" }));
+  expect(screen.getByText("1 of 4 match.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("home");
+  const call = vi.mocked(api.send).mock.calls.find((c) => String(c[1]).endsWith("/items"))!;
+  const body = call[2] as { items: ItemRef[]; search: Record<string, unknown> };
+  expect(body.items.map((i) => i.mr_iid)).toEqual([1]);
+  expect(body.search.found).toBe(4);
+  expect(body.search.filters).toEqual({ title: "exclude", authors_left_out: 1, description: true, matched: 1 });
+  expect(JSON.stringify(body)).not.toContain("revert");
+});
+
+// Counts the search didn't bring are read once, MR by MR, and only when a
+// filter needs them.
+test("the comments filter reads counts the search didn't bring, once", async () => {
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(3));
+  vi.mocked(getMR).mockImplementation(async (_p, iid) => ({ ...mrs(3)[iid - 1], comments: iid - 1, changes_count: String(iid * 10) }));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/3 merged MRs found/);
+  expect(getMR).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("checkbox", { name: "Has comments" }));
+  expect(await screen.findByText("2 of 3 match.")).toBeTruthy();
+  expect(getMR).toHaveBeenCalledTimes(3);
+  await user.type(screen.getByLabelText("Most files"), "20");
+  expect(await screen.findByText("1 of 3 match.")).toBeTruthy();
+  await user.click(screen.getByRole("checkbox", { name: "Has comments" }));
+  await user.click(screen.getByRole("checkbox", { name: "Has comments" }));
+  expect(getMR).toHaveBeenCalledTimes(3);
 });

@@ -102,7 +102,9 @@ test("getMR maps a single MR", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
-      json(mr(9, "2026-06-01T00:00:00Z", { changes_count: "12", merge_commit_sha: null, squash_commit_sha: "sss1111", user_notes_count: 4 })),
+      json(
+        mr(9, "2026-06-01T00:00:00Z", { changes_count: "12", merge_commit_sha: null, squash_commit_sha: "sss1111", user_notes_count: 4 }),
+      ),
     ),
   );
   const m = await getMR(42, 9);

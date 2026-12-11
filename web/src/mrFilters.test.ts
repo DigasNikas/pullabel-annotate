@@ -48,7 +48,13 @@ test("description: some text, not just spaces", () => {
 });
 
 test("comments and size: an MR the forge says nothing about doesn't match, and is counted", () => {
-  const mrs = [mr(1, { comments: 0 }), mr(2, { comments: 3 }), mr(3, { comments: undefined }), mr(4, { changes_count: "40" }), mr(5, { changes_count: null })];
+  const mrs = [
+    mr(1, { comments: 0 }),
+    mr(2, { comments: 3 }),
+    mr(3, { comments: undefined }),
+    mr(4, { changes_count: "40" }),
+    mr(5, { changes_count: null }),
+  ];
   const comments = applyFilters(mrs, f({ comments: { on: true, min: 2 } }));
   expect(iids(comments)).toEqual([2, 4, 5]);
   expect(comments.unknown).toBe(1);
@@ -68,7 +74,13 @@ test("needsDetails lists the MRs a turned-on filter can't decide yet", () => {
 // The history keeps what was filtered on, never the words or the names.
 test("filtersSummary records the filters without free text", () => {
   const s = filtersSummary(
-    f({ title: { mode: "exclude", text: "Bump" }, leftOutAuthors: [9, 10], description: true, comments: { on: true, min: 2 }, files: { min: "", max: "30" } }),
+    f({
+      title: { mode: "exclude", text: "Bump" },
+      leftOutAuthors: [9, 10],
+      description: true,
+      comments: { on: true, min: 2 },
+      files: { min: "", max: "30" },
+    }),
     12,
   );
   expect(s).toEqual({ title: "exclude", authors_left_out: 2, description: true, min_comments: 2, max_files: 30, matched: 12 });

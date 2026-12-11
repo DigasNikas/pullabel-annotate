@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTerms } from "../terms";
 import { api, type ItemRef } from "../api";
-import { getProject, listMergedMRs, type MergedMR } from "../forge";
+import { getMR, getProject, listMergedMRs, type MergedMR } from "../forge";
+import { forgeLookups } from "../limit";
+import { applyFilters, filtersSummary, needsDetails, noFilters, type MRFilters } from "../mrFilters";
 import { sampleAll, sampleRandom } from "../sampling";
+import { FinderFilters } from "./FinderFilters";
 
 // The server takes up to 10,000 MRs per request; one request makes one
 // history entry, so most imports show as a single line.
@@ -51,6 +54,13 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
   const [picked, setPicked] = useState<Set<string>>(new Set()); // hand-picked MRs, by mrKey
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [filters, setFilters] = useState<MRFilters>(noFilters);
+  // Counts read MR by MR, for filters the search couldn't answer.
+  const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
+  const asked = useRef(new Set<string>());
+  // Results from an earlier search, or after the finder is gone, are dropped.
+  const generation = useRef(0);
+  useEffect(() => () => void generation.current++, []);
 
   const projectKey = projects.map((p) => p.id).join(",");
   const selected = projects.filter((p) => !off.has(p.id));
@@ -97,6 +107,9 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
       // Some imported or very old MRs have no commit SHA; they can't be labeled.
       const usable = all.filter((m) => m.merge_sha);
       setPicked(new Set());
+      asked.current = new Set();
+      generation.current++;
+      setReading(null);
       setHowMany(String(Math.min(100, Math.max(1, Math.ceil(usable.length / 2)))));
       setFound({
         mrs: usable,
@@ -116,22 +129,58 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
     }
   }
 
+  // A filter the search couldn't answer (comments on GitHub, sizes on
+  // GitLab and GitHub) reads each MR it needs, once, a few at a time.
+  const missing = useMemo(
+    () => (found ? needsDetails(found.mrs, filters).filter((m) => !asked.current.has(mrKey(m))) : []),
+    [found, filters],
+  );
+  useEffect(() => {
+    if (missing.length === 0) return;
+    for (const m of missing) asked.current.add(mrKey(m));
+    const gen = generation.current;
+    setReading((r) => ({ done: r?.done ?? 0, total: (r?.total ?? 0) + missing.length }));
+    for (const m of missing)
+      forgeLookups(() => getMR(m.project_id, m.iid))
+        .then(
+          (d) => {
+            if (gen !== generation.current) return;
+            setFound(
+              (f) =>
+                f && {
+                  ...f,
+                  mrs: f.mrs.map((x) =>
+                    mrKey(x) === mrKey(m)
+                      ? { ...x, comments: d.comments ?? x.comments, changes_count: d.changes_count ?? x.changes_count }
+                      : x,
+                  ),
+                },
+            );
+          },
+          () => {},
+        )
+        .finally(() => {
+          if (gen !== generation.current) return;
+          setReading((r) => (r && r.done + 1 >= r.total ? null : r && { ...r, done: r.done + 1 }));
+        });
+  }, [missing]);
+
+  const filtered = useMemo(() => (found ? applyFilters(found.mrs, filters) : { kept: [], unknown: 0 }), [found, filters]);
+  const pool = filtered.kept;
+
   const count = !found
     ? 0
     : sampling === "all"
-      ? found.mrs.length
+      ? pool.length
       : sampling === "manual"
-        ? picked.size
-        : Math.min(Number(howMany) || 0, found.mrs.length);
+        ? pool.filter((m) => picked.has(mrKey(m))).length
+        : Math.min(Number(howMany) || 0, pool.length);
 
   const selection = useMemo((): MRSelection | null => {
-    if (!found || count === 0) return null;
+    if (!found || count === 0 || reading) return null;
     const chosen =
-      sampling === "all"
-        ? sampleAll(found.mrs)
-        : sampling === "manual"
-          ? found.mrs.filter((m) => picked.has(mrKey(m)))
-          : sampleRandom(found.mrs, count);
+      sampling === "all" ? sampleAll(pool) : sampling === "manual" ? pool.filter((m) => picked.has(mrKey(m))) : sampleRandom(pool, count);
+    const narrowed = filtersSummary(filters, pool.length);
     return {
       refs: chosen.map((m) => ({
         project_id: m.project_id,
@@ -147,9 +196,10 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
         ...(sampling === "random" && { requested: count }),
         found: found.mrs.length,
         without_sha: found.noSha,
+        ...(narrowed && { filters: narrowed }),
       },
     };
-  }, [found, sampling, count, picked]);
+  }, [found, sampling, count, picked, pool, filters, reading]);
 
   useEffect(() => onSelection(selection), [selection, onSelection]);
 
@@ -253,6 +303,16 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
             </p>
           )}
           {found.mrs.length > 0 && (
+            <FinderFilters
+              mrs={found.mrs}
+              filters={filters}
+              onChange={setFilters}
+              matched={pool.length}
+              unknown={filtered.unknown}
+              reading={reading}
+            />
+          )}
+          {found.mrs.length > 0 && (
             <div className="row">
               <div>
                 <label htmlFor="sampling">Sampling</label>
@@ -269,7 +329,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
                     id="howmany"
                     type="number"
                     min={1}
-                    max={found.mrs.length}
+                    max={pool.length}
                     value={howMany}
                     onChange={(e) => setHowMany(e.target.value)}
                   />
@@ -279,14 +339,14 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
           )}
           {sampling === "random" && found.mrs.length > 0 && (
             <p className="muted small">
-              {count} of {found.mrs.length}, picked at random.
+              {count} of {pool.length}, picked at random.
             </p>
           )}
           {sampling === "manual" && found.mrs.length > 0 && (
             <div className="hand-pick">
               <p className="row muted small">
-                {picked.size} of {found.mrs.length} picked.
-                <button type="button" className="link" onClick={() => setPicked(new Set(found.mrs.map(mrKey)))}>
+                {count} of {pool.length} picked.
+                <button type="button" className="link" onClick={() => setPicked(new Set(pool.map(mrKey)))}>
                   Pick all
                 </button>
                 <button type="button" className="link" onClick={() => setPicked(new Set())}>
@@ -294,7 +354,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
                 </button>
               </p>
               <ul>
-                {found.mrs.map((m) => {
+                {pool.map((m) => {
                   const k = mrKey(m);
                   return (
                     <li key={k}>

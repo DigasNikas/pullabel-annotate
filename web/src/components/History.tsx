@@ -144,6 +144,7 @@ function describe(e: HistoryEntry, names: Names, t: Terms): [string, string?] {
       // Newer entries say only that a branch was picked; older ones named it.
       if (d.target_branch_filter === true) how.push("one target branch");
       else if (str(d.target_branch)) how.push(`target branch ${str(d.target_branch)}`);
+      if (d.filters && typeof d.filters === "object") how.push(narrowed(d.filters as Record<string, unknown>));
       if (d.sampling === "random") how.push(`random sample of ${d.requested} out of ${d.found} found`);
       if (d.sampling === "all" && d.found !== undefined) how.push(`all ${d.found} found`);
       if (d.sampling === "manual") how.push(d.found !== undefined ? `picked by hand out of ${d.found} found` : "picked by hand");
@@ -154,4 +155,22 @@ function describe(e: HistoryEntry, names: Names, t: Terms): [string, string?] {
     default:
       return [e.kind];
   }
+}
+
+// narrowed describes the filters that narrowed a search, as recorded:
+// choices and numbers, never the title words or author names.
+function narrowed(f: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (f.title === "exclude") parts.push("titles filtered out by words");
+  if (f.title === "include") parts.push("titles picked by words");
+  const out = Number(f.authors_left_out ?? 0);
+  if (out > 0) parts.push(`${out} ${out === 1 ? "author" : "authors"} left out`);
+  if (f.description) parts.push("with a description");
+  if (f.min_comments !== undefined) parts.push(`at least ${f.min_comments} ${Number(f.min_comments) === 1 ? "comment" : "comments"}`);
+  const min = f.min_files;
+  const max = f.max_files;
+  if (min !== undefined && max !== undefined) parts.push(`${min} to ${max} files changed`);
+  else if (min !== undefined) parts.push(`at least ${min} files changed`);
+  else if (max !== undefined) parts.push(`at most ${max} files changed`);
+  return `narrowed to ${f.matched ?? "?"}${parts.length ? `: ${parts.join(", ")}` : ""}`;
 }

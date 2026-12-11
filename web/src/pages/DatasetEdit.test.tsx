@@ -277,6 +277,7 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
         merged_after: "2026-01-01",
         merged_before: "2026-04-01",
         target_branch_filter: true,
+        filters: { title: "exclude", authors_left_out: 1, description: true, min_comments: 2, min_files: 1, max_files: 30, matched: 300 },
         sampling: "random",
         requested: 240,
         found: 1180,
@@ -305,6 +306,9 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
   await waitFor(() => expect(section.textContent).toMatch(/Added @uma as a rater/));
   expect(section.textContent).toMatch(/merged 2026-01-01 to 2026-04-01/);
   expect(section.textContent).toMatch(/one target branch/);
+  expect(section.textContent).toMatch(
+    /narrowed to 300: titles filtered out by words, 1 author left out, with a description, at least 2 comments, 1 to 30 files changed/,
+  );
   expect(section.textContent).toMatch(/random sample of 240 out of 1180 found/);
   expect(section.textContent).toMatch(/Retired the label unsure/);
   expect(section.textContent).toMatch(/Hid from raters: title, links to GitLab/);

@@ -21,3 +21,80 @@ section.mrs {
   padding-top: 20px;
   border-top: 1px solid var(--line);
 }
+
+/* Narrowing the found MRs before sampling: title words, ticks, a size range
+   and the authors, then how many match. */
+.mr-finder .finder-narrow {
+  margin: 14px 0 18px;
+  padding: 10px 16px 6px;
+}
+
+.mr-finder .finder-narrow legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.mr-finder .finder-narrow label {
+  margin: 0;
+  font-weight: 400;
+}
+
+.mr-finder .narrow-title > label {
+  margin: 8px 0 6px;
+  font-weight: 500;
+}
+
+.mr-finder .narrow-title .row {
+  flex-wrap: nowrap;
+}
+
+.mr-finder .narrow-title input {
+  flex: 1;
+  min-width: 0;
+}
+
+.mr-finder .narrow-title p {
+  margin: 4px 0 0;
+}
+
+.mr-finder .narrow-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 14px 0 4px;
+}
+
+.mr-finder .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mr-finder .check input[type="number"] {
+  width: 5.5em;
+  min-height: 30px;
+  padding: 3px 6px;
+}
+
+.mr-finder .narrow-authors p {
+  margin: 12px 0 4px;
+  font-weight: 500;
+}
+
+.mr-finder .narrow-authors ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 2px 16px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mr-finder .narrow-count {
+  margin: 12px 0 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-variant-numeric: tabular-nums;
+}
