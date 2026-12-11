@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, type CSSProperties, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTerms } from "../terms";
 import { Link, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
@@ -258,9 +258,7 @@ export default function Label() {
           <BackLink />
           <h1>{dataset.name}</h1>
         </div>
-        <span className="muted count">
-          you've labeled {dataset.progress.mine} of {dataset.progress.items} · <Link to={`/datasets/${id}/mine`}>Your labels</Link>
-        </span>
+        <Link to={`/datasets/${id}/mine`}>Your labels</Link>
       </div>
       {/* The MR: its header (with the link to GitLab) stays at the top while you read. */}
       <section key={refKey(current)} className={`card mr${leaving ? " leaving" : ""}`} aria-busy={view.state === "loading"}>
@@ -312,7 +310,7 @@ export default function Label() {
                 </p>
               </div>
               {shows("forge_links") && (
-                <a className="button primary open-mr" href={view.mr.web_url} target="_blank" rel="noopener noreferrer">
+                <a className="button open-mr" href={view.mr.web_url} target="_blank" rel="noopener noreferrer">
                   <kbd>o</kbd>Open in {t.name}
                 </a>
               )}
@@ -341,8 +339,20 @@ export default function Label() {
           </>
         )}
       </section>
-      {/* The labels stay at the bottom of the screen, so you can label from anywhere in a long diff. */}
-      <div className="label-bar">
+      {/* The labels stay at the bottom of the screen, so you can label from anywhere in a long diff.
+          Its top edge fills as you go. */}
+      <div
+        className="label-bar"
+        style={{ "--done": `${Math.min(100, (100 * dataset.progress.mine) / Math.max(1, dataset.progress.items))}%` } as CSSProperties}
+      >
+        <span
+          className="bar-progress"
+          role="progressbar"
+          aria-label={`Your progress in ${dataset.name}`}
+          aria-valuemin={0}
+          aria-valuemax={dataset.progress.items}
+          aria-valuenow={dataset.progress.mine}
+        />
         {canLabel && (
           <div className="row keys">
             {activeKeys.map((k, i) => (
@@ -358,7 +368,10 @@ export default function Label() {
             ))}
           </div>
         )}
-        <p className="row">
+        <p className="row bar-actions">
+          <span className="muted count">
+            you've labeled {dataset.progress.mine} of {dataset.progress.items}
+          </span>
           <button
             onClick={skip}
             aria-pressed={chosen === SKIP ? true : undefined}

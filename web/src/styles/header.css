@@ -33,3 +33,13 @@
 .who:hover {
   background: var(--line);
 }
+
+/* On a phone the header keeps to one line: the name, then sign-out. */
+@media (max-width: 600px) {
+  .brand {
+    white-space: nowrap;
+  }
+  .who .muted {
+    display: none;
+  }
+}

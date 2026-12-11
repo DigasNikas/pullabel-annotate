@@ -152,6 +152,14 @@ test("Label counts your labels as you go", async () => {
   expect(screen.getByText(/you've labeled 1/)).toBeTruthy();
 });
 
+test("Label's bar fills with your progress through the dataset", async () => {
+  setup(dataset({ progress: { items: 40, mine: 12, raters: 2 } }), [[ref(1)]], { 1: mr(1) });
+  const bar = await screen.findByRole("progressbar", { name: "Your progress in risk" });
+  expect(bar.getAttribute("aria-valuenow")).toBe("12");
+  expect(bar.getAttribute("aria-valuemax")).toBe("40");
+  expect(bar.closest(".label-bar")!.getAttribute("style")).toContain("--done: 30%");
+});
+
 test("Label says file, not files, for one changed file", async () => {
   setup(dataset(), [[ref(1)]], { 1: { ...mr(1), changes_count: "1" } });
   await screen.findByText(/1 file changed/);

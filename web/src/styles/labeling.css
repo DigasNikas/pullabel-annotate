@@ -8,8 +8,11 @@
   margin-bottom: 4px;
 }
 
-.label-head .count {
-  font-variant-numeric: tabular-nums;
+/* The dataset is context; the MR below is what's being read, so the name
+   stays small and the MR starts high on the screen. */
+.label-head h1 {
+  margin: 2px 0 14px;
+  font-size: 1.3rem;
 }
 
 .mr h2 {
