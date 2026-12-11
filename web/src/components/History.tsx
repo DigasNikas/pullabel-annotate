@@ -1,3 +1,4 @@
+import { hiddenNames } from "./RaterView";
 import { Section } from "./Section";
 import { api, type HistoryEntry, type Member } from "../api";
 import { getProject, getUser } from "../forge";
@@ -96,6 +97,10 @@ function describe(e: HistoryEntry, names: Names, t: Terms): [string, string?] {
     }
     case "renamed":
       return [`Renamed it from ${str(d.from)} to ${str(d.to)}`];
+    case "view_changed": {
+      const hidden = Array.isArray(d.hidden) ? d.hidden.map(String) : [];
+      return [hidden.length ? `Hid from raters: ${hiddenNames(hidden, t.name)}` : "Showed raters everything"];
+    }
     case "projects_changed":
       return [
         [

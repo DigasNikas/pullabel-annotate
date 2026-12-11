@@ -99,8 +99,72 @@ test("DatasetEdit picks projects, groups and users from lists and sends IDs", as
       { kind: "group", ref: "acme/platform" },
       { kind: "user", ref: "201" },
     ],
+    hidden: [],
   });
   await screen.findByText("home");
+});
+
+test("DatasetEdit keeps what raters see under Advanced, closed, and sends what's unticked", async () => {
+  vi.mocked(api.send).mockResolvedValue({ id: "d1" });
+  renderAt("/datasets/new");
+  const user = userEvent.setup();
+  const advanced = screen.getByText("Advanced").closest("details")!;
+  expect(advanced.open).toBe(false);
+  expect(advanced.textContent).toMatch(/Raters see everything/);
+  await user.click(screen.getByText("Advanced"));
+  await user.click(screen.getByRole("checkbox", { name: /Discussions/ }));
+  await user.click(screen.getByRole("checkbox", { name: /Links to GitLab/ }));
+  expect(advanced.textContent).toMatch(/Hidden from raters: discussions, links to GitLab/);
+  await user.type(screen.getByLabelText("Name"), "risk");
+  await pick(user, "Projects", "", "acme/api");
+  await user.type(screen.getByLabelText("Label 1"), "low");
+  await user.click(screen.getByRole("button", { name: "Create dataset" }));
+  await waitFor(() => expect(api.send).toHaveBeenCalled());
+  expect(vi.mocked(api.send).mock.calls[0][2]).toMatchObject({ hidden: ["discussions", "forge_links"] });
+});
+
+test("DatasetEdit keeps at least one part for raters to see", async () => {
+  renderAt("/datasets/new");
+  const user = userEvent.setup();
+  await user.click(screen.getByText("Advanced"));
+  for (const name of [/Title/, /Author/, /Description/, /Changes/, /Commits/, /Discussions/]) {
+    await user.click(screen.getByRole("checkbox", { name }));
+  }
+  const last = screen.getByRole("checkbox", { name: /Links to GitLab/ }) as HTMLInputElement;
+  expect(last.checked).toBe(true);
+  expect(last.disabled).toBe(true);
+});
+
+test("DatasetEdit opens Advanced when the dataset hides something, and saves a change to it", async () => {
+  const d: Dataset = {
+    id: "d1",
+    name: "risk",
+    source_project_ids: [42],
+    owner_id: 1,
+    keys: [{ key: "low", retired: false }],
+    members: [],
+    role: "owner",
+    can_manage: true,
+    can_rate: false,
+    can_export: true,
+    hidden: ["title"],
+    progress: { items: 0, mine: 0, raters: 0 },
+  };
+  vi.mocked(api.get).mockResolvedValue(d);
+  vi.mocked(api.send).mockResolvedValue(d);
+  renderAt("/datasets/d1/edit");
+  const title = (await screen.findByRole("checkbox", { name: /Title/ })) as HTMLInputElement;
+  expect(screen.getByText("Advanced").closest("details")!.open).toBe(true);
+  expect(title.checked).toBe(false);
+  expect(screen.getByText("Everything is saved.")).toBeTruthy();
+  const user = userEvent.setup();
+  await user.click(title);
+  expect(screen.getByText(/Unsaved changes: what raters see/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(api.send).toHaveBeenCalled());
+  const [method, , body] = vi.mocked(api.send).mock.calls[0];
+  expect(method).toBe("PATCH");
+  expect(body).toMatchObject({ hidden: [] });
 });
 
 test("DatasetEdit needs at least one project", async () => {
@@ -221,6 +285,8 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
       },
     },
     { at: "2026-12-07T10:04:00Z", by, kind: "label_retired", detail: { key: "unsure" } },
+    { at: "2026-12-07T10:04:30Z", by, kind: "view_changed", detail: { hidden: ["title", "forge_links"] } },
+    { at: "2026-12-07T10:04:20Z", by, kind: "view_changed", detail: { hidden: [] } },
     {
       at: "2026-12-07T10:03:00Z",
       by,
@@ -241,6 +307,8 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
   expect(section.textContent).toMatch(/one target branch/);
   expect(section.textContent).toMatch(/random sample of 240 out of 1180 found/);
   expect(section.textContent).toMatch(/Retired the label unsure/);
+  expect(section.textContent).toMatch(/Hid from raters: title, links to GitLab/);
+  expect(section.textContent).toMatch(/Showed raters everything/);
   expect(section.textContent).toMatch(/Added @uma as a rater/);
   expect(section.textContent).toMatch(/Removed acme\/old/);
   expect(section.textContent).toMatch(/Renamed it from risk to risk v2/);

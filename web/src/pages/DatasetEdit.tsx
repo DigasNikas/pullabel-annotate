@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, type Dataset, type Member } from "../api";
+import { api, ApiError, type Dataset, type Member, type Part } from "../api";
 import { BackLink } from "../components/BackLink";
 import { History } from "../components/History";
 import { KeyList } from "../components/KeyList";
 import { addMRs, MRFinder, type MRSelection } from "../components/MRFinder";
 import { Picker, type Option } from "../components/Picker";
+import { RaterView } from "../components/RaterView";
 import { Raters } from "../components/Raters";
 import { Section } from "../components/Section";
 import { getProject, getUser, listMyProjects } from "../forge";
@@ -36,6 +37,7 @@ export default function DatasetEdit() {
   const [projects, setProjects] = useState<Option[]>([]);
   const [groups, setGroups] = useState<Option[]>([]);
   const [users, setUsers] = useState<Option[]>([]);
+  const [hidden, setHidden] = useState<Part[]>([]);
   const [keys, setKeys] = useState<string[]>([""]); // new dataset
   const [editKeys, setEditKeys] = useState<DraftKey[]>([]); // existing dataset
   const [selection, setSelection] = useState<MRSelection | null>(null);
@@ -76,6 +78,7 @@ export default function DatasetEdit() {
       setGroups(d.members.filter((m) => m.kind === "group").map((m) => ({ value: m.ref, label: m.ref })));
       setUsers(userOpts);
       setEditKeys(draftKeys(d));
+      setHidden(d.hidden);
     })().catch((e) => setError(String(e)));
     return () => {
       cancelled = true;
@@ -86,7 +89,7 @@ export default function DatasetEdit() {
     ...groups.map((g): Member => ({ kind: "group", ref: g.value })),
     ...users.map((u): Member => ({ kind: "user", ref: u.value })),
   ];
-  const details = () => ({ name: name.trim(), source_project_ids: projects.map((p) => Number(p.value)), members: members() });
+  const details = () => ({ name: name.trim(), source_project_ids: projects.map((p) => Number(p.value)), members: members(), hidden });
 
   // What Save would change.
   const draft = JSON.stringify([name.trim(), projects.map((p) => p.value), groups.map((g) => g.value), users.map((u) => u.value)]);
@@ -99,10 +102,12 @@ export default function DatasetEdit() {
       ])
     : null;
   const detailsDirty = editing && savedDraft !== null && draft !== savedDraft;
+  const viewDirty = editing && dataset !== null && hidden.join() !== dataset.hidden.join();
   const labelChanges = editing ? keyChanges(editKeys) : 0;
   const toAdd = selection?.refs.length ?? 0;
   const pending = [
     detailsDirty && `the name, ${t.projects} or raters`,
+    viewDirty && "what raters see",
     labelChanges > 0 && `${labelChanges} label ${labelChanges === 1 ? "change" : "changes"}`,
     toAdd > 0 && `${toAdd} ${toAdd === 1 ? t.longOne : t.long} to add`,
   ].filter(Boolean) as string[];
@@ -131,7 +136,7 @@ export default function DatasetEdit() {
   // what's left.
   async function save() {
     if (!dataset) return;
-    if (detailsDirty) {
+    if (detailsDirty || viewDirty) {
       const d = await api.send<Dataset>("PATCH", `/api/datasets/${dataset.id}`, details());
       if (d) setDataset(d);
     }
@@ -241,6 +246,8 @@ export default function DatasetEdit() {
             <KeyList value={keys} onChange={setKeys} />
           </Section>
         )}
+
+        <RaterView hidden={hidden} onChange={setHidden} />
 
         {error && (
           <p className="error" role="alert">

@@ -206,3 +206,121 @@ main:has(.dataset-page) {
 .dataset-page .keylist-rows li.deleted .tape {
   opacity: 0.55;
 }
+
+/* Advanced: a quiet row that opens onto settings most datasets leave alone.
+   Closed, it says in one line what raters see. */
+.dataset-page .sheet-advanced {
+  border-top: 1px solid var(--line);
+}
+
+.dataset-page .sheet-advanced > summary {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 40px;
+  align-items: baseline;
+  padding: 18px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.dataset-page .sheet-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.dataset-page .advanced-title {
+  font-weight: 600;
+  font-stretch: 112%;
+}
+
+.dataset-page .advanced-title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 12px 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  vertical-align: 0.12em;
+  transition: transform 0.15s ease;
+}
+
+.dataset-page .sheet-advanced[open] .advanced-title::before {
+  transform: rotate(45deg);
+}
+
+.dataset-page .advanced-state {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.dataset-page .sheet-advanced[open] .advanced-state {
+  visibility: hidden;
+}
+
+.dataset-page .sheet-advanced > .sheet-row {
+  border-top-style: dashed;
+}
+
+/* Parts raters see, grouped as on the label page. An unticked part is
+   struck through, like a retired label. */
+.dataset-page .rater-view {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0 20px;
+  align-items: start;
+}
+
+.dataset-page .rater-view fieldset {
+  margin: 0;
+}
+
+.dataset-page .rater-view legend {
+  padding: 0 6px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.dataset-page .rater-view label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  margin: 10px 0;
+  cursor: pointer;
+}
+
+.dataset-page .rater-view input {
+  grid-row: span 2;
+  margin-top: 4px;
+}
+
+.dataset-page .rater-view .part-name {
+  font-weight: 500;
+}
+
+.dataset-page .rater-view .part-where {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.dataset-page .rater-view label.off .part-name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.dataset-page .rater-view input:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 860px) {
+  .dataset-page .sheet-advanced > summary {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dataset-page .advanced-title::before {
+    transition: none;
+  }
+}
