@@ -41,6 +41,8 @@ export default function DatasetEdit() {
   const [keys, setKeys] = useState<string[]>([""]); // new dataset
   const [editKeys, setEditKeys] = useState<DraftKey[]>([]); // existing dataset
   const [selection, setSelection] = useState<MRSelection | null>(null);
+  // MRs already in the dataset, as "project/iid", so only new ones count as to add.
+  const [existing, setExisting] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { hash } = useLocation();
@@ -80,6 +82,11 @@ export default function DatasetEdit() {
       setEditKeys(draftKeys(d));
       setHidden(d.hidden);
     })().catch((e) => setError(String(e)));
+    // Only for the count; if it fails, the server still skips MRs it already has.
+    api
+      .get<{ items: { project_id: number; mr_iid: number }[] }>(`/api/datasets/${id}/items`)
+      .then((r) => !cancelled && setExisting(new Set(r.items.map((k) => `${k.project_id}/${k.mr_iid}`))))
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -104,7 +111,7 @@ export default function DatasetEdit() {
   const detailsDirty = editing && savedDraft !== null && draft !== savedDraft;
   const viewDirty = editing && dataset !== null && hidden.join() !== dataset.hidden.join();
   const labelChanges = editing ? keyChanges(editKeys) : 0;
-  const toAdd = selection?.refs.length ?? 0;
+  const toAdd = selection?.refs.filter((r) => !existing.has(`${r.project_id}/${r.mr_iid}`)).length ?? 0;
   const pending = [
     detailsDirty && `the name, ${t.projects} or raters`,
     viewDirty && "what raters see",
@@ -166,7 +173,7 @@ export default function DatasetEdit() {
       left = left.flatMap((x) => (x.key !== k.key ? [x] : k.deleted ? [] : [{ ...x, saved: { retired: x.retired } }]));
     }
     setEditKeys(left);
-    if (selection) await addMRs(dataset.id, selection);
+    if (selection && toAdd > 0) await addMRs(dataset.id, selection);
     navigate("/");
   }
 

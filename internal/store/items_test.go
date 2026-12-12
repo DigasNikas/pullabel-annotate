@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -284,6 +285,22 @@ func TestExportIncludesSkips(t *testing.T) {
 		}
 		if !rows[2].Skipped || rows[2].MRIID != 2 || rows[2].MergeSHA != "abcdef1" || rows[2].SampledBy != "random" {
 			t.Errorf("second skip row = %+v", rows[2])
+		}
+	})
+}
+
+func TestItemKeysListsTheDatasetsMRs(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		d := seedDataset(t, s)
+		if keys, err := s.ItemKeys(ctx, d.ID); err != nil || len(keys) != 0 {
+			t.Fatalf("empty dataset: %v %v", keys, err)
+		}
+		s.AddItems(ctx, d.ID, []Item{item(3), item(1)})
+		s.AddItems(ctx, d.ID, []Item{item(2)})
+		keys, err := s.ItemKeys(ctx, d.ID)
+		want := []ItemKey{{42, 3}, {42, 1}, {42, 2}}
+		if err != nil || !slices.Equal(keys, want) {
+			t.Fatalf("got %v %v, want %v", keys, err, want)
 		}
 	})
 }

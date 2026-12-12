@@ -217,3 +217,25 @@ func TestItemsKeepTheirRevision(t *testing.T) {
 		t.Errorf("item 2 has a head_sha: %v", got[2])
 	}
 }
+
+func TestListItemsManagerOnly(t *testing.T) {
+	_, _, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	d := createDataset(t, owner)
+	addItems(t, owner, d.ID, ref(2), ref(1))
+	if code := login(200, "uma", nil, false).json("GET", "/api/datasets/"+d.ID+"/items", nil, nil); code != 403 {
+		t.Fatalf("rater list %d", code)
+	}
+	var res struct {
+		Items []struct {
+			ProjectID int64 `json:"project_id"`
+			MRIID     int64 `json:"mr_iid"`
+		} `json:"items"`
+	}
+	if code := owner.json("GET", "/api/datasets/"+d.ID+"/items", nil, &res); code != 200 {
+		t.Fatalf("owner list %d", code)
+	}
+	if got := fmt.Sprint(res.Items); got != "[{42 2} {42 1}]" {
+		t.Fatalf("items %s", got)
+	}
+}

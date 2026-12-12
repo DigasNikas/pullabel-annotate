@@ -55,7 +55,9 @@ let current: Dataset = dataset;
 
 beforeEach(() => {
   current = dataset;
-  vi.mocked(api.get).mockImplementation(async (path: string) => (path.endsWith("/history") ? [] : current));
+  vi.mocked(api.get).mockImplementation(async (path: string) =>
+    path.endsWith("/history") ? [] : path.endsWith("/items") ? { items: [] } : current,
+  );
   vi.mocked(getProject).mockImplementation(async (id) => ({ id: Number(id), path_with_namespace: `acme/p${id}`, web_url: "" }));
   vi.mocked(listMyProjects).mockResolvedValue([{ id: 42, path_with_namespace: "acme/p42", web_url: "" }]);
   vi.mocked(listMyGroups).mockResolvedValue([]);
@@ -251,6 +253,41 @@ test("the target branch starts as the projects' default branch", async () => {
   await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/2 merged MRs found/);
   expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ targetBranch: "trunk" }));
+});
+
+test("MRs already in the dataset aren't counted as ones to add", async () => {
+  vi.mocked(api.get).mockImplementation(async (path: string) =>
+    path.endsWith("/history")
+      ? []
+      : path.endsWith("/items")
+        ? {
+            items: [
+              { project_id: 42, mr_iid: 1 },
+              { project_id: 42, mr_iid: 3 },
+              { project_id: 7, mr_iid: 2 },
+            ],
+          }
+        : current,
+  );
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(4));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/4 merged MRs found/);
+  expect(screen.getByText(/Unsaved changes: 2 merge requests to add/)).toBeTruthy();
+});
+
+test("finding only MRs already in the dataset leaves nothing to save", async () => {
+  vi.mocked(api.get).mockImplementation(async (path: string) =>
+    path.endsWith("/history") ? [] : path.endsWith("/items") ? { items: mrs(2).map((m) => ({ project_id: 42, mr_iid: m.iid })) } : current,
+  );
+  vi.mocked(listMergedMRs).mockResolvedValue(mrs(2));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
+  await screen.findByText(/2 merged MRs found/);
+  expect(screen.queryByText(/merge requests? to add/)).toBeNull();
+  expect(screen.getByText(/Everything is saved/)).toBeTruthy();
 });
 
 test("MRs can be picked by hand from the ones found", async () => {

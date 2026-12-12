@@ -29,6 +29,7 @@ const (
 
 func (s *server) labelingRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
 	h := func(f http.HandlerFunc) http.Handler { return req(f) }
+	mux.Handle("GET /api/datasets/{id}/items", h(s.listItems))
 	mux.Handle("POST /api/datasets/{id}/items", h(s.addItems))
 	mux.Handle("GET /api/datasets/{id}/queue", h(s.queue))
 	mux.Handle("PUT /api/datasets/{id}/items/{project_id}/{mr_iid}/label", h(s.label))
@@ -86,6 +87,25 @@ func (s *server) addItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]int{"added": added, "skipped": skipped})
+}
+
+// listItems names the MRs already in a dataset, so the edit page can tell
+// which of the ones it finds are new.
+func (s *server) listItems(w http.ResponseWriter, r *http.Request) {
+	u, d, _, ok := s.loadDataset(w, r)
+	if !ok {
+		return
+	}
+	if !canManage(u, d) {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	keys, err := s.st.ItemKeys(r.Context(), d.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string][]store.ItemKey{"items": keys})
 }
 
 // rater loads the dataset and checks the caller may label in it.

@@ -83,6 +83,30 @@ func (s *Store) AddItems(ctx context.Context, datasetID string, items []Item, ev
 	return added, skipped, tx.Commit()
 }
 
+// ItemKey names one MR in a dataset.
+type ItemKey struct {
+	ProjectID int64 `json:"project_id"`
+	MRIID     int64 `json:"mr_iid"`
+}
+
+// ItemKeys lists the MRs in a dataset in the order they were added.
+func (s *Store) ItemKeys(ctx context.Context, datasetID string) ([]ItemKey, error) {
+	rows, err := s.db.QueryContext(ctx, s.q("SELECT project_id, mr_iid FROM items WHERE dataset_id = ? ORDER BY seq, project_id, mr_iid"), datasetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	keys := []ItemKey{}
+	for rows.Next() {
+		var k ItemKey
+		if err := rows.Scan(&k.ProjectID, &k.MRIID); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	return keys, rows.Err()
+}
+
 // Multiplying seq by a rater-specific constant modulo a prime permutes the
 // items per rater, with no randomness and no extra storage.
 const orderPrime = "1000003"
