@@ -1,3 +1,5 @@
+<img src="web/public/favicon.svg" alt="" width="72" height="72">
+
 # Pullabel Annotate
 
 Blind, multi-rater labeling of merged GitLab merge requests and GitHub, Gitea or Forgejo pull requests, without your code ever passing through Pullabel's server.
