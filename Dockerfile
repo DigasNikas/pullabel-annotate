@@ -3,7 +3,7 @@
 # Build stages run on the build machine's architecture and cross-compile,
 # so multi-arch builds don't need emulation. Base images are pinned by digest;
 # Dependabot moves the digests and the tags together.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
