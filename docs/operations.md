@@ -75,6 +75,16 @@ Migrations only go forward. Back up before upgrading: to return to an older vers
 
 0.7 is different: it can't read a database from 0.6 or earlier, and nothing converts one. Export your datasets with the version you have, then start 0.7 with an empty database and [add your forge](forges.md). Without `DATABASE_URL`, that's a new file, `pullabel.db`. The old one stays beside it, named after the forge: `pullabel-gitlab.db`, for example.
 
+With Docker Compose, the old database is in a volume. Once you have the exports, in the directory of the install:
+
+```sh
+docker compose down -v    # deletes the old database, and Caddy's certificate, which it gets again
+npx pullabel-annotate init --compose --force
+docker compose up -d
+```
+
+`init --force` writes a new `.env` and `docker-compose.yml`. Keep a copy of the old ones if you changed anything in them.
+
 ## Health checks and shutdown
 
 | Endpoint | Answers |
