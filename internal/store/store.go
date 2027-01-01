@@ -40,6 +40,9 @@ const (
 //go:embed schema.sql
 var schemaSQL string
 
+//go:embed rls.sql
+var rowSecuritySQL string
+
 // migrations[i] takes the schema from version i to version i+1. Append new
 // steps; never edit a released one.
 var migrations = []string{schemaSQL}
@@ -133,11 +136,19 @@ func (s *Store) migrateTo(ctx context.Context, upTo int) error {
 	if current > len(migrations) {
 		return ErrNewerSchema
 	}
+	if err := s.setForge(ctx, tx, "*"); err != nil {
+		return err
+	}
 	for v := current; v < upTo; v++ {
 		// Each migration runs whole: both drivers take several statements in
 		// one call when it has no arguments.
 		if _, err := tx.ExecContext(ctx, migrations[v]); err != nil {
 			return fmt.Errorf("migration %d: %w", v+1, err)
+		}
+		if s.d == postgres {
+			if _, err := tx.ExecContext(ctx, rowSecuritySQL); err != nil {
+				return fmt.Errorf("row-level security after migration %d: %w", v+1, err)
+			}
 		}
 		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO schema_version (version) VALUES (?)"), v+1); err != nil {
 			return err

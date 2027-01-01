@@ -175,6 +175,11 @@ func run() error {
 		return fmt.Errorf("database: %w", err)
 	}
 	defer st.Close()
+	if bypasses, err := st.BypassesRowSecurity(ctx); err != nil {
+		return fmt.Errorf("database: %w", err)
+	} else if bypasses {
+		slog.Warn("the database role is a superuser or has BYPASSRLS, so Postgres doesn't check that forges are kept apart. Connect as an ordinary role: see docs/operations.md#how-forges-are-kept-apart")
+	}
 	conn, err := configuredForge(ctx, cfg, st)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)

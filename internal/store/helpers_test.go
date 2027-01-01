@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,32 +43,43 @@ func sqliteFileDSN(t *testing.T) string {
 	return "sqlite://" + filepath.Join(t.TempDir(), "pullabel.db")
 }
 
-// postgresDSN creates an empty schema and returns a DSN whose search_path points at it.
+// postgresDSN creates an empty schema and returns a DSN whose search_path
+// points at it. It connects as an ordinary role, pullabel_app, because row-level
+// security doesn't apply to the superuser in PULLABEL_TEST_POSTGRES_URL.
 func postgresDSN(t *testing.T) string {
+	t.Helper()
+	const role = "pullabel_app"
+	admin := postgresAdmin(t)
+	// This fails when it's there already, or another package's tests add it now.
+	admin.Exec("CREATE ROLE " + role + " LOGIN PASSWORD '" + role + "'")
+	b := make([]byte, 6)
+	rand.Read(b)
+	schema := "t_" + hex.EncodeToString(b)
+	if _, err := admin.Exec("CREATE SCHEMA " + schema + " AUTHORIZATION " + role); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { admin.Exec("DROP SCHEMA " + schema + " CASCADE") })
+	u, err := url.Parse(os.Getenv("PULLABEL_TEST_POSTGRES_URL"))
+	must(t, err)
+	u.User = url.UserPassword(role, role)
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// postgresAdmin connects as the superuser in PULLABEL_TEST_POSTGRES_URL, and
+// skips the test without one.
+func postgresAdmin(t *testing.T) *sql.DB {
 	t.Helper()
 	base := os.Getenv("PULLABEL_TEST_POSTGRES_URL")
 	if base == "" {
 		t.Skip("PULLABEL_TEST_POSTGRES_URL not set")
 	}
-	b := make([]byte, 6)
-	rand.Read(b)
-	schema := "t_" + hex.EncodeToString(b)
 	admin, err := sql.Open("pgx", base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admin.Exec("CREATE SCHEMA " + schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		admin.Exec("DROP SCHEMA " + schema + " CASCADE")
-		admin.Close()
-	})
-	sep := "?"
-	if strings.Contains(base, "?") {
-		sep = "&"
-	}
-	return base + sep + "search_path=" + schema
+	must(t, err)
+	t.Cleanup(func() { admin.Close() })
+	return admin
 }
 
 func openPostgres(t *testing.T) *Store {
