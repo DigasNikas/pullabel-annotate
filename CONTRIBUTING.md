@@ -24,7 +24,7 @@ All development runs in containers, so you don't need Go or Node installed. You 
 
 ```sh
 docker compose -f dev/compose.yml exec app /tmp/pullabel-annotate forge add gitlab --name GitLab --kind gitlab \
-  --url https://gitlab.com --token-login --allowed-groups '*'
+  --url https://gitlab.com --token-login --allowed-groups "*"
 ```
 
 With `--token-login` you sign in by pasting a read-only personal access token: `read_api` on GitLab, a fine-grained one on GitHub. To use an app instead, `forge app --kind gitlab` in place of `forge add …` says how to make one for `http://localhost:8080`. [Set up your forges](docs/forges.md) has the options for each kind. Add as many as you like: they stay in the dev database, `pullabel_dev`. The other commands work the same way, `check` for example.

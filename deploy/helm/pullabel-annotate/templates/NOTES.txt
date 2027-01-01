@@ -6,7 +6,7 @@ says how to create the app that lets them, on gitlab.com for example:
   {{ include "pullabel.command" . }} forge app --kind gitlab --url https://gitlab.com
 
 And this adds it, with that app's client ID and the groups whose members may sign
-in ('*' for anyone with an account there):
+in ("*" for anyone with an account there):
 
   {{ include "pullabel.command" . }} forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com --client-id ID --allowed-groups acme
 

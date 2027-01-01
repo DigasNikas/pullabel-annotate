@@ -14,7 +14,7 @@ Ask these before running anything. Each answer is an option of a command below.
 | Where it runs: npx, Docker Compose, Helm, a Linux package, or a binary | | Picks the recipe below |
 | Which forge people sign in with: GitLab, GitHub, Gitea or Forgejo? | `forge add --kind` | If it's several, do steps 3 and 4 for each |
 | Its address | `forge add --url` | e.g. `https://gitlab.acme.com`. Leave out for GitHub.com |
-| Who may sign in: groups (GitLab) or `org` and `org/team` (GitHub, Gitea, Forgejo), or `*` for anyone on the forge | `forge add --allowed-groups` | Required. In a shell, quote the star: `'*'` |
+| Who may sign in: groups (GitLab) or `org` and `org/team` (GitHub, Gitea, Forgejo), or `*` for anyone on the forge | `forge add --allowed-groups` | Required. In a shell, quote the star: `"*"` |
 | Who are the admins (see and manage every dataset on that forge)? | `forge add --admins` | `id:<forge user ID>` is safer than a username |
 
 ## 2. Install and start

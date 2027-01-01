@@ -55,7 +55,7 @@ func TestInitOnThisMachine(t *testing.T) {
 	if got := files(t, "."); len(got) != 1 {
 		t.Errorf("files = %v, want only .env", got)
 	}
-	has(t, out, "pullabel-annotate forge app --kind ", "pullabel-annotate forge add ", "--client-id", "--allowed-groups", "\n  pullabel-annotate\n", "http://localhost:8080")
+	has(t, out, "pullabel-annotate forge app --kind ", "pullabel-annotate forge add ", "--client-id", ` --allowed-groups "*"`, "\n  pullabel-annotate\n", "http://localhost:8080")
 	if strings.Contains(out, "docker") {
 		t.Errorf("it's about Docker:\n%s", out)
 	}

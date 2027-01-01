@@ -67,12 +67,15 @@ func TestConnValidate(t *testing.T) {
 		{"everyone", func(c *Conn) { c.AllowedGroups = []string{"*"} }, ""},
 		{"no allowed groups", func(c *Conn) { c.AllowedGroups = nil }, "--allowed-groups"},
 		{"everyone and a group", func(c *Conn) { c.AllowedGroups = []string{"acme", "*"} }, "--allowed-groups"},
+		{"everyone, in quotes", func(c *Conn) { c.AllowedGroups = []string{"'*'"} }, "--allowed-groups can't have quotes"},
+		{"groups in double quotes", func(c *Conn) { c.AllowedGroups = []string{`"acme/eng`, `acme/ops"`} }, "--allowed-groups can't have quotes"},
 
 		{"no admins", func(c *Conn) { c.Admins = nil }, ""},
 		{"admin ID in letters", func(c *Conn) { c.Admins = []string{"alice", "id:abc"} }, "--admins"},
 		{"admin ID empty", func(c *Conn) { c.Admins = []string{"id:"} }, "--admins"},
 		{"admin ID 0", func(c *Conn) { c.Admins = []string{"id:0"} }, "--admins"},
 		{"admin ID below 0", func(c *Conn) { c.Admins = []string{"id:-3"} }, "--admins"},
+		{"admins in quotes", func(c *Conn) { c.Admins = []string{"'id:1234", "alice'"} }, "--admins can't have quotes"},
 
 		{"forgejo", func(c *Conn) { c.Kind, c.ClientID, c.TokenLogin = "forgejo", "", true }, ""},
 		{"forgejo without token sign-in", func(c *Conn) { c.Kind = "forgejo" }, "--token-login"},

@@ -118,11 +118,29 @@ func (c Conn) Validate() error {
 	if slices.Contains(c.AllowedGroups, "*") && !c.AllowsEveryone() {
 		return errors.New("--allowed-groups must be * alone or a list of groups, not both")
 	}
+	if err := checkQuotes("--allowed-groups", c.AllowedGroups); err != nil {
+		return err
+	}
+	if err := checkQuotes("--admins", c.Admins); err != nil {
+		return err
+	}
 	for _, a := range c.Admins {
 		if rest, ok := strings.CutPrefix(a, "id:"); ok {
 			if n, err := strconv.ParseInt(rest, 10, 64); err != nil || n <= 0 {
 				return fmt.Errorf("--admins: %q must be id: and a forge user ID, such as id:1234", a)
 			}
+		}
+	}
+	return nil
+}
+
+// checkQuotes refuses quotes in a list of groups or people. The Windows command
+// prompt passes single ones along, and no forge has any in a name: nobody would
+// match, without a word about why.
+func checkQuotes(flag string, list []string) error {
+	for _, s := range list {
+		if strings.ContainsAny(s, `'"`) {
+			return fmt.Errorf("%s can't have quotes in it, got %s (in the Windows command prompt, use double ones or none)", flag, s)
 		}
 	}
 	return nil

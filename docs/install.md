@@ -19,7 +19,7 @@ Nothing to set up first. This lets you sign in to GitLab.com by pasting a read-o
 
 ```sh
 npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
-  --token-login --allowed-groups '*'
+  --token-login --allowed-groups "*"
 npx pullabel-annotate          # then open http://localhost:8080
 ```
 
@@ -162,7 +162,7 @@ pullabel-annotate forge add <slug> --name N --kind K [--url U]
                        [--client-id ID] [--token-login]
                        --allowed-groups G [--admins A]
                           let people sign in with a forge, at /<slug>. G is
-                          who may: groups, or '*' for anyone with an account.
+                          who may: groups, or "*" for anyone with an account.
                           A is who sees and manages every dataset there.
                           Both are lists with commas
 pullabel-annotate forge list

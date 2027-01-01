@@ -8,7 +8,7 @@ To refresh them after a UI change:
 
    ```sh
    docker compose -f dev/compose.yml exec app /tmp/pullabel-annotate \
-     forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com --token-login --allowed-groups '*'
+     forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com --token-login --allowed-groups "*"
    ```
 
 2. Run `capture.js` with Playwright's run-code, for example through the Playwright MCP server's `browser_run_code` tool with `filename` pointing at this file. It takes light and dark screenshots at 2x.

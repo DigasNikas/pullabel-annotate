@@ -192,7 +192,7 @@ export default function Home() {
               <span className="c"># On your laptop, with GitLab.com</span>
               {"\n"}npx pullabel-annotate forge add gitlab \{"\n"}
               {"  "}--name GitLab --kind gitlab --url https://gitlab.com \{"\n"}
-              {"  "}--token-login --allowed-groups '*'{"\n"}npx pullabel-annotate{"\n\n"}
+              {"  "}--token-login --allowed-groups "*"{"\n"}npx pullabel-annotate{"\n\n"}
               <span className="c"># For your team, with its own Postgres</span>
               {"\n"}npx pullabel-annotate init --compose{"\n"}docker compose up -d{"\n\n"}
               <span className="c"># Kubernetes</span>

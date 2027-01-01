@@ -44,7 +44,7 @@ Usage:
                          [--client-id ID] [--token-login]
                          --allowed-groups G [--admins A]
                             let people sign in with a forge, at /<slug>. G is
-                            who may: groups, or '*' for anyone with an account.
+                            who may: groups, or "*" for anyone with an account.
                             A is who sees and manages every dataset there.
                             Both are lists with commas
   pullabel-annotate forge list

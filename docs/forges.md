@@ -28,7 +28,7 @@ A running Pullabel has the new forge within 10 seconds. With one, `/` leads stra
 | `--url` | Where the forge is, without a trailing path: `https://gitlab.com`, `https://gitlab.example.com`, `https://gitea.com`, `https://codeberg.org`. On GitHub, leave it out for GitHub.com or give your Enterprise Server, e.g. `https://github.acme.com`. |
 | `--client-id` | The client ID of the sign-in app: the GitLab or Gitea OAuth application, or the GitHub App. Not with Forgejo. |
 | `--token-login` | Lets people sign in by pasting a read-only personal access token. Required with Forgejo. |
-| `--allowed-groups` | Who may sign in: a comma-separated list, or `'*'` for anyone with an account on the forge. On GitLab, group paths (`acme/engineering`); members of subgroups count. On GitHub, Gitea and Forgejo, organizations (`acme`) or teams (`acme/backend`). |
+| `--allowed-groups` | Who may sign in: a comma-separated list, or `"*"` for anyone with an account on the forge. On GitLab, group paths (`acme/engineering`); members of subgroups count. On GitHub, Gitea and Forgejo, organizations (`acme`) or teams (`acme/backend`). |
 | `--admins` | Comma-separated people who can see and manage every dataset on this forge: `id:` and a forge user ID (`id:1234`), or a username. Prefer IDs: a username can be renamed or deleted and then taken by someone else. An admin who signs in by username gets a log line with their ID. |
 
 You need at least one way to sign in: `--client-id`, `--token-login`, or both, in which case the sign-in page offers both. None of this is secret: no forge here needs a client secret.

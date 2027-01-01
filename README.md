@@ -39,7 +39,7 @@ On your own machine, with nothing else to set up. This connects GitLab.com, wher
 
 ```sh
 npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
-  --token-login --allowed-groups '*'
+  --token-login --allowed-groups "*"
 npx pullabel-annotate          # then open http://localhost:8080
 ```
 

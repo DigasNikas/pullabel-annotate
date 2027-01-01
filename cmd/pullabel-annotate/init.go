@@ -144,9 +144,9 @@ func nextSteps(compose bool, cfg config.Config) string {
 	if compose {
 		command, start = composeCommand, "Start Pullabel:\n  docker compose up -d"
 	}
-	groups, who := "acme", "the groups whose members may sign in ('*' for anyone with an account there)"
+	groups, who := "acme", `the groups whose members may sign in ("*" for anyone with an account there)`
 	if cfg.Local {
-		groups, who = "'*'", "who may sign in ('*' is anyone with an account there; only this machine reaches it)"
+		groups, who = `"*"`, `who may sign in ("*" is anyone with an account there; only this machine reaches it)`
 	}
 	return fmt.Sprintf(`
 %[2]s
