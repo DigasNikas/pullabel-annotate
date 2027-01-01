@@ -10,31 +10,62 @@ Pullabel supports SQLite and Postgres. SQLite is built into the binary, so there
 | Set | Nothing (the default), or `DATABASE_URL=sqlite:///path/pullabel.db` | `DATABASE_URL=postgres://…` |
 | Replicas | One only | As many as you like |
 
-Without `DATABASE_URL`, the SQLite file is `pullabel-<forge>.db` in `PULLABEL_DATA`: `~/.pullabel` by default, `/data` in the container image, `/var/lib/pullabel` with the deb and rpm packages. The server logs the path at startup. SQLite runs in WAL mode, so you'll also see `-wal` and `-shm` files next to it.
+Without `DATABASE_URL`, the SQLite file is `pullabel.db` in `PULLABEL_DATA`: `~/.pullabel` by default, `/data` in the container image, `/var/lib/pullabel-annotate` with the deb and rpm packages. The server logs the path at startup. SQLite runs in WAL mode, so you'll also see `-wal` and `-shm` files next to it.
 
-Pullabel stores datasets, label keys, the MRs in each dataset (project ID, MR number, merge, head and base commits), answers, history and sessions. It never stores MR content or forge tokens, so the database is small.
+Pullabel stores the forges people sign in with, and for each its datasets, label keys, the MRs in each dataset (project ID, MR number, merge, head and base commits), answers, history and sessions. It never stores MR content or forge tokens, so the database is small.
 
-### One database per forge
+### How forges are kept apart
 
-Each forge (kind and URL) is a tenant with its own database. On first start, Pullabel records the forge in the database, and from then on it refuses to start against a database that belongs to another one:
+All [forges](forges.md) share one database, and every row says which forge it belongs to. Two things keep them apart.
 
+Pullabel's own queries work on one forge's rows at a time. A label can't point at another forge's dataset either: the database refuses it.
+
+On Postgres, row-level security backs that up. Should one of Pullabel's queries forget to say which forge it's for, Postgres gives it no rows. That doesn't apply to superusers or to roles with `BYPASSRLS`, so give Pullabel an ordinary role that owns its database:
+
+```sql
+CREATE ROLE pullabel LOGIN PASSWORD '…';
+CREATE DATABASE pullabel OWNER pullabel;
 ```
-pullabel-annotate: database: database belongs to another forge (gitlab https://gitlab.com), configuration says github https://github.com; give each forge its own DATABASE_URL
-```
 
-To run Pullabel for two forges, run two instances with two databases. The default SQLite file name already includes the forge, so the local default can't mix them up. Changing `FORGE_URL` only in the scheme, letter case or a trailing slash doesn't count as a different forge.
+The Compose setup does this for you. With a role that skips row-level security Pullabel still works, with a warning in the log at startup, and from `pullabel-annotate check` when there's more than one forge. SQLite has no row-level security, so there it's Pullabel's own queries alone.
 
 ### Backups
 
-On Postgres, use your usual tooling, e.g. `pg_dump`.
+The export (one JSON Lines file per dataset) holds every label, but not the forges, the dataset settings or the history, so it doesn't replace a backup.
 
 On SQLite, either copy the file with the server stopped (take the `-wal` file too, if there is one), or copy it live with the `sqlite3` command-line tool:
 
 ```sh
-sqlite3 ~/.pullabel/pullabel-gitlab.db ".backup pullabel-backup.db"
+sqlite3 ~/.pullabel/pullabel.db ".backup pullabel-backup.db"
 ```
 
-The export (one JSON Lines file per dataset) holds every label, but not the dataset settings or history, so it doesn't replace a backup.
+On Postgres, snapshots and other backups of the whole server work as for any database. `pg_dump` has to run as a superuser, or as a role with `BYPASSRLS` that may read every table (`GRANT pg_read_all_data TO …`):
+
+```sh
+pg_dump -U postgres -Fc pullabel > pullabel.dump
+```
+
+As Pullabel's own role it stops with `query would be affected by row-level security policy`. Don't add `--enable-row-security` to get past that: the dump then succeeds and has no datasets in it.
+
+To restore, give `pg_restore` an empty database that belongs to Pullabel's role, before Pullabel starts on it:
+
+```sh
+createdb -U postgres -O pullabel pullabel
+pg_restore -U postgres -d pullabel --single-transaction < pullabel.dump
+```
+
+With the Compose setup, that's:
+
+```sh
+docker compose exec -T postgres pg_dump -U postgres -Fc pullabel > pullabel.dump
+
+# Back to that dump. This deletes what's in the database now.
+docker compose stop pullabel
+docker compose exec -T postgres dropdb -U postgres pullabel
+docker compose exec -T postgres createdb -U postgres -O pullabel pullabel
+docker compose exec -T postgres pg_restore -U postgres -d pullabel --single-transaction < pullabel.dump
+docker compose start pullabel
+```
 
 ## Upgrades
 
@@ -121,46 +152,44 @@ systemd copies credentials when the service starts, so with this setup restart i
 
 ## Network access
 
-The server itself talks to the forge's API only at sign-in, to learn who's signing in and which groups they're in. On GitHub it also relays the device-code sign-in and token renewals, because GitHub doesn't let browsers make those calls. Everything else, MR titles, diffs and comments included, goes straight from the forge to each person's browser, using their own token. So:
+The server itself talks to a forge's API only at sign-in, to learn who's signing in and which groups they're in. On GitHub it also relays the device-code sign-in and token renewals, because GitHub doesn't let browsers make those calls. Everything else, MR titles, diffs and comments included, goes straight from the forge to each person's browser, using their own token. So:
 
-- The server needs to reach the forge's API (`FORGE_URL`, or `api.github.com` for GitHub.com).
-- Each person's browser needs to reach the forge too. A forge only reachable from the server's network won't work.
+- The server needs to reach each forge's API (at the forge's address, or `api.github.com` for GitHub.com). `pullabel-annotate forge test <slug>` tries it from where you run it.
+- Each person's browser needs to reach their forge too. A forge only reachable from the server's network won't work.
 - Gitea and Forgejo need CORS on, which gitea.com and Codeberg already have. GitLab and GitHub allow it out of the box.
 
-Pullabel's Content Security Policy only lets the browser connect to Pullabel and to the forge.
+Pullabel's Content Security Policy only lets the browser connect to Pullabel and to the forge the page is for.
 
 ## Sessions and access
 
-Signing in creates a session that lasts 12 hours (`SESSION_TTL`), kept in the database: it survives restarts and works across replicas. The database holds only a hash of each session cookie, so a backup or a copy of it can't be used to sign in as anyone. Expired sessions are deleted every hour.
+Signing in creates a session that lasts 12 hours (`SESSION_TTL`), kept in the database: it survives restarts and works across replicas. It's for one forge: someone who uses two signs in to each. The database holds only a hash of each session cookie, so a backup or a copy of it can't be used to sign in as anyone. Expired sessions are deleted every hour.
 
-A person's groups, and whether they're an admin, are read when they sign in. A change on the forge, or to `ALLOWED_GROUPS` or `ADMINS`, applies from their next sign-in. Until then, someone removed from a group keeps the access their session started with. To end that at once, remove them on the forge, then sign them out:
+A person's groups, and whether they're an admin, are read when they sign in. A change on the forge, or to the forge's allowed groups or admins in Pullabel, applies from their next sign-in. Until then, someone removed from a group keeps the access their session started with. To end that at once, remove them on the forge, then sign them out:
 
 ```sh
-pullabel-annotate sign-out alice                      # deb, rpm, Homebrew
-npx pullabel-annotate sign-out alice         # npx
-docker compose exec pullabel /pullabel-annotate sign-out alice
-kubectl exec deploy/<release>-pullabel-annotate -- /pullabel-annotate sign-out alice
+pullabel-annotate sign-out --forge acme alice
 ```
 
-`sign-out` reads the same settings as the server (the environment, then `.env`) and works while it runs. Give several usernames, or `--all` to sign everyone out, say after changing `ALLOWED_GROUPS`. Their next sign-in reads their groups again. A shorter `SESSION_TTL` narrows the gap for everyone, at the cost of signing in more often.
+Give several usernames, or `--all` to sign everyone out, say after changing the allowed groups. Without `--forge` it's on every forge, and the same username on two of them may be two people. `sign-out` works while the server runs ([how to run it](install.md#commands)). Their next sign-in reads their groups again. A shorter `SESSION_TTL` narrows the gap for everyone, at the cost of signing in more often.
 
 Forge tokens stay in the person's browser. The server sees the token once at sign-in and doesn't store or log it.
 
 ## Logs
 
-Pullabel logs to standard error: startup (version, listen address, database), one line per request (method, path, status, size and time, without the query string), sign-in failures, dataset deletions (which dataset, by whom) and internal errors. Health checks aren't logged. Lines are `key=value` text by default; `LOG_FORMAT=json` writes one JSON object per line for a log collector. With the deb or rpm, read logs with `journalctl -u pullabel`.
+Pullabel logs to standard error: startup (version, listen address, database), one line per request (method, path, status, size and time, without the query string), sign-in failures, dataset deletions (which dataset, by whom) and internal errors. Health checks aren't logged. Lines are `key=value` text by default; `LOG_FORMAT=json` writes one JSON object per line for a log collector. With the deb or rpm, read logs with `journalctl -u pullabel-annotate`.
 
 ## Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |
-| `pullabel-annotate: ALLOWED_GROUPS is required` | `PUBLIC_URL` is set, so Pullabel runs for a team and needs to know who may sign in. Set it, or `*`. |
-| `FORGE=forgejo signs in with personal access tokens only` | Set `ALLOW_TOKEN_LOGIN=true` and remove `FORGE_CLIENT_ID`. |
-| `database belongs to another forge` | The database was set up for another forge or URL. Give this forge its own `DATABASE_URL`. |
+| `/` says no forge is set up yet, after `forge add` | A running server takes up to 10 seconds to see it. If it still doesn't, the command used another database: `pullabel-annotate check`, run the same way, says which. |
+| `the database is from another version of Pullabel` | A newer version made it, or one before 0.7. Run that version, or start with an empty database. |
+| `the database role is a superuser or has BYPASSRLS` | Pullabel works, without Postgres's check that forges are kept apart. Connect as an [ordinary role](#how-forges-are-kept-apart). |
+| `pg_dump` stops with `query would be affected by row-level security policy` | Dump as a superuser: see [Backups](#backups). |
 | Can't reach the server from another machine or from outside a container | `PUBLIC_URL` isn't set, so Pullabel listens on `127.0.0.1` only. |
 | `TLS_CERT_FILE makes Pullabel serve HTTPS, so PUBLIC_URL must be the https:// address` | Set `PUBLIC_URL` to `https://…`, or remove the TLS settings when a proxy handles HTTPS. |
 | Caddy doesn't get a certificate | The host name doesn't point at the server yet, or ports 80 and 443 aren't open to the internet. `docker compose logs caddy` says which. |
-| Sign-in says the account isn't in a group (or organization or team) allowed to use this Pullabel | The person isn't in `ALLOWED_GROUPS`. On GitHub, also check the GitHub App is installed on their organization. |
+| Sign-in says the account isn't in a group (or organization or team) allowed to use this Pullabel | The person isn't in the forge's `--allowed-groups`: `pullabel-annotate forge list` shows them. On GitHub, also check the GitHub App is installed on their organization. |
 | A private repository is missing from the dataset form | On GitHub, the app isn't installed on it. Elsewhere, the person can't read it on the forge. |
 | Labeling pages fail to load MRs on Gitea or Forgejo | CORS is off on the forge. |
 | Saving fails with "this server only accepts requests from …" | The browser's address isn't exactly `PUBLIC_URL`: another host name, `http` instead of `https`, or a different port. |

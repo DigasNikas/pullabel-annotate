@@ -26,15 +26,17 @@ func initIn(t *testing.T, lines []string, args ...string) (string, map[string]st
 	return out, readEnv(t)
 }
 
-// readEnv reads .env, leaving out the random password.
+// readEnv reads every setting in .env, leaving out the random password.
 func readEnv(t *testing.T) map[string]string {
 	t.Helper()
+	file, err := os.ReadFile(".env")
+	must(t, err)
 	getenv, err := config.WithEnvFile(".env", func(string) string { return "" })
 	must(t, err)
 	got := map[string]string{}
-	for _, k := range []string{"PUBLIC_URL", "PULLABEL_PORT", "COMPOSE_PROFILES", "DATABASE_URL", "FORGE"} {
-		if v := getenv(k); v != "" {
-			got[k] = v
+	for line := range strings.Lines(string(file)) {
+		if k, _, ok := strings.Cut(line, "="); ok && !strings.HasPrefix(line, "#") && k != "POSTGRES_PASSWORD" {
+			got[k] = getenv(k)
 		}
 	}
 	return got

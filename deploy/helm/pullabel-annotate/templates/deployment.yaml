@@ -40,25 +40,11 @@ spec:
             - name: http
               containerPort: 8080
           env:
-            - name: FORGE
-              value: {{ .Values.config.forge | default "gitlab" | quote }}
-            - name: FORGE_URL
-              {{- if eq (.Values.config.forge | default "gitlab") "github" }}
-              value: {{ .Values.config.forgeUrl | quote }}
-              {{- else }}
-              value: {{ required "config.forgeUrl is required" .Values.config.forgeUrl | quote }}
-              {{- end }}
-            - name: FORGE_CLIENT_ID
-              value: {{ .Values.config.forgeClientId | quote }}
-
-            - name: ALLOW_TOKEN_LOGIN
-              value: {{ .Values.config.allowTokenLogin | toString | quote }}
             - name: PUBLIC_URL
               value: {{ required "config.publicUrl is required" .Values.config.publicUrl | quote }}
-            - name: ALLOWED_GROUPS
-              value: {{ required "config.allowedGroups is required" .Values.config.allowedGroups | quote }}
-            - name: ADMINS
-              value: {{ .Values.config.admins | quote }}
+            # How its commands are run here, for the ones it suggests.
+            - name: PULLABEL_COMMAND
+              value: {{ include "pullabel.command" . | quote }}
             {{- with .Values.config.logFormat }}
             - name: LOG_FORMAT
               value: {{ . | quote }}

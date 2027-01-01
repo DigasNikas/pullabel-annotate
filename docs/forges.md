@@ -1,6 +1,55 @@
-# Set up your forge
+# Set up your forges
 
-People sign in to Pullabel with their forge account. Each forge needs one of these, made once by whoever runs Pullabel:
+A forge, in Pullabel, is a connection to a GitLab, GitHub, Gitea or Forgejo: where it is, how people sign in, who may, and who its admins are. One Pullabel can have several. Each has its own address, such as `https://pullabel.example.com/acme`, with its own datasets, answers, admins and sessions. Two can connect to the same GitLab with different groups, and still share nothing.
+
+Whoever runs Pullabel adds them, with its commands ([how to run them](install.md#commands) depends on how it's installed):
+
+```sh
+# What to create on the forge, so that people can sign in
+pullabel-annotate forge app --kind gitlab --url https://gitlab.example.com
+
+# Connect it, with the client ID of what you created
+pullabel-annotate forge add acme --name "Acme GitLab" --kind gitlab --url https://gitlab.example.com \
+  --client-id <application id> --allowed-groups acme/engineering --admins id:1234
+
+# Does it answer, and does it know the app?
+pullabel-annotate forge test acme
+```
+
+A running Pullabel has the new forge within 10 seconds. With one, `/` leads straight to it. With more, people choose there.
+
+## A forge's settings
+
+| Option | Meaning |
+| --- | --- |
+| `<slug>` | The first part of the forge's address: `acme` is at `/acme`. 2 to 40 lowercase letters, digits and dashes. |
+| `--name` | What people see at the top of each page, and where they choose a forge. |
+| `--kind` | `gitlab`, `github`, `gitea` or `forgejo`. |
+| `--url` | Where the forge is, without a trailing path: `https://gitlab.com`, `https://gitlab.example.com`, `https://gitea.com`, `https://codeberg.org`. On GitHub, leave it out for GitHub.com or give your Enterprise Server, e.g. `https://github.acme.com`. |
+| `--client-id` | The client ID of the sign-in app: the GitLab or Gitea OAuth application, or the GitHub App. Not with Forgejo. |
+| `--token-login` | Lets people sign in by pasting a read-only personal access token. Required with Forgejo. |
+| `--allowed-groups` | Who may sign in: a comma-separated list, or `'*'` for anyone with an account on the forge. On GitLab, group paths (`acme/engineering`); members of subgroups count. On GitHub, Gitea and Forgejo, organizations (`acme`) or teams (`acme/backend`). |
+| `--admins` | Comma-separated people who can see and manage every dataset on this forge: `id:` and a forge user ID (`id:1234`), or a username. Prefer IDs: a username can be renamed or deleted and then taken by someone else. An admin who signs in by username gets a log line with their ID. |
+
+You need at least one way to sign in: `--client-id`, `--token-login`, or both, in which case the sign-in page offers both. None of this is secret: no forge here needs a client secret.
+
+## Changing or removing one
+
+`forge list` shows the forges and their settings. `forge edit <slug>` changes what you give it and leaves the rest:
+
+```sh
+pullabel-annotate forge edit acme --allowed-groups acme/engineering,acme/data
+```
+
+- People who are signed in keep the access they have until they sign in again. When you take a group or an admin away, end their sessions too: `pullabel-annotate sign-out --forge acme --all`. See [Sessions and access](operations.md#sessions-and-access).
+- A new slug (`--slug`) is a new address: old links stop working and everyone on that forge signs in again. `forge edit` asks before it does that.
+- The kind and the address can't change, because the datasets hold that forge's project and MR numbers. Add another forge instead.
+
+`forge remove <slug>` deletes a forge with its datasets, answers and sessions, for good. It says how many there are and asks you to type the slug first. Export the datasets before, if you want to keep the labels.
+
+## The sign-in app
+
+Each forge needs one of these, made once by whoever runs Pullabel:
 
 | Forge | Sign-in | You create |
 | --- | --- | --- |
@@ -9,11 +58,11 @@ People sign in to Pullabel with their forge account. Each forge needs one of the
 | Gitea | OAuth, in the browser | A non-confidential OAuth2 application |
 | Forgejo, Codeberg | Personal access token | Nothing |
 
-None of them has a client secret: Pullabel only needs the client ID. Every forge can also use personal access tokens (`ALLOW_TOKEN_LOGIN=true`), which is the quickest way to try Pullabel before creating an app.
+`forge app --kind <kind> --url <address>` prints the page to open and what to enter there, with your own addresses filled in. The details are below. `<PUBLIC_URL>` is where people open Pullabel, e.g. `https://pullabel.example.com`, or `http://localhost:8080` on your own machine. Whichever forge they're for, sign-ins come back to the same `<PUBLIC_URL>/callback`, so one app can serve several connections to the same forge.
 
-In the examples, `<PUBLIC_URL>` is where people open Pullabel, e.g. `https://pullabel.example.com`, or `http://localhost:8080` on your own machine.
+Every kind can also use [personal access tokens](#personal-access-tokens) (`--token-login`), which is the quickest way to try Pullabel before creating an app.
 
-## GitLab
+### GitLab
 
 Create an OAuth application for a user, a group, or the whole instance (Admin → Applications on self-managed GitLab):
 
@@ -21,13 +70,13 @@ Create an OAuth application for a user, a group, or the whole instance (Admin �
 - Confidential: **unchecked**. Sign-in uses PKCE in the browser.
 - Scopes: `read_api` only
 
-Then set `FORGE=gitlab`, `FORGE_URL` and `FORGE_CLIENT_ID` to the application ID.
+Then add the forge with `--kind gitlab`, its `--url`, and the application ID as `--client-id`.
 
 GitLab shows a consent screen at every sign-in for non-confidential apps, including after the two-hour token expires. On self-managed GitLab, an instance-level application marked **Trusted** skips it; GitLab.com doesn't offer that.
 
 `read_api` is the narrowest scope that can read merge requests. It's read-only, but it covers everything the user can read through the API, not only MRs.
 
-## GitHub
+### GitHub
 
 Create a GitHub App (Settings → Developer settings → GitHub Apps, on your organization or your account):
 
@@ -38,20 +87,20 @@ Create a GitHub App (Settings → Developer settings → GitHub Apps, on your or
 - Repository permissions: **Contents** and **Pull requests**, read-only (Metadata read-only comes with them)
 - Organization permissions: **Members**, read-only, so teams can be raters
 
-Install the app on the organizations or repositories you want to label. Then set `FORGE=github`, `FORGE_CLIENT_ID` to the app's client ID, and `FORGE_URL` only for GitHub Enterprise Server.
+Install the app on the organizations or repositories you want to label. Then add the forge with `--kind github`, the app's client ID as `--client-id`, and `--url` only for GitHub Enterprise Server.
 
-A GitHub App sees private repositories, organizations and teams only where it's installed. If a private repository is missing from the dataset form, or `ALLOWED_GROUPS` doesn't match someone's organization, check the installation first.
+A GitHub App sees private repositories, organizations and teams only where it's installed. If a private repository is missing from the dataset form, or the allowed groups don't match someone's organization, check the installation first.
 
 GitHub's sign-in endpoints can't be called from a browser, so the server relays the device-flow calls without keeping or logging the answers. A GitHub OAuth App won't do: it can't read private repositories without the `repo` scope, which can also write.
 
-## Gitea
+### Gitea
 
 Create an OAuth2 application (Settings → Applications for your account or an organization, or Site Administration → Applications):
 
 - Redirect URI: `<PUBLIC_URL>/callback`
 - Confidential client: **unchecked**
 
-Then set `FORGE=gitea`, `FORGE_URL` (e.g. `https://gitea.com`) and `FORGE_CLIENT_ID`.
+Then add the forge with `--kind gitea`, its `--url` (e.g. `https://gitea.com`), and the client ID as `--client-id`.
 
 Pullabel asks for `read:repository`, `read:organization` and `read:user`, which needs Gitea 1.23 or later. Tokens last an hour and the browser renews them.
 
@@ -64,21 +113,20 @@ ENABLED = true
 
 gitea.com has it on.
 
-## Forgejo and Codeberg
+### Forgejo and Codeberg
 
-Forgejo can't limit what an OAuth token may do, so Pullabel takes only personal access tokens there. Set:
+Forgejo can't limit what an OAuth token may do, so Pullabel takes only personal access tokens there. There's no app to create: add the forge with `--token-login` and no `--client-id`.
 
 ```sh
-FORGE=forgejo
-FORGE_URL=https://codeberg.org
-ALLOW_TOKEN_LOGIN=true
+pullabel-annotate forge add codeberg --name Codeberg --kind forgejo --url https://codeberg.org \
+  --token-login --allowed-groups acme
 ```
 
-and leave `FORGE_CLIENT_ID` unset. Each person creates a token under Settings → Applications with read access to repository, organization and user, and pastes it on Pullabel's sign-in page. A self-hosted Forgejo needs CORS on, as Gitea does; Codeberg has it on.
+Each person creates a token under Settings → Applications with read access to repository, organization and user, and pastes it on Pullabel's sign-in page. A self-hosted Forgejo needs CORS on, as Gitea does; Codeberg has it on.
 
 ## Personal access tokens
 
-With `ALLOW_TOKEN_LOGIN=true`, the sign-in page also takes a pasted token. The server checks what it can:
+With `--token-login`, the sign-in page also takes a pasted token. The server checks what it can:
 
 | Forge | Accepted |
 | --- | --- |

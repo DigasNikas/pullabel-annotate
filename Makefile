@@ -35,14 +35,14 @@ build: web-build ## Build web app and Go binary (./pullabel-annotate, linux)
 image: ## Build the production image
 	docker build -t $(IMAGE) .
 
-dev: web-build dev-db ## Run the app on :8080 against dev Postgres (reads dev/.env)
+dev: web-build dev-db ## Run the app on :8080 against dev Postgres (reads dev/.env, if there is one)
 	$(DC) up app
 
-dev-db: ## Create the per-forge dev databases if missing
+dev-db: ## Create the dev database and its role if missing
 	$(DC) up -d --wait postgres
-	$(DC) exec -T postgres psql -q -U pullabel -d pullabel -f /docker-entrypoint-initdb.d/02-tenants.sql
+	$(DC) exec -T postgres psql -q -U pullabel -d pullabel -f /docker-entrypoint-initdb.d/02-dev.sql
 
-smoke: web-build dev-db ## Start the app, check endpoints and graceful shutdown
+smoke: web-build dev-db ## Start the app, add a forge, check endpoints and graceful shutdown
 	dev/smoke.sh
 
 down: ## Stop dev containers

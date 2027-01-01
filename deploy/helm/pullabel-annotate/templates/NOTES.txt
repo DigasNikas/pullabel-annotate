@@ -1,18 +1,17 @@
-Pullabel Annotate is starting.
-{{- if eq (.Values.config.forge | default "gitlab") "github" }}
+Pullabel Annotate is starting. It's at {{ .Values.config.publicUrl }}
 
-Open {{ .Values.config.publicUrl }} and sign in with GitHub.
+Next, connect the GitLab, GitHub, Gitea or Forgejo that people sign in with. This
+says how to create the app that lets them, on gitlab.com for example:
 
-The GitHub App needs device flow enabled, read-only Contents and Pull
-requests (and Members, for teams), and must be installed on the
-organizations or repositories to label. It needs no client secret.
-{{- else }}
+  {{ include "pullabel.command" . }} forge app --kind gitlab --url https://gitlab.com
 
-Open {{ .Values.config.publicUrl }} and sign in with GitLab.
+And this adds it, with that app's client ID and the groups whose members may sign
+in ('*' for anyone with an account there):
 
-The GitLab OAuth application must be non-confidential, use scope read_api,
-and have redirect URI {{ .Values.config.publicUrl }}/callback.
-{{- end }}
+  {{ include "pullabel.command" . }} forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com --client-id ID --allowed-groups acme
+
+Without an app, give --token-login instead of --client-id: people then paste a
+read-only personal access token to sign in.
 {{- if and (hasPrefix "https://" .Values.config.publicUrl) .Values.ingress.enabled (not .Values.ingress.tls) }}
 
 ingress.tls is empty, so this ingress serves plain HTTP. That's fine if TLS

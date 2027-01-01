@@ -1,6 +1,7 @@
 # Pullabel Annotate as a systemd service. Put settings in
 # /etc/pullabel-annotate/pullabel-annotate.env (see docs/configuration.md), then:
 #   systemctl enable --now pullabel-annotate
+# and add the forges people sign in with (see docs/forges.md).
 [Unit]
 Description=Pullabel Annotate
 After=network-online.target
@@ -9,8 +10,7 @@ Wants=network-online.target
 [Service]
 ExecStart=/usr/bin/pullabel-annotate
 EnvironmentFile=/etc/pullabel-annotate/pullabel-annotate.env
-# Without DATABASE_URL, data goes to SQLite here.
-Environment=PULLABEL_DATA=/var/lib/pullabel-annotate
+# PULLABEL_DATA in that file points here.
 StateDirectory=pullabel-annotate
 WorkingDirectory=/var/lib/pullabel-annotate
 DynamicUser=yes

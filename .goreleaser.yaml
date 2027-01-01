@@ -58,6 +58,11 @@ nfpms:
         type: config|noreplace
         file_info:
           mode: 0600
+      # Pullabel's commands read .env in the directory they're run in, so in
+      # this one they have the service's settings.
+      - src: pullabel-annotate.env
+        dst: /etc/pullabel-annotate/.env
+        type: symlink
 
 homebrew_casks:
   - name: pullabel-annotate

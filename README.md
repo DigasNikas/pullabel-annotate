@@ -35,16 +35,17 @@ Everyone sees their datasets and how far they've got.
 
 ## Try it
 
-On your own machine, with nothing else to set up:
+On your own machine, with nothing else to set up. This connects GitLab.com, where you sign in by pasting a read-only personal access token, and starts Pullabel:
 
 ```sh
-npx pullabel-annotate init     # asks which forge and how people sign in, writes .env
+npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
+  --token-login --allowed-groups '*'
 npx pullabel-annotate          # then open http://localhost:8080
 ```
 
-Or `brew install digasnikas/tap/pullabel-annotate`, then `pullabel-annotate init` and `pullabel-annotate`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`.
+Or `brew install digasnikas/tap/pullabel-annotate`, and the same without `npx`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`. [Set up your forges](docs/forges.md) has the same for GitHub, Gitea and Forgejo, and how to sign in through an app instead of a token.
 
-For a team, `init --compose` also writes a `docker-compose.yml` with its own Postgres:
+For a team, `init --compose` writes the settings and a `docker-compose.yml` with its own Postgres, and ends with the commands that connect your forge, or several:
 
 ```sh
 mkdir pullabel-annotate && cd pullabel-annotate
@@ -62,7 +63,7 @@ Setting it up through an AI agent? Point it at [docs/agents.md](docs/agents.md).
 | --- | --- |
 | [Setting up as an agent](docs/agents.md) | The short path for an AI agent installing Pullabel for someone |
 | [Install](docs/install.md) | npm, Homebrew, Docker, Docker Compose, Helm, deb and rpm, plain binaries |
-| [Set up your forge](docs/forges.md) | The sign-in app to create on GitLab, GitHub or Gitea, and token sign-in for Forgejo |
+| [Set up your forges](docs/forges.md) | Connecting one or several, who may sign in, and the sign-in app to create on GitLab, GitHub or Gitea |
 | [Configuration](docs/configuration.md) | Every setting, its default, and the Helm values that set it |
 | [Operating Pullabel](docs/operations.md) | Databases, backups, upgrades, health checks, HTTPS, sessions, troubleshooting |
 | [How it works](docs/concepts.md) | Datasets, roles, blind labeling, what's stored and the security model |

@@ -12,21 +12,29 @@ All development runs in containers, so you don't need Go or Node installed. You 
 | `make web-test` | Web unit tests (Vitest) |
 | `make web-build` | Type-check and build the web app into `internal/webui/dist` |
 | `make build` | Web app plus a Linux `./pullabel-annotate` binary |
-| `make dev` | Run the app on http://localhost:8080 against the dev Postgres (reads `dev/.env`) |
-| `make smoke` | Start the app, check the endpoints deployments rely on, stop it with SIGTERM |
+| `make dev` | Run the app on http://localhost:8080 against the dev Postgres |
+| `make smoke` | Start the app on an empty database, add a forge, check the endpoints deployments rely on, stop it with SIGTERM |
 | `make image` | Build the production image as `pullabel-annotate:dev` |
 | `make shell-go`, `make shell-node` | A shell in the Go or Node container |
 | `make down` | Stop the dev containers |
 
 `dev/image-smoke.sh` checks the production image under a read-only root filesystem, and `dev/helm-check.sh` lints and renders the Helm chart. CI runs both.
 
-For `make dev`, create `dev/.env` with at least `FORGE_URL` (GitLab) and `ALLOWED_GROUPS`, plus either `FORGE_CLIENT_ID` (register `http://localhost:8080/callback` as a redirect URI on your GitLab OAuth application) or `ALLOW_TOKEN_LOGIN=true` to sign in with a `read_api` personal access token. For GitHub, set `FORGE=github`, leave `FORGE_URL` empty for github.com, and give the `FORGE_CLIENT_ID` of a GitHub App with device flow enabled (no client secret), or use token sign-in with a fine-grained read-only token. For Gitea, set `FORGE=gitea`, `FORGE_URL` and the client ID of a non-confidential OAuth2 application with that redirect URI. For Forgejo, set `FORGE=forgejo`, `FORGE_URL` and `ALLOW_TOKEN_LOGIN=true` (Forgejo signs in with tokens only). Each forge gets its own dev database (`pullabel_gitlab`, `pullabel_github`, `pullabel_gitea` or `pullabel_forgejo`, picked from `FORGE`), so switching `FORGE` doesn't mix their datasets.
+`make dev` needs no settings. While it runs, give it the forge you want to work with, from another terminal:
 
-To run `pullabel-annotate check` against that setup, use the `app` service, which is the one that reads `dev/.env` and sets `DATABASE_URL` and `PUBLIC_URL`: `docker compose -f dev/compose.yml run --rm -T app sh -c 'go run ./cmd/pullabel-annotate check'` (set `PULLABEL_UID` and `PULLABEL_GID` as the Makefile does). The `go` service has neither.
+```sh
+docker compose -f dev/compose.yml exec app /tmp/pullabel-annotate forge add gitlab --name GitLab --kind gitlab \
+  --url https://gitlab.com --token-login --allowed-groups '*'
+```
+
+With `--token-login` you sign in by pasting a read-only personal access token: `read_api` on GitLab, a fine-grained one on GitHub. To use an app instead, `forge app --kind gitlab` in place of `forge add …` says how to make one for `http://localhost:8080`. [Set up your forges](docs/forges.md) has the options for each kind. Add as many as you like: they stay in the dev database, `pullabel_dev`. The other commands work the same way, `check` for example.
+
+Settings such as `SESSION_TTL` or `LOG_FORMAT` go in `dev/.env`, if you want any.
 
 ## Ground rules
 
 - The server must never request or store MR content. `internal/forge` is the only server code that talks to the forge. On GitLab it calls only `/api/v4/personal_access_tokens/self`, `/oauth/token/info`, `/api/v4/user` and `/api/v4/groups`; on GitHub only `/user`, `/user/orgs`, `/user/teams`, and, to relay the device flow, `/login/device/code` and `/login/oauth/access_token`. MR data is fetched in the browser, through `web/src/forge`.
+- Nothing crosses from one forge to another. Datasets, answers and sessions are read and written through the store for one forge, `st.Forge(id)`, and every query there filters by `forge_id`. A new table for a forge's data needs a `forge_id` too, which also gets it row-level security on Postgres. A new dataset route needs its case in `internal/httpapi/isolation_test.go`, or the suite fails.
 - Write the failing test first.
 - Release images are built and signed only by CI on `v*` tags. Don't push images from your machine.
 

@@ -305,7 +305,7 @@ sign-out [--forge <slug>] <username>... | --all
 - [ ] **Step 3: Update the docs.** Then this prints nothing:
 
   ```bash
-  git grep -nE '\b(FORGE|FORGE_URL|FORGE_CLIENT_ID|ALLOW_TOKEN_LOGIN|ALLOWED_GROUPS|ADMINS)\b|forge-app|pullabel-(gitlab|github)\.db' -- ':!docs/superpowers'
+  git grep -nP '\b(FORGE|FORGE_URL|FORGE_CLIENT_ID|ALLOW_TOKEN_LOGIN|ALLOWED_GROUPS|ADMINS)\b|forge-app|pullabel-(gitlab|github)\.db' -- ':!docs/superpowers'
   ```
 
 - [ ] **Step 4:** Commit `Set up forges after installing: deployment and docs`.

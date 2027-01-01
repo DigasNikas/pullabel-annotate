@@ -101,7 +101,7 @@ func TestHTTPServerTimeouts(t *testing.T) {
 
 func TestHelpAndVersion(t *testing.T) {
 	settings(t)
-	fails(t, `unknown command "forge-app"`, "forge-app")
+	fails(t, `unknown command "forges"`, "forges")
 	for _, args := range []string{"help", "--help", "forge --help", "forge add -h", "init --help", "check --json --help", "serve --help"} {
 		if out := does(t, strings.Fields(args)...); out != usage {
 			t.Errorf("%s printed %q", args, out)

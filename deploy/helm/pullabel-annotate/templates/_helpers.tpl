@@ -35,13 +35,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default (printf "%s-db" (include "pullabel.fullname" .)) .Values.database.existingSecret -}}
 {{- end -}}
 
+{{/* How Pullabel's own commands are run in this release. */}}
+{{- define "pullabel.command" -}}
+kubectl exec --namespace {{ .Release.Namespace }} deploy/{{ include "pullabel.fullname" . }} -- /pullabel-annotate
+{{- end -}}
+
 {{/* Fails the render on settings that can't work. */}}
 {{- define "pullabel.validate" -}}
 {{- if and (not .Values.database.url) (not .Values.database.existingSecret) -}}
 {{- fail "set database.url or database.existingSecret" -}}
-{{- end -}}
-{{- if and (not .Values.config.forgeClientId) (not .Values.config.allowTokenLogin) -}}
-{{- fail "set config.forgeClientId, or config.allowTokenLogin: true" -}}
 {{- end -}}
 {{- if and (hasPrefix "sqlite" .Values.database.url) (gt (int .Values.replicaCount) 1) -}}
 {{- fail "SQLite supports a single replica only: use Postgres, or set replicaCount: 1" -}}
