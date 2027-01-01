@@ -136,6 +136,16 @@ func TestForgeEditAsksBeforeMoving(t *testing.T) {
 		t.Errorf("after moving: %+v, %v", n, err)
 	}
 	// A forge that isn't there isn't asked about.
+	// Nobody is asked about a change that can't be made.
+	does(t, "forge", "add", "globex", "--name=Globex", "--kind=gitlab", "--url=https://gitlab.globex.example", "--token-login", "--allowed-groups=*")
+	for _, c := range []struct{ change, says string }{
+		{"--slug=Acme_EU", "slug"}, {"--slug=api", "slug"}, {"--slug=globex", `there's already a forge "globex"`}, {"--slug=acme-eu --name=", "name"},
+	} {
+		_, asked, err := pullabel("yes\n", append([]string{"forge", "edit", "acme"}, strings.Fields(c.change)...)...)
+		if err == nil || !strings.Contains(err.Error(), c.says) || asked != "" {
+			t.Errorf("%s: asked %q, then %v, want an error about %s", c.change, asked, err, c.says)
+		}
+	}
 	if _, asked, err := pullabel("yes\n", "forge", "edit", "nobody", "--slug", "x1"); err == nil || asked != "" {
 		t.Errorf("a forge that isn't there: err = %v, asked %q", err, asked)
 	}

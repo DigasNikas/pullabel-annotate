@@ -18,7 +18,12 @@ import (
 // app app-1, and returns what testing it says.
 func probe(t *testing.T, kind string, h http.HandlerFunc) []Result {
 	t.Helper()
-	srv := httptest.NewServer(h)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() != "pullabel-annotate" { // as at sign-in: some forges mind
+			t.Errorf("%s is from %q", r.URL.Path, r.UserAgent())
+		}
+		h(w, r)
+	}))
 	t.Cleanup(srv.Close)
 	return probeURL(t, newManager(t), kind, srv.URL)
 }
@@ -50,14 +55,19 @@ func want(t *testing.T, got []Result, forgeStatus, forgeSays, appStatus, appSays
 	}
 }
 
+// noToken is what every forge's API answers to someone without a token.
+func noToken(w http.ResponseWriter) {
+	w.WriteHeader(http.StatusUnauthorized)
+	w.Write([]byte(`{"message":"401 Unauthorized"}`))
+}
+
 // oauthForge stands for GitLab (api /api/v4, token /oauth/token) or Gitea: its
-// API answers 401 without a token, and its token endpoint refuses a made-up
-// code with answer.
+// API wants a token, and its token endpoint refuses a made-up code with answer.
 func oauthForge(t *testing.T, api, token string, status int, answer string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == api:
-			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == api+"/user":
+			noToken(w)
 		case r.Method == "POST" && r.URL.Path == token:
 			if r.FormValue("client_id") != "app-1" || r.FormValue("redirect_uri") != "https://pullabel.example.com/callback" {
 				t.Errorf("asked about %v", r.Form)
@@ -89,9 +99,10 @@ func TestProbeOAuthForges(t *testing.T) {
 // Forgejo has no app to ask about.
 func TestProbeWithoutAnApp(t *testing.T) {
 	want(t, probe(t, "forgejo", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1" {
+		if r.URL.Path != "/api/v1/user" {
 			t.Errorf("asked for %s", r.URL.Path)
 		}
+		noToken(w)
 	}), "ok", "", "skip", "personal access tokens")
 }
 
@@ -101,8 +112,8 @@ func TestProbeGitHub(t *testing.T) {
 	gitHub := func(status int, answer string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/api/v3":
-				w.WriteHeader(http.StatusUnauthorized)
+			case "/api/v3/user":
+				noToken(w)
 			case "/login/device/code":
 				w.WriteHeader(status)
 				w.Write([]byte(answer))
@@ -115,6 +126,42 @@ func TestProbeGitHub(t *testing.T) {
 	want(t, probe(t, "github", gitHub(200, `{"error":"device_flow_disabled"}`)), "ok", "", "fail", "Enable Device Flow")
 	want(t, probe(t, "github", gitHub(404, `{"error":"Not Found"}`)), "ok", "", "fail", "Client ID")
 	want(t, probe(t, "github", gitHub(200, `{"error":"unauthorized_client"}`)), "ok", "", "fail", "app-1")
+}
+
+// Whatever else is at the address answers too, but not as the forge's API does.
+func TestProbeSomethingElse(t *testing.T) {
+	for _, tc := range []struct {
+		what   string
+		status int
+		body   string
+		ok     bool
+	}{
+		{"a website that has a page for every address", 200, "<!doctype html>", false},
+		{"an API that knows everyone", 200, `{"message":"hello"}`, false},
+		{"a forge of another kind", 404, "Not Found", false},
+		{"an API without this address", 404, `{"message":"404 Not Found"}`, false},
+		{"a sign-in page", 302, "<html>", false},
+		{"a password in front of it", 401, "<html>", false},
+		{"an empty answer", 401, "", false},
+		// GitHub refuses those who ask often, with or without a token.
+		{"GitHub after many questions", 403, `{"message":"API rate limit exceeded"}`, true},
+		{"GitHub after too many", 429, `{"message":"API rate limit exceeded"}`, true},
+	} {
+		t.Run(tc.what, func(t *testing.T) {
+			got := probe(t, "forgejo", func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				w.Write([]byte(tc.body))
+			})
+			if tc.ok {
+				want(t, got, "ok", "/api/v1", "skip", "")
+				return
+			}
+			want(t, got, "fail", "not as forgejo's API does", "skip", "the forge has to answer first")
+			if !strings.Contains(got[0].Detail, "/api/v1") || !strings.Contains(got[0].Detail, "--kind") || !strings.Contains(got[0].Detail, "--url") {
+				t.Errorf("%q doesn't say where it asked and what to check", got[0].Detail)
+			}
+		})
+	}
 }
 
 func TestProbeAForgeThatDoesntAnswer(t *testing.T) {
@@ -140,7 +187,7 @@ func TestProbeGivesUp(t *testing.T) {
 		t.Errorf("it waits %v, want 5s", m.timeout)
 	}
 	for _, tc := range []struct{ kind, slow, forgeStatus, forgeSays, appStatus, appSays string }{
-		{"gitlab", "/api/v4", "fail", "within 2s", "skip", "forge"},
+		{"gitlab", "/api/v4/user", "fail", "within 2s", "skip", "forge"},
 		{"gitlab", "/oauth/token", "ok", "", "fail", "within 2s"},
 		{"github", "/login/device/code", "ok", "", "fail", "within 2s"},
 	} {
@@ -151,6 +198,7 @@ func TestProbeGivesUp(t *testing.T) {
 					r.ParseForm() // or the server doesn't notice that nobody waits for it
 					<-r.Context().Done()
 				}
+				noToken(w)
 			}))
 			t.Cleanup(srv.Close)
 			m := newManager(t)
@@ -164,15 +212,24 @@ func TestProbeGivesUp(t *testing.T) {
 	}
 }
 
-// Redirects aren't followed: that's an answer, and the address is the admin's
-// to choose, not the forge's.
+// Redirects aren't followed: the address is the admin's to choose, not the
+// forge's.
 func TestProbeDoesntFollowRedirects(t *testing.T) {
-	want(t, probe(t, "gitlab", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/elsewhere" {
-			t.Error("followed a redirect")
+	for _, from := range []string{"/api/v4/user", "/oauth/token"} {
+		got := probe(t, "gitlab", func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case from:
+				http.Redirect(w, r, "/elsewhere", http.StatusFound)
+			case "/elsewhere":
+				t.Errorf("followed a redirect from %s", from)
+			default:
+				noToken(w)
+			}
+		})
+		if got[1].Status != "skip" {
+			t.Errorf("a redirect from %s: %+v, want no verdict on the app", from, got)
 		}
-		http.Redirect(w, r, "/elsewhere", http.StatusFound)
-	}), "ok", "", "skip", "")
+	}
 }
 
 // Testing says whether the forge answers and knows the app, never what it

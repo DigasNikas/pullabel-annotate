@@ -122,7 +122,7 @@ func (d *GitHubDevice) token(ctx context.Context, form url.Values) (OAuthToken, 
 // (GitHub reports refusals with status 200 and an error field).
 func (d *GitHubDevice) post(ctx context.Context, path string, form url.Values, out any) error {
 	form.Set("client_id", d.clientID)
-	req, err := http.NewRequestWithContext(ctx, "POST", d.base+path, strings.NewReader(form.Encode()))
+	req, err := NewRequest(ctx, "POST", d.base+path, strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
 	}

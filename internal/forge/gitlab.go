@@ -148,7 +148,7 @@ func (g *gitlab) fetch(ctx context.Context, token, path string, q url.Values, ou
 	if q != nil {
 		u += "?" + q.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+	req, err := NewRequest(ctx, "GET", u, nil)
 	if err != nil {
 		return 0, err
 	}

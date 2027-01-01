@@ -29,6 +29,7 @@ func fakeGitLab(t *testing.T, clientID string) *httptest.Server {
 			w.Write([]byte(`{"error":"invalid_client","error_description":"Client authentication failed due to unknown client"}`))
 		default:
 			w.WriteHeader(http.StatusUnauthorized) // the API, without a token
+			w.Write([]byte(`{"message":"401 Unauthorized"}`))
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -174,6 +175,7 @@ func TestCheckChangesNothing(t *testing.T) {
 // seconds to give up on.
 func TestCheckAsksForgesTogether(t *testing.T) {
 	settings(t)
+	gitlab := fakeGitLab(t, "app-1").Config.Handler
 	arrived := make(chan bool, 2)
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Nobody is answered until both are asked.
@@ -181,6 +183,7 @@ func TestCheckAsksForgesTogether(t *testing.T) {
 		for len(arrived) < 2 && r.Context().Err() == nil {
 			time.Sleep(time.Millisecond)
 		}
+		gitlab.ServeHTTP(w, r)
 	}))
 	t.Cleanup(slow.Close)
 	for _, slug := range []string{"acme", "zeta"} {

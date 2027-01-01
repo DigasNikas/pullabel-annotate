@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
@@ -43,22 +44,36 @@ func (m *Manager) Test(ctx context.Context, slug string) ([]Result, error) {
 	return []Result{answers, m.testApp(ctx, client, c)}, nil
 }
 
-// testForge asks whether the forge's API answers at all.
+// testForge asks who's signed in, as every sign-in does, but without a token.
+// Each forge's API refuses that with a message. A website, a proxy or a forge of
+// another kind answers something else.
 func (m *Manager) testForge(ctx context.Context, client *http.Client, c forge.Conn) Result {
-	req, err := http.NewRequestWithContext(ctx, "GET", c.APIURL(), nil)
+	api := c.APIURL()
+	req, err := forge.NewRequest(ctx, "GET", api+"/user", nil)
 	if err != nil {
 		return Result{"forge", "fail", err.Error()}
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return Result{"forge", "fail", c.APIURL() + ": " + m.whyNot(err)}
+		return Result{"forge", "fail", api + ": " + m.whyNot(err)}
 	}
-	res.Body.Close()
-	if res.StatusCode >= 500 {
-		return Result{"forge", "fail", c.APIURL() + " answers with a server error"}
+	defer res.Body.Close()
+	var answer struct {
+		Message string `json:"message"`
 	}
-	return Result{"forge", "ok", c.APIURL() + " answers"}
+	json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&answer)
+	switch {
+	case res.StatusCode >= 500:
+		return Result{"forge", "fail", api + " answers with a server error"}
+	case answer.Message == "", !slices.Contains(refusals, res.StatusCode):
+		return Result{"forge", "fail", api + " answers, but not as " + c.Kind + "'s API does: check --kind and --url"}
+	}
+	return Result{"forge", "ok", api + " answers"}
 }
+
+// refusals are what a forge answers without a token. The last two are GitHub's
+// for those who ask often.
+var refusals = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests}
 
 // testApp asks the forge, without signing in, whether it knows the app.
 func (m *Manager) testApp(ctx context.Context, client *http.Client, c forge.Conn) Result {
@@ -96,7 +111,7 @@ func (m *Manager) testApp(ctx context.Context, client *http.Client, c forge.Conn
 		"client_id": {c.ClientID}, "grant_type": {"authorization_code"}, "code": {"pullabel-check"},
 		"redirect_uri": {m.publicURL + "/callback"}, "code_verifier": {"pullabel-check-pullabel-check-pullabel-check-pullabel-check"},
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", c.URL+path, strings.NewReader(form.Encode()))
+	req, err := forge.NewRequest(ctx, "POST", c.URL+path, strings.NewReader(form.Encode()))
 	if err != nil {
 		return Result{"app", "fail", err.Error()}
 	}

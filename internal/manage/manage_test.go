@@ -114,9 +114,18 @@ func TestEditLeavesTheRest(t *testing.T) {
 			other := acme()
 			other.Slug, other.Name = "zz", "Another"
 			other = add(t, m, other)
+			before := list(t, m)
 			tc.apply(&want)
+			seen, err := m.Preview(ctx, "acme", tc.change)
+			must(t, err)
+			if now := list(t, m); !reflect.DeepEqual(now, before) {
+				t.Errorf("a preview changed the forges to %+v", now)
+			}
 			got, err := m.Edit(ctx, "acme", tc.change)
 			must(t, err)
+			if !reflect.DeepEqual(seen, got) {
+				t.Errorf("the preview was %+v, edit gave %+v", seen, got)
+			}
 			if len(got.Admins) == 0 {
 				got.Admins = []string{}
 			}

@@ -156,7 +156,7 @@ systemd copies credentials when the service starts, so with this setup restart i
 
 The server itself talks to a forge's API only at sign-in, to learn who's signing in and which groups they're in. On GitHub it also relays the device-code sign-in and token renewals, because GitHub doesn't let browsers make those calls. Everything else, MR titles, diffs and comments included, goes straight from the forge to each person's browser, using their own token. So:
 
-- The server needs to reach each forge's API (at the forge's address, or `api.github.com` for GitHub.com). `pullabel-annotate forge test <slug>` tries it from where you run it.
+- The server needs to reach each forge's API (at the forge's address, or `api.github.com` for GitHub.com). `pullabel-annotate forge test <slug>` tries it from where you run it, and says so when what answers there isn't that kind of forge.
 - Each person's browser needs to reach their forge too. A forge only reachable from the server's network won't work.
 - Gitea and Forgejo need CORS on, which gitea.com and Codeberg already have. GitLab and GitHub allow it out of the box.
 

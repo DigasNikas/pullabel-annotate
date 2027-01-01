@@ -162,6 +162,9 @@ func (c forgeCommand) edit(ctx context.Context, slug string) (answer, error) {
 	}
 	moves := ch.Slug != nil && *ch.Slug != slug
 	if moves && c.opts["yes"] != "true" {
+		if _, err := c.m.Preview(ctx, slug, ch); err != nil {
+			return answer{}, err
+		}
 		n, err := c.m.Counts(ctx, slug)
 		if err != nil {
 			return answer{}, err

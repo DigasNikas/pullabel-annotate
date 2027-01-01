@@ -52,9 +52,8 @@ type Changes struct {
 	AllowedGroups, Admins *[]string
 }
 
-// Edit changes a connection and returns it as it is then. A new slug is a new
-// address: old links stop working, and everyone on the forge is signed out.
-func (m *Manager) Edit(ctx context.Context, slug string, ch Changes) (forge.Conn, error) {
+// Preview returns a connection as Edit would leave it, or why it wouldn't.
+func (m *Manager) Preview(ctx context.Context, slug string, ch Changes) (forge.Conn, error) {
 	c, err := m.Find(ctx, slug)
 	if err != nil {
 		return forge.Conn{}, err
@@ -67,6 +66,21 @@ func (m *Manager) Edit(ctx context.Context, slug string, ch Changes) (forge.Conn
 	set(&c.Admins, ch.Admins)
 	c = c.Normalize()
 	if err := c.Validate(); err != nil {
+		return forge.Conn{}, err
+	}
+	if there, err := m.st.ForgeBySlug(ctx, c.Slug); err == nil && there.ID != c.ID {
+		return forge.Conn{}, explain(store.ErrConflict, c.Slug)
+	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return forge.Conn{}, err
+	}
+	return c, nil
+}
+
+// Edit changes a connection and returns it as it is then. A new slug is a new
+// address: old links stop working, and everyone on the forge is signed out.
+func (m *Manager) Edit(ctx context.Context, slug string, ch Changes) (forge.Conn, error) {
+	c, err := m.Preview(ctx, slug, ch)
+	if err != nil {
 		return forge.Conn{}, err
 	}
 	if err := m.st.UpdateForge(ctx, c); err != nil {
