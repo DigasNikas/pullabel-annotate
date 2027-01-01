@@ -291,6 +291,7 @@ type RouterOptions struct {
 - Dev uses one database, `pullabel_dev`, owned by an ordinary role, and `make dev` works with no `dev/.env`. `dev/initdb/02-tenants.sql` becomes `02-dev.sql`.
 - The smoke tests start with no forge, run `forge add`, and check `/` redirects to it, `/<slug>/api/config` answers, and a stop is graceful.
 - `concepts.md` replaces "One instance, one forge", and `operations.md` replaces "One database per forge" with how forges are kept apart and how to make an ordinary Postgres role.
+- `operations.md`, Backups: `pg_dump` as Pullabel's own role fails, because row-level security would hide rows from it. Dump as a superuser or a role with `BYPASSRLS`. Try the documented command against the dev database, and restore it into an empty one.
 
 - [ ] **Step 1: Change `dev/smoke.sh`, `dev/image-smoke.sh` and `dev/helm-check.sh` first** and run `make smoke`. Expected: fails.
 - [ ] **Step 2: Update the setup files**, then `make smoke`, `dev/helm-check.sh`, and `make image && dev/image-smoke.sh`. Expected: every line `ok`.
