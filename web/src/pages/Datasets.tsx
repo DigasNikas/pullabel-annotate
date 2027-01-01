@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { api, type DatasetSummary } from "../api";
+import { base } from "../base";
 import { Bar } from "../components/Bar";
 import { useLoad } from "../hooks";
 import { useTerms } from "../terms";
@@ -111,7 +112,7 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
             <Link to={`/datasets/${d.id}/progress`}>Progress</Link>
             <Link to={`/datasets/${d.id}/edit`}>Edit</Link>
             {d.can_export ? (
-              <a href={`/api/datasets/${d.id}/export`}>Export</a>
+              <a href={`${base()}/api/datasets/${d.id}/export`}>Export</a>
             ) : (
               <span
                 className="muted locked"

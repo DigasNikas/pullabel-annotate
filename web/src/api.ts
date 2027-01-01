@@ -1,4 +1,5 @@
 // Client for the Pullabel server API. MR content never goes through here.
+import { base } from "./base";
 
 export class Unauthenticated extends Error {
   constructor() {
@@ -11,7 +12,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
   ) {
-    super(`${status} ${code}`);
+    super(code === "forge_changed" ? "There's another forge at this address now. Reload the page to sign in to it." : `${status} ${code}`);
   }
 }
 
@@ -22,10 +23,20 @@ export function setUnauthenticatedHandler(fn: () => void) {
   onUnauthenticated = fn;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+let forge = "";
+
+// setForge says which forge this page is for, by its ID. Requests name it from
+// then on, and the server refuses those meant for another: a page left open
+// while its forge was replaced still has that one's tokens.
+export function setForge(id: string) {
+  forge = id;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, under = base()): Promise<T> {
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["Content-Type"] = "application/json";
-  const res = await fetch(path, {
+  if (forge) headers["Pullabel-Forge"] = forge;
+  const res = await fetch(under + path, {
     method,
     headers,
     credentials: "same-origin",
@@ -48,6 +59,13 @@ export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   send: <T = void>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) => request<T>(method, path, body),
 };
+
+// One of the server's forges, as the page to choose one shows it.
+export type ForgeEntry = { slug: string; name: string; kind: string; host: string };
+
+// listForges gives the server's forges. The list is at the root, for no forge
+// in particular.
+export const listForges = () => request<ForgeEntry[]>("GET", "/api/forges", undefined, "");
 
 // Shapes from the API contract.
 export type User = { id: number; username: string; admin: boolean };

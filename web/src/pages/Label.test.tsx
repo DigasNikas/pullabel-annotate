@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Answer, type Dataset, type ItemRef } from "../api";
 import { getMR, ForgeError, type MergedMR } from "../forge";
 import { SessionContext } from "../session";
+import { testConfig } from "../test-helpers";
 import Label from "./Label";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
@@ -62,7 +63,7 @@ function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Er
     <SessionContext.Provider
       value={{
         user: { id: ME, username: "me", admin: false },
-        cfg: { forge, forge_url: "https://gitlab.example.com", client_id: "c", token_login: false },
+        cfg: testConfig({ forge }),
       }}
     >
       <MemoryRouter initialEntries={["/datasets/d1/label"]}>

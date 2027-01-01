@@ -1,9 +1,8 @@
 import { GitBranch, GithubLogo, GitlabLogo } from "@phosphor-icons/react";
 
-// Home advertises Pullabel, a tool you run yourself: what it does, which
-// forges it works with, what it needs (a read-only token, nothing more) and how
-// to run it. When a Pullabel server is behind the page, the header also offers
-// sign-in to it.
+// Home is the public website, built with VITE_WEBSITE set. It advertises
+// Pullabel, a tool you run yourself: what it does, which forges it works with,
+// what it needs (a read-only token, nothing more) and how to run it.
 
 // A sample merge log for the hero. Your own label is shown as tape; other
 // raters' labels stay face down, as they do in the app.
@@ -16,18 +15,13 @@ const log = [
 const tilts = ["tilt-a", "tilt-b", "tilt-c", "tilt-d"];
 const REPO = "https://github.com/DigasNikas/pullabel-annotate";
 
-export default function Home({ onSignIn }: { onSignIn?: () => void }) {
+export default function Home() {
   return (
     <>
       <header className="top">
         <a href="/" className="brand">
           Pullabel Annotate
         </a>
-        {onSignIn && (
-          <button type="button" onClick={onSignIn}>
-            Sign in
-          </button>
-        )}
       </header>
 
       <main className="home">

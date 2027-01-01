@@ -52,11 +52,11 @@ async function gl<T>(path: string, params?: Record<string, string>): Promise<T> 
 }
 
 async function glFetch(path: string, params?: Record<string, string>): Promise<Response> {
-  const token = forgeToken();
+  const cfg = await getConfig();
+  const token = forgeToken(cfg);
   if (!token) unauthorized();
-  const { forge_url } = await getConfig();
   const qs = params ? `?${new URLSearchParams(params)}` : "";
-  const res = await fetch(`${forge_url}/api/v4${path}${qs}`, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(`${cfg.forge_url}/api/v4${path}${qs}`, { headers: { Authorization: `Bearer ${token}` } });
   if (res.status === 401) unauthorized();
   if (!res.ok) throw new ForgeError(res.status);
   return res;

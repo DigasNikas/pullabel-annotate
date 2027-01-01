@@ -14,9 +14,10 @@ import {
   listMembers,
 } from "./gitlab";
 import { ForgeUnauthorized, setUnauthorizedHandler } from "./types";
+import { testConfig } from "../test-helpers";
 
 vi.mock("../config", () => ({
-  getConfig: async () => ({ forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false }),
+  getConfig: async () => testConfig(),
 }));
 
 function mr(iid: number, merged_at: string, extra: Record<string, unknown> = {}) {
@@ -37,7 +38,7 @@ function mr(iid: number, merged_at: string, extra: Record<string, unknown> = {})
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
-  sessionStorage.setItem("pullabel.forge_token", "tok");
+  sessionStorage.setItem("pullabel.forge_token.f1", "tok");
   setUnauthorizedHandler(() => {});
 });
 afterEach(() => {

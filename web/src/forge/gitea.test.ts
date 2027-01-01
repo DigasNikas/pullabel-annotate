@@ -15,16 +15,11 @@ import {
   splitGitDiff,
 } from "./gitea";
 import { ForgeUnauthorized, setUnauthorizedHandler } from "./types";
+import { testConfig } from "../test-helpers";
 
 vi.mock("../config", () => ({ getConfig: vi.fn() }));
 
-const gitea = {
-  forge: "gitea" as const,
-  forge_url: "https://gitea.example.com",
-  api_url: "https://gitea.example.com/api/v1",
-  client_id: "c",
-  token_login: false,
-};
+const gitea = testConfig({ forge: "gitea", forge_url: "https://gitea.example.com", api_url: "https://gitea.example.com/api/v1" });
 const json = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), { status: 200, ...init });
 // A list endpoint: its items on page 1, then an empty page, which ends a list.
 const list = (items: unknown[]) => (q: URLSearchParams) => json(q.get("page") && q.get("page") !== "1" ? [] : items);
@@ -66,7 +61,7 @@ const pr = (n: number, merged_at: string | null, closed_at = merged_at ?? "2026-
 
 beforeEach(() => {
   vi.mocked(getConfig).mockResolvedValue(gitea);
-  sessionStorage.setItem("pullabel.forge_token", "tok");
+  sessionStorage.setItem("pullabel.forge_token.f1", "tok");
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -97,7 +92,7 @@ test("Gitea: an expired token with no way to refresh it sends the user back to s
 });
 
 test("Gitea: an expired OAuth token is refreshed at Gitea once and the call tried again", async () => {
-  sessionStorage.setItem("pullabel.forge_refresh", "r1");
+  sessionStorage.setItem("pullabel.forge_refresh.f1", "r1");
   const seen: string[] = [];
   vi.stubGlobal(
     "fetch",
@@ -114,7 +109,7 @@ test("Gitea: an expired OAuth token is refreshed at Gitea once and the call trie
   );
   expect((await getProject(42)).path_with_namespace).toBe("acme/api");
   expect(seen).toEqual(["token tok", "token new"]);
-  expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("r2");
+  expect(sessionStorage.getItem("pullabel.forge_refresh.f1")).toBe("r2");
 });
 
 test("Gitea merged pull requests: only merged ones, in the date range, reading back only as far as needed", async () => {

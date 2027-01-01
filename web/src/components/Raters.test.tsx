@@ -6,6 +6,7 @@ import { listMembers, listMyGroups, searchUsers } from "../forge";
 import type { Option } from "./Picker";
 import { Raters } from "./Raters";
 import { SessionContext } from "../session";
+import { testConfig } from "../test-helpers";
 
 vi.mock("../forge", async (orig) => ({
   ...(await orig<typeof import("../forge")>()),
@@ -117,7 +118,7 @@ test("Raters stops offering a group once it's added, so it can't be added twice"
 
 const github = {
   user: { id: 1, username: "octo", admin: false },
-  cfg: { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "c", token_login: false },
+  cfg: testConfig({ forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com" }),
 };
 
 test("on GitHub, the picker speaks of organizations, teams and repositories", async () => {

@@ -1,43 +1,62 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import App, { SignedIn } from "./App";
 import { api } from "./api";
 import { getProject } from "./forge";
+import { serveUnder, testConfig } from "./test-helpers";
 
 const startLogin = vi.fn(async () => {});
 vi.mock("./oauth", async (orig) => ({
   ...(await orig<typeof import("./oauth")>()),
   startLogin: (...a: unknown[]) => startLogin(...(a as [])),
 }));
-const sampleConfig = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "c", token_login: false };
-// null: no Pullabel server behind the page (the home page served as a plain website).
-let config: typeof sampleConfig | null = sampleConfig;
-vi.mock("./config", () => ({
-  getConfig: async () => {
-    if (!config) throw new Error("no server");
-    return config;
-  },
-}));
+vi.mock("./config", () => ({ getConfig: async () => testConfig() }));
 
+const TOKEN = "pullabel.forge_token.f1";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const alice = { user: { id: 1, username: "alice", admin: false } };
+const forge = (slug: string, name: string, host: string) => ({ slug, name, kind: "gitlab", host });
+
+const unauthenticated = () => json({ error: "unauthenticated" }, 401);
+
+// answer stubs the network: an address in answers gets that, as JSON. The
+// server and the forge answer 401 to the rest, unless the test says otherwise.
+function answer(answers: Record<string, unknown>, otherwise = unauthenticated) {
+  const fn = vi.fn(async (url: string, _init?: RequestInit) => (url in answers ? json(answers[url]) : otherwise()));
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
 
 beforeEach(() => {
-  config = sampleConfig;
+  serveUnder("/acme");
   startLogin.mockClear();
-  sessionStorage.setItem("pullabel.forge_token", "tok");
+  sessionStorage.setItem(TOKEN, "tok");
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   sessionStorage.clear();
 });
 
+// The path in the app, without the forge's.
 function Where() {
   return <output data-testid="where">{useLocation().pathname}</output>;
 }
+
+function show(path: string, children: ReactNode) {
+  render(<MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>);
+}
+
+function signedIn(path: string, page: ReactNode = <p>page</p>) {
+  show(path, <SignedIn>{page}</SignedIn>);
+}
+
+// Where sign-in was told to come back to.
+const returnTo = () => (startLogin.mock.calls[0] as unknown[])[1];
 
 function CallsGitLab() {
   useEffect(() => {
@@ -46,40 +65,21 @@ function CallsGitLab() {
   return <p>page</p>;
 }
 
-test("redirects to sign-in when the server session is missing", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => json({ error: "unauthenticated" }, 401)),
-  );
-  render(
-    <MemoryRouter initialEntries={["/datasets/abc?x=1"]}>
-      <SignedIn>
-        <p>page</p>
-      </SignedIn>
-    </MemoryRouter>,
-  );
+test.each(["/datasets/abc?x=1", "/"])("without a session, %s goes to sign-in and comes back", async (path) => {
+  answer({});
+  signedIn(path);
   await waitFor(() => expect(startLogin).toHaveBeenCalled());
-  expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc?x=1");
+  expect(returnTo()).toBe(path);
+  expect(screen.queryByText("page")).toBeNull();
 });
 
 test("handles gitlab 401 by restarting login", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) =>
-      url === "/api/me" ? json({ user: { id: 1, username: "alice", admin: false } }) : new Response("", { status: 401 }),
-    ),
-  );
-  render(
-    <MemoryRouter initialEntries={["/datasets/abc/label"]}>
-      <SignedIn>
-        <CallsGitLab />
-      </SignedIn>
-    </MemoryRouter>,
-  );
+  answer({ "/acme/api/me": alice, "/api/forges": [] });
+  signedIn("/datasets/abc/label", <CallsGitLab />);
   await screen.findByText("page");
   await waitFor(() => expect(startLogin).toHaveBeenCalled());
-  expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc/label");
-  expect(sessionStorage.getItem("pullabel.forge_token")).toBeNull();
+  expect(returnTo()).toBe("/datasets/abc/label");
+  expect(sessionStorage.getItem(TOKEN)).toBeNull();
 });
 
 function CallsGitLabTwice() {
@@ -91,19 +91,8 @@ function CallsGitLabTwice() {
 }
 
 test("parallel gitlab 401s start sign-in only once", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) =>
-      url === "/api/me" ? json({ user: { id: 1, username: "alice", admin: false } }) : new Response("", { status: 401 }),
-    ),
-  );
-  render(
-    <MemoryRouter initialEntries={["/x"]}>
-      <SignedIn>
-        <CallsGitLabTwice />
-      </SignedIn>
-    </MemoryRouter>,
-  );
+  answer({ "/acme/api/me": alice, "/api/forges": [] });
+  signedIn("/x", <CallsGitLabTwice />);
   await waitFor(() => expect(startLogin).toHaveBeenCalled());
   await new Promise((r) => setTimeout(r, 20));
   expect(startLogin).toHaveBeenCalledTimes(1);
@@ -117,100 +106,152 @@ function CallsPullabel() {
 }
 
 test("an expired Pullabel session mid-page restarts sign-in", async () => {
-  let meCalls = 0;
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => {
-      if (url === "/api/me" && meCalls++ === 0) return json({ user: { id: 1, username: "alice", admin: false } });
-      return json({ error: "unauthenticated" }, 401);
-    }),
-  );
-  render(
-    <MemoryRouter initialEntries={["/datasets/abc"]}>
-      <SignedIn>
-        <CallsPullabel />
-      </SignedIn>
-    </MemoryRouter>,
-  );
+  answer({ "/acme/api/me": alice, "/api/forges": [] });
+  signedIn("/datasets/abc", <CallsPullabel />);
   await screen.findByText("page");
   await waitFor(() => expect(startLogin).toHaveBeenCalled());
-  expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc");
+  expect(returnTo()).toBe("/datasets/abc");
 });
 
-test("sign out ends the session, revokes and forgets the GitLab token and lands on the home page", async () => {
-  sessionStorage.setItem("pullabel.forge_signed_in", "1");
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === "/api/me") return json({ user: { id: 1, username: "alice", admin: false } });
-    if (url === "/api/session" && init?.method === "DELETE") return new Response(null, { status: 204 });
-    return json([]);
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  render(
-    <MemoryRouter initialEntries={["/access"]}>
+test("sign out ends the session, revokes and forgets the GitLab token and lands on the sign-in page", async () => {
+  sessionStorage.setItem("pullabel.forge_signed_in.f1", "1");
+  const fetchMock = answer({ "/acme/api/me": alice }, () => json([]));
+  show(
+    "/access",
+    <>
       <App />
       <Where />
-    </MemoryRouter>,
+    </>,
   );
   await userEvent.setup().click(await screen.findByRole("button", { name: "Sign out" }));
-  await screen.findByRole("link", { name: "Run it yourself" });
-  // The router may commit the move to / a moment after the home page shows.
-  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/"));
-  expect(fetchMock).toHaveBeenCalledWith("/api/session", expect.objectContaining({ method: "DELETE" }));
+  // It waits for a click: on a GitLab that trusts Pullabel, starting sign-in
+  // would sign the person straight back in.
+  await screen.findByRole("button", { name: "Sign in with GitLab" });
+  expect(screen.getByTestId("where").textContent).toBe("/signin");
+  expect(fetchMock).toHaveBeenCalledWith("/acme/api/session", expect.objectContaining({ method: "DELETE" }));
   expect(fetchMock).toHaveBeenCalledWith("https://gitlab.example.com/oauth/revoke", expect.objectContaining({ method: "POST" }));
-  expect(sessionStorage.getItem("pullabel.forge_token")).toBeNull();
+  expect(sessionStorage.getItem(TOKEN)).toBeNull();
+  expect(startLogin).not.toHaveBeenCalled();
+});
+
+test("a request cut short by signing out doesn't sign you back in", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/acme/api/me") return json(alice);
+      if (url === "/acme/api/datasets") return unauthenticated();
+      // Still on its way when the session ends.
+      if (init?.method === "DELETE") await api.get("/api/datasets").catch(() => {});
+      return json([]);
+    }),
+  );
+  show("/access", <App />);
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Sign out" }));
+  await screen.findByRole("button", { name: "Sign in with GitLab" });
   expect(startLogin).not.toHaveBeenCalled();
 });
 
 test("a tab with a session but no GitLab token goes straight to sign-in", async () => {
-  sessionStorage.removeItem("pullabel.forge_token");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => json({ user: { id: 1, username: "alice", admin: false } })),
-  );
-  render(
-    <MemoryRouter initialEntries={["/datasets/abc"]}>
-      <SignedIn>
-        <p>page</p>
-      </SignedIn>
-    </MemoryRouter>,
-  );
+  sessionStorage.removeItem(TOKEN);
+  answer({ "/acme/api/me": alice, "/api/forges": [] });
+  signedIn("/datasets/abc");
   await waitFor(() => expect(startLogin).toHaveBeenCalled());
-  expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/datasets/abc");
+  expect(returnTo()).toBe("/datasets/abc");
   expect(screen.queryByText("page")).toBeNull();
 });
 
-test("the header says which forge you're signed in to and links to your access", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => (url === "/api/me" ? json({ user: { id: 1, username: "alice", admin: false } }) : json([]))),
-  );
-  render(
-    <MemoryRouter initialEntries={["/"]}>
-      <SignedIn>
-        <p>page</p>
-      </SignedIn>
-    </MemoryRouter>,
-  );
+test("the header says who you are, on which forge, and links to your access", async () => {
+  answer({ "/acme/api/me": alice, "/api/forges": [forge("acme", "Acme GitLab", "gitlab.example.com")] });
+  signedIn("/");
   const link = await screen.findByRole("link", { name: /alice/ });
   expect(link.getAttribute("href")).toBe("/access");
   expect(link.textContent).toContain("gitlab.example.com");
+  // Its name isn't a link: there's no other to go to.
+  expect(screen.getByText("Acme GitLab").closest("a")).toBeNull();
 });
 
-test("a signed-out visitor at / sees the home page instead of being sent to GitLab", async () => {
+test("with more than one forge, the header's forge leads to the list of them", async () => {
+  answer({
+    "/acme/api/me": alice,
+    "/api/forges": [forge("acme", "Acme GitLab", "gitlab.example.com"), forge("partners", "Partners", "gitlab.com")],
+  });
+  signedIn("/");
+  // The list, even for someone with a session here: / alone goes to a forge
+  // when there's one.
+  expect((await screen.findByRole("link", { name: "Acme GitLab" })).getAttribute("href")).toBe("/?choose");
+});
+
+test("the header manages without the list of forges", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => json({ error: "unauthenticated" }, 401)),
+    vi.fn(async (url: string) => (url === "/acme/api/me" ? json(alice) : new Response("database unavailable", { status: 503 }))),
   );
-  render(
-    <MemoryRouter initialEntries={["/"]}>
-      <SignedIn>
-        <p>page</p>
-      </SignedIn>
-    </MemoryRouter>,
+  signedIn("/");
+  expect((await screen.findByText("Acme GitLab")).closest("a")).toBeNull();
+  await screen.findByText("page");
+});
+
+// At the root, the page is no forge's.
+
+test("the root lists the forges, each with its host and a link to its address", async () => {
+  serveUnder("");
+  answer({ "/api/forges": [forge("internal", "Internal", "gitlab.acme.example:8443"), forge("partners", "Partners", "gitlab.com")] });
+  show("/", <App />);
+  const links = await screen.findAllByRole("link");
+  expect(links.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
+    ["/internal/", expect.stringMatching(/^Internal.*gitlab\.acme\.example:8443$/)],
+    ["/partners/", expect.stringMatching(/^Partners.*gitlab\.com$/)],
+  ]);
+});
+
+test("the root says what to do when there are no forges", async () => {
+  serveUnder("");
+  answer({ "/api/forges": [] });
+  show("/", <App />);
+  const text = await screen.findByText(/No forge is set up yet/);
+  expect(text.textContent).toBe("No forge is set up yet. Whoever runs this server can add one with: pullabel-annotate forge add");
+  expect(screen.queryByRole("list")).toBeNull();
+});
+
+test("the root says so when the forges can't be listed", async () => {
+  serveUnder("");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("database unavailable", { status: 503 })),
   );
-  // On a running instance, the only sign-in is the header's.
-  const button = await screen.findByRole("button", { name: "Sign in" });
-  expect(screen.queryByRole("button", { name: "Sign in with GitLab" })).toBeNull();
+  show("/", <App />);
+  await screen.findByText(/Couldn't load the forges/);
+  expect(screen.queryByText(/No forge is set up/)).toBeNull();
+});
+
+test.each([
+  ["/acme", "/acme/callback?code=1&state=2"],
+  ["/a-1", "/a-1/callback?code=1&state=2"],
+  // Nobody started signing in here, or the value isn't one the app writes:
+  // never an address from elsewhere.
+  [null, "/"],
+  ["", "/"],
+  ["//evil.example", "/"],
+  ["/acme/../api", "/"],
+  ["/acme\n//evil.example", "/"],
+  ["https://evil.example/acme", "/"],
+])("a sign-in that comes back to the root, started from %j, goes on to %s", async (from, to) => {
+  serveUnder("");
+  if (from !== null) sessionStorage.setItem("pullabel.signin_base", from);
+  const replace = vi.fn();
+  vi.stubGlobal("location", { ...window.location, replace });
+  const fetchMock = answer({});
+  show("/callback?code=1&state=2", <App />);
+  await waitFor(() => expect(replace).toHaveBeenCalled());
+  expect(replace.mock.calls[0]).toEqual([to]);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("the public website is the home page alone, and asks no server for anything", async () => {
+  serveUnder("");
+  vi.stubEnv("VITE_WEBSITE", "1");
+  const fetchMock = answer({});
+  show("/", <App />);
   expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
   // Which forges it works with.
   const forges = screen.getByRole("list", { name: "Forges" });
@@ -227,22 +268,8 @@ test("a signed-out visitor at / sees the home page instead of being sent to GitL
   expect(screen.getByRole("link", { name: "Run it yourself" }).getAttribute("href")).toBe("#self-host");
   expect(screen.getByRole("heading", { name: /Run it yourself/ })).toBeTruthy();
   expect(screen.getAllByText(/read-only/i).length).toBeGreaterThan(0);
-  expect(screen.queryByText("page")).toBeNull();
-  expect(startLogin).not.toHaveBeenCalled();
-  await userEvent.setup().click(button);
-  expect((startLogin.mock.calls[0] as unknown[])[1]).toBe("/");
-});
-
-test("without a Pullabel server behind it, the home page is a plain website with no sign-in", async () => {
-  config = null;
-  render(
-    <MemoryRouter initialEntries={["/"]}>
-      <SignedIn>
-        <p>page</p>
-      </SignedIn>
-    </MemoryRouter>,
-  );
-  await screen.findByRole("link", { name: "Run it yourself" });
+  // There's nothing here to sign in to.
   expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
-  expect(screen.queryByText(/Couldn't load Pullabel/)).toBeNull();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(fetchMock).not.toHaveBeenCalled();
 });

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset, type ItemRef } from "../api";
 import { getProject, getUser, listMembers, getMR, listMergedMRs, listMyGroups, listMyProjects, type MergedMR } from "../forge";
 import { SessionContext } from "../session";
+import { testConfig } from "../test-helpers";
 import DatasetEdit from "./DatasetEdit";
 
 // Finding MRs and adding them to a dataset, while creating it and while editing it.
@@ -86,7 +87,7 @@ function renderAt(path: string) {
     <SessionContext.Provider
       value={{
         user: { id: 1, username: "olivia", admin: false },
-        cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false },
+        cfg: testConfig(),
       }}
     >
       <MemoryRouter initialEntries={[path]}>

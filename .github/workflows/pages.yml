@@ -1,9 +1,9 @@
 name: website
 
-# Publishes the Pullabel home page to GitHub Pages. It's the regular web build:
-# with no Pullabel server behind it, the app shows its home page as a plain
-# website with no sign-in. One-time setup: Settings → Pages → Source: GitHub
-# Actions, and set the custom domain there once DNS points at GitHub.
+# Publishes the Pullabel home page to GitHub Pages: the web build with
+# VITE_WEBSITE set, which shows that page and nothing else. One-time setup:
+# Settings → Pages → Source: GitHub Actions, and set the custom domain there
+# once DNS points at GitHub.
 on:
   push:
     branches: [main]
@@ -34,6 +34,8 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
+        env:
+          VITE_WEBSITE: "1"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

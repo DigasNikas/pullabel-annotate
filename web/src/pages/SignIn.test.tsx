@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Config } from "../config";
+import { testConfig } from "../test-helpers";
 import SignIn from "./SignIn";
 
 let cfg: Config;
@@ -11,8 +12,8 @@ vi.mock("../config", () => ({ getConfig: async () => cfg }));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
-  cfg = { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "", token_login: true };
-  sessionStorage.setItem("pullabel.return_to", "/datasets/abc");
+  cfg = testConfig({ client_id: "", token_login: true });
+  sessionStorage.setItem("pullabel.return_to.f1", "/datasets/abc");
 });
 afterEach(() => {
   cleanup();
@@ -76,7 +77,7 @@ test("offers the OAuth button only when an OAuth app is configured", async () =>
 });
 
 test("on GitHub, sign-in shows a code to approve on GitHub, then signs in by itself", async () => {
-  cfg = { forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: false };
+  cfg = testConfig({ forge: "github", forge_url: "https://github.com", client_id: "Iv1.app" });
   let approved = false;
   vi.stubGlobal(
     "fetch",
@@ -104,11 +105,11 @@ test("on GitHub, sign-in shows a code to approve on GitHub, then signs in by its
   expect(screen.queryByLabelText("Personal access token")).toBeNull();
   approved = true;
   expect(await screen.findByText("landed", {}, { timeout: 4000 })).toBeTruthy();
-  expect(sessionStorage.getItem("pullabel.forge_token")).toBe("ghu_a");
+  expect(sessionStorage.getItem("pullabel.forge_token.f1")).toBe("ghu_a");
 });
 
 test("on GitHub with token sign-in, the token form asks for a fine-grained read-only token", async () => {
-  cfg = { forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "", token_login: true };
+  cfg = testConfig({ forge: "github", forge_url: "https://github.com", client_id: "", token_login: true });
   show();
   expect(await screen.findByPlaceholderText("github_pat_…")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Create a token on GitHub" }).getAttribute("href")).toBe(
@@ -125,13 +126,7 @@ test("on GitHub with token sign-in, the token form asks for a fine-grained read-
 });
 
 test("on Gitea, the token form asks for read scopes and links to Gitea's token page", async () => {
-  cfg = {
-    forge: "gitea",
-    forge_url: "https://gitea.example.com",
-    api_url: "https://gitea.example.com/api/v1",
-    client_id: "",
-    token_login: true,
-  };
+  cfg = testConfig({ forge: "gitea", forge_url: "https://gitea.example.com", client_id: "", token_login: true });
   show();
   await screen.findByLabelText("Personal access token");
   expect(screen.getByRole("link", { name: "Create a token on Gitea" }).getAttribute("href")).toBe(
@@ -141,7 +136,7 @@ test("on Gitea, the token form asks for read scopes and links to Gitea's token p
 });
 
 test("on Forgejo, a token that can write is explained, and no app sign-in is offered", async () => {
-  cfg = { forge: "forgejo", forge_url: "https://codeberg.org", api_url: "https://codeberg.org/api/v1", client_id: "", token_login: true };
+  cfg = testConfig({ forge: "forgejo", forge_url: "https://codeberg.org", client_id: "", token_login: true });
   show();
   await screen.findByLabelText("Personal access token");
   expect(screen.queryByRole("button", { name: /Sign in with Forgejo/ })).toBeNull();
@@ -159,7 +154,7 @@ test("on Forgejo, a token that can write is explained, and no app sign-in is off
 });
 
 test("on GitHub, an app without device flow says what to fix", async () => {
-  cfg = { forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "Iv1.app", token_login: false };
+  cfg = testConfig({ forge: "github", forge_url: "https://github.com", client_id: "Iv1.app" });
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => json({ error: "device_flow_disabled" }, 400)),

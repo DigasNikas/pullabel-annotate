@@ -39,7 +39,7 @@ func newServer(cfg config.Config, conn forge.Conn, st *store.ForgeStore, idp for
 	mux.HandleFunc("/api/", notFound)
 	mux.HandleFunc("/api", notFound) // or the mux redirects to /api/, without the slug
 	mux.Handle("/", page)
-	return securityHeaders(conn, originGuard(cfg, mux))
+	return securityHeaders(conn, originGuard(cfg, sameForge(conn.ID, mux)))
 }
 
 // routes registers the dataset and labeling endpoints (datasets.go, labeling.go, export.go).
@@ -95,6 +95,19 @@ func originGuard(cfg config.Config, next http.Handler) http.Handler {
 				httpx.WriteError(w, http.StatusForbidden, "this server only accepts requests from "+cfg.PublicURL+"; open the app there")
 				return
 			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// sameForge refuses requests that say they're for another forge: one that had
+// this address, and was removed while the page making them stayed open. That
+// page still has its tokens, and this server would pass them on to its own.
+func sameForge(id string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if page := r.Header.Get("Pullabel-Forge"); page != "" && page != id {
+			httpx.WriteError(w, http.StatusPreconditionFailed, "forge_changed")
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

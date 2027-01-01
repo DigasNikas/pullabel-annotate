@@ -1,13 +1,14 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { SessionContext } from "../session";
+import { testConfig } from "../test-helpers";
 import { Markdown } from "./Markdown";
 
 afterEach(cleanup);
 
 const cfg = (forge: "gitlab" | "github" | "gitea", forge_url: string) => ({
   user: { id: 1, username: "me", admin: false },
-  cfg: { forge, forge_url, client_id: "c", token_login: false },
+  cfg: testConfig({ forge, forge_url }),
 });
 
 function show(text: string, forge: "gitlab" | "github" | "gitea" = "github") {

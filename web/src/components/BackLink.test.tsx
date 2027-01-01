@@ -8,6 +8,7 @@ import DatasetEdit from "../pages/DatasetEdit";
 import Mine from "../pages/Mine";
 import Progress from "../pages/Progress";
 import { SessionContext } from "../session";
+import { testConfig } from "../test-helpers";
 
 // Every page below the datasets list has a back link above its title.
 
@@ -59,7 +60,7 @@ function renderAt(path: string) {
     <SessionContext.Provider
       value={{
         user: { id: 1, username: "olivia", admin: false },
-        cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false },
+        cfg: testConfig(),
       }}
     >
       <MemoryRouter initialEntries={[path]}>

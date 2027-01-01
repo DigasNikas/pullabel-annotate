@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { base } from "../base";
 import { getConfig } from "../config";
-import { completeLogin } from "../oauth";
+import { callbackAddress, completeLogin } from "../oauth";
 import { explainSignInError } from "../signinErrors";
+
+// CallbackAtRoot is where every forge sends people back to. The page there is
+// no forge's and may not connect to one, so it goes on to the same page under
+// the forge that sign-in started from.
+export function CallbackAtRoot() {
+  const { search } = useLocation();
+  useEffect(() => location.replace(callbackAddress(search)), [search]);
+  return <p className="muted">Finishing sign-in…</p>;
+}
 
 export default function Callback() {
   const navigate = useNavigate();
@@ -27,7 +37,7 @@ export default function Callback() {
     return (
       <main>
         <p className="error">{error}</p>
-        <a href="/">Try again</a>
+        <a href={`${base()}/`}>Try again</a>
       </main>
     );
   return <p className="muted">Finishing sign-in…</p>;

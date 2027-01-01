@@ -4,11 +4,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { api, type DatasetSummary } from "../api";
 import Datasets from "./Datasets";
 import { SessionContext } from "../session";
+import { serveUnder, testConfig } from "../test-helpers";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
 
 afterEach(() => {
   cleanup();
+  serveUnder("");
   vi.resetAllMocks();
 });
 
@@ -52,6 +54,12 @@ test("an admin who is also a rater can label and manage, and export once they've
   const locked = screen.getByText("Export");
   expect(locked.tagName).not.toBe("A");
   expect(locked.getAttribute("title")).toMatch(/labeled or skipped every/);
+});
+
+test("Export is at the forge's address", async () => {
+  serveUnder("/acme");
+  await show(row({ role: "owner", can_manage: true, can_export: true }));
+  expect(screen.getByRole("link", { name: "Export" }).getAttribute("href")).toBe("/acme/api/datasets/d1/export");
 });
 
 test("a manager who rates and has finished can export", async () => {
@@ -103,7 +111,7 @@ test("an owner who isn't listed as a rater manages but doesn't label", async () 
 
 const github = {
   user: { id: 1, username: "octo", admin: false },
-  cfg: { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "c", token_login: false },
+  cfg: testConfig({ forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com" }),
 };
 
 test("on GitHub, datasets count pull requests", async () => {

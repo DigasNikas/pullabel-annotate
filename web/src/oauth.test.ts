@@ -10,14 +10,16 @@ import {
   forgetForgeToken,
   startLogin,
 } from "./oauth";
+import { serveUnder, testConfig } from "./test-helpers";
 
-const cfg = { forge: "gitlab" as const, forge_url: "https://gitlab.example.com", client_id: "client-1", token_login: false };
+const cfg = testConfig({ client_id: "client-1" });
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
 beforeEach(() => {
+  serveUnder("");
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -39,10 +41,10 @@ describe("oauth", () => {
     expect(u.searchParams.get("response_type")).toBe("code");
     expect(u.searchParams.get("scope")).toBe("read_api");
     expect(u.searchParams.get("code_challenge_method")).toBe("S256");
-    const verifier = sessionStorage.getItem("pullabel.pkce_verifier")!;
+    const verifier = sessionStorage.getItem("pullabel.pkce_verifier.f1")!;
     expect(verifier).toHaveLength(64);
     expect(u.searchParams.get("code_challenge")).toBe(await challengeFor(verifier));
-    expect(u.searchParams.get("state")).toBe(sessionStorage.getItem("pullabel.oauth_state"));
+    expect(u.searchParams.get("state")).toBe(sessionStorage.getItem("pullabel.oauth_state.f1"));
   });
 
   test("completeLogin rejects mismatched state", async () => {
@@ -55,8 +57,8 @@ describe("oauth", () => {
 
   test("completeLogin exchanges code without client secret and opens a session", async () => {
     await startLogin(cfg, "/datasets/abc", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
-    const verifier = sessionStorage.getItem("pullabel.pkce_verifier");
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
+    const verifier = sessionStorage.getItem("pullabel.pkce_verifier.f1");
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "https://gitlab.example.com/oauth/token") return jsonResponse({ access_token: "glpat-x" });
       if (url === "/api/session") return jsonResponse({ user: { id: 1, username: "alice", admin: false } });
@@ -78,26 +80,26 @@ describe("oauth", () => {
     const [sessionURL, sessionInit] = fetchMock.mock.calls[1];
     expect(sessionURL).toBe("/api/session");
     expect(JSON.parse(String(sessionInit!.body))).toEqual({ access_token: "glpat-x" });
-    expect(sessionStorage.getItem("pullabel.pkce_verifier")).toBeNull();
-    expect(sessionStorage.getItem("pullabel.oauth_state")).toBeNull();
+    expect(sessionStorage.getItem("pullabel.pkce_verifier.f1")).toBeNull();
+    expect(sessionStorage.getItem("pullabel.oauth_state.f1")).toBeNull();
   });
 
   test("token stored only in sessionStorage", async () => {
     await startLogin(cfg, "/", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => (url.endsWith("/oauth/token") ? jsonResponse({ access_token: "glpat-x" }) : jsonResponse({ user: {} }))),
     );
     await completeLogin(cfg, `?code=c&state=${state}`);
-    expect(forgeToken()).toBe("glpat-x");
-    expect(sessionStorage.getItem("pullabel.forge_token")).toBe("glpat-x");
+    expect(forgeToken(cfg)).toBe("glpat-x");
+    expect(sessionStorage.getItem("pullabel.forge_token.f1")).toBe("glpat-x");
     expect(localStorage.length).toBe(0);
   });
 
   test("completeLogin keeps no token when the server refuses the session", async () => {
     await startLogin(cfg, "/", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -105,16 +107,19 @@ describe("oauth", () => {
       ),
     );
     await expect(completeLogin(cfg, `?code=c&state=${state}`)).rejects.toMatchObject({ code: "forge_unavailable" });
-    expect(forgeToken()).toBeNull();
+    expect(forgeToken(cfg)).toBeNull();
   });
 
   test("completeLogin turns GitLab's error into a fixed message", async () => {
     await startLogin(cfg, "/", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
     const declined = completeLogin(cfg, `?error=access_denied&error_description=nope&state=${state}`);
     await expect(declined).rejects.toThrow("GitLab sign-in failed: access was declined.");
     await startLogin(cfg, "/", () => {});
-    const other = completeLogin(cfg, `?error=server_error&error_description=nope&state=${sessionStorage.getItem("pullabel.oauth_state")}`);
+    const other = completeLogin(
+      cfg,
+      `?error=server_error&error_description=nope&state=${sessionStorage.getItem("pullabel.oauth_state.f1")}`,
+    );
     await expect(other).rejects.toThrow(/^GitLab sign-in failed\. Try again/);
     await expect(other).rejects.not.toThrow(/nope/);
   });
@@ -131,7 +136,7 @@ describe("oauth", () => {
   // long-lived credential with nothing to do.
   test("completeLogin keeps no refresh token on GitLab", async () => {
     await startLogin(cfg, "/", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -139,15 +144,79 @@ describe("oauth", () => {
       ),
     );
     await completeLogin(cfg, `?code=c&state=${state}`);
-    expect(forgeToken()).toBe("glo-x");
-    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBeNull();
+    expect(forgeToken(cfg)).toBe("glo-x");
+    expect(sessionStorage.getItem("pullabel.forge_refresh.f1")).toBeNull();
+  });
+});
+
+describe("under a forge's address", () => {
+  beforeEach(() => serveUnder("/acme"));
+
+  // One callback for every forge, so one app can serve several connections.
+  test("sign-in comes back to the root, which learns where it started", async () => {
+    let target = "";
+    await startLogin(cfg, "/datasets/abc", (url) => (target = url));
+    expect(new URL(target).searchParams.get("redirect_uri")).toBe(`${location.origin}/callback`);
+    expect(sessionStorage.getItem("pullabel.signin_base")).toBe("/acme");
+  });
+
+  test("the code is exchanged for the same address it was asked for, and the session opened at the forge's", async () => {
+    await startLogin(cfg, "/datasets/abc", () => {});
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => jsonResponse({ access_token: "glo-x" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
+    // Where to go next is a path in the app, which adds the forge's address.
+    expect(await completeLogin(cfg, `?code=c&state=${state}`)).toBe("/datasets/abc");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["https://gitlab.example.com/oauth/token", "/acme/api/session"]);
+    expect(new URLSearchParams(String(fetchMock.mock.calls[0][1].body)).get("redirect_uri")).toBe(`${location.origin}/callback`);
+    expect(sessionStorage.getItem("pullabel.signin_base")).toBeNull();
+  });
+
+  test("the sign-in page is the forge's own", async () => {
+    let target = "";
+    await startLogin({ ...cfg, token_login: true }, "/", (url) => (target = url));
+    expect(target).toBe("/acme/signin");
+  });
+});
+
+// A forge was removed, and another added with its slug.
+describe("when another forge has the address", () => {
+  const next = { ...cfg, id: "f2", forge_url: "https://gitlab.other.example" };
+
+  test("the token isn't used for it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ user: {} })),
+    );
+    await loginWithToken(cfg, "glpat-old");
+    expect(forgeToken(cfg)).toBe("glpat-old");
+    expect(forgeToken(next)).toBeNull();
+  });
+
+  test("nor the refresh token", async () => {
+    sessionStorage.setItem("pullabel.forge_refresh.f1", "r1");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await refreshForgeToken({ ...next, forge: "gitea" })).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // A tab open since before starts sign-in at the first forge and comes back
+  // to a page of the second: with the code, it could get a token for the first.
+  test("nor the code from signing in to the first", async () => {
+    await startLogin(cfg, "/", () => {});
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(completeLogin(next, `?code=c&state=${state}`)).rejects.toThrow(/state/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
 describe("sign-out", () => {
   async function signInWithGitLab() {
     await startLogin(cfg, "/", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => (url.endsWith("/oauth/token") ? jsonResponse({ access_token: "glo-x" }) : jsonResponse({ user: {} }))),
@@ -164,7 +233,7 @@ describe("sign-out", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://gitlab.example.com/oauth/revoke");
     expect(Object.fromEntries(new URLSearchParams(String(init.body)))).toEqual({ client_id: "client-1", token: "glo-x" });
-    expect(forgeToken()).toBeNull();
+    expect(forgeToken(cfg)).toBeNull();
   });
 
   test("forgets the token even when GitLab doesn't answer", async () => {
@@ -174,21 +243,22 @@ describe("sign-out", () => {
       vi.fn(async () => Promise.reject(new TypeError("offline"))),
     );
     await forgetForgeToken(cfg);
-    expect(forgeToken()).toBeNull();
+    expect(forgeToken(cfg)).toBeNull();
   });
 
   // A pasted token is the person's own, made and revoked by them.
   test("leaves a pasted personal token alone at the forge", async () => {
+    await signInWithGitLab(); // earlier, in the same tab
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => jsonResponse({ user: {} })),
     );
-    await loginWithToken("glpat-mine");
+    await loginWithToken(cfg, "glpat-mine");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     await forgetForgeToken(cfg);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(forgeToken()).toBeNull();
+    expect(forgeToken(cfg)).toBeNull();
   });
 });
 
@@ -199,21 +269,21 @@ describe("token sign-in", () => {
     let target = "";
     await startLogin(tokenCfg, "/datasets/abc", (url) => (target = url));
     expect(target).toBe("/signin");
-    expect(sessionStorage.getItem("pullabel.return_to")).toBe("/datasets/abc");
-    expect(sessionStorage.getItem("pullabel.pkce_verifier")).toBeNull();
+    expect(sessionStorage.getItem("pullabel.return_to.f1")).toBe("/datasets/abc");
+    expect(sessionStorage.getItem("pullabel.pkce_verifier.f1")).toBeNull();
   });
 
   test("loginWithToken opens a personal-token session and keeps the token for GitLab calls", async () => {
-    sessionStorage.setItem("pullabel.return_to", "/datasets/abc");
+    sessionStorage.setItem("pullabel.return_to.f1", "/datasets/abc");
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe("/api/session");
       expect(JSON.parse(String(init?.body))).toEqual({ access_token: "glpat-1", kind: "personal" });
       return jsonResponse({ user: { id: 1, username: "alice", admin: false } });
     });
     vi.stubGlobal("fetch", fetchMock);
-    expect(await loginWithToken(" glpat-1 ")).toBe("/datasets/abc");
-    expect(forgeToken()).toBe("glpat-1");
-    expect(sessionStorage.getItem("pullabel.return_to")).toBeNull();
+    expect(await loginWithToken(cfg, " glpat-1 ")).toBe("/datasets/abc");
+    expect(forgeToken(cfg)).toBe("glpat-1");
+    expect(sessionStorage.getItem("pullabel.return_to.f1")).toBeNull();
   });
 
   test("loginWithToken keeps nothing when the server refuses the token", async () => {
@@ -221,19 +291,13 @@ describe("token sign-in", () => {
       "fetch",
       vi.fn(async () => jsonResponse({ error: "token_scope" }, 403)),
     );
-    await expect(loginWithToken("glpat-api")).rejects.toMatchObject({ code: "token_scope" });
-    expect(forgeToken()).toBeNull();
+    await expect(loginWithToken(cfg, "glpat-api")).rejects.toMatchObject({ code: "token_scope" });
+    expect(forgeToken(cfg)).toBeNull();
   });
 });
 
 describe("oauth on GitHub", () => {
-  const gh = {
-    forge: "github" as const,
-    forge_url: "https://github.com",
-    api_url: "https://api.github.com",
-    client_id: "Iv1.app",
-    token_login: false,
-  };
+  const gh = testConfig({ forge: "github", forge_url: "https://github.com", client_id: "Iv1.app" });
   const code = {
     device_code: "dev123",
     user_code: "WDJB-MJHT",
@@ -246,11 +310,11 @@ describe("oauth on GitHub", () => {
     let target = "";
     await startLogin(gh, "/datasets/abc", (url) => (target = url));
     expect(target).toBe("/signin");
-    expect(sessionStorage.getItem("pullabel.return_to")).toBe("/datasets/abc");
+    expect(sessionStorage.getItem("pullabel.return_to.f1")).toBe("/datasets/abc");
   });
 
   test("device sign-in waits for approval, slows down when asked, then opens a session", async () => {
-    sessionStorage.setItem("pullabel.return_to", "/datasets/abc");
+    sessionStorage.setItem("pullabel.return_to.f1", "/datasets/abc");
     const answers = [
       jsonResponse({ status: "pending", interval: 0 }, 202),
       jsonResponse({ status: "pending", interval: 10 }, 202),
@@ -272,11 +336,11 @@ describe("oauth on GitHub", () => {
     const waits: number[] = [];
     const started = await startDeviceSignIn();
     expect(started.user_code).toBe("WDJB-MJHT");
-    const returnTo = await finishDeviceSignIn(started, { wait: async (ms) => void waits.push(ms) });
+    const returnTo = await finishDeviceSignIn(gh, started, { wait: async (ms) => void waits.push(ms) });
     expect(returnTo).toBe("/datasets/abc");
     expect(waits).toEqual([5000, 5000, 10000]);
-    expect(forgeToken()).toBe("ghu_a");
-    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("ghr_r");
+    expect(forgeToken(gh)).toBe("ghu_a");
+    expect(sessionStorage.getItem("pullabel.forge_refresh.f1")).toBe("ghr_r");
   });
 
   test("device sign-in says so when the code expired or was declined", async () => {
@@ -284,12 +348,12 @@ describe("oauth on GitHub", () => {
       "fetch",
       vi.fn(async () => jsonResponse({ error: "expired_token" }, 400)),
     );
-    await expect(finishDeviceSignIn(code, { wait: async () => {} })).rejects.toThrow(/code expired/);
+    await expect(finishDeviceSignIn(gh, code, { wait: async () => {} })).rejects.toThrow(/code expired/);
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => jsonResponse({ error: "access_denied" }, 400)),
     );
-    await expect(finishDeviceSignIn(code, { wait: async () => {} })).rejects.toThrow(/declined/);
+    await expect(finishDeviceSignIn(gh, code, { wait: async () => {} })).rejects.toThrow(/declined/);
   });
 
   test("device sign-in stops when cancelled", async () => {
@@ -298,7 +362,7 @@ describe("oauth on GitHub", () => {
       "fetch",
       vi.fn(async () => jsonResponse({ status: "pending", interval: 0 }, 202)),
     );
-    const p = finishDeviceSignIn(code, {
+    const p = finishDeviceSignIn(gh, code, {
       wait: async () => ctrl.abort(),
       signal: ctrl.signal,
     });
@@ -306,15 +370,15 @@ describe("oauth on GitHub", () => {
   });
 
   test("refreshForgeToken swaps in a new token, once for calls at the same time", async () => {
-    sessionStorage.setItem("pullabel.forge_token", "ghu_old");
-    sessionStorage.setItem("pullabel.forge_refresh", "ghr_r");
+    sessionStorage.setItem("pullabel.forge_token.f1", "ghu_old");
+    sessionStorage.setItem("pullabel.forge_refresh.f1", "ghr_r");
     const fetchMock = vi.fn(async () => jsonResponse({ access_token: "ghu_new", refresh_token: "ghr_s", expires_in: 28800 }));
     vi.stubGlobal("fetch", fetchMock);
     const [a, b] = await Promise.all([refreshForgeToken(gh), refreshForgeToken(gh)]);
     expect([a, b]).toEqual([true, true]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(forgeToken()).toBe("ghu_new");
-    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("ghr_s");
+    expect(forgeToken(gh)).toBe("ghu_new");
+    expect(sessionStorage.getItem("pullabel.forge_refresh.f1")).toBe("ghr_s");
   });
 
   test("refreshForgeToken without a refresh token says no", async () => {
@@ -323,13 +387,7 @@ describe("oauth on GitHub", () => {
 });
 
 describe("oauth on Gitea", () => {
-  const gt = {
-    forge: "gitea" as const,
-    forge_url: "https://gitea.example.com",
-    api_url: "https://gitea.example.com/api/v1",
-    client_id: "app-1",
-    token_login: false,
-  };
+  const gt = testConfig({ forge: "gitea", forge_url: "https://gitea.example.com", client_id: "app-1" });
 
   test("startLogin goes to Gitea's authorize page, asking only to read", async () => {
     let target = "";
@@ -342,7 +400,7 @@ describe("oauth on Gitea", () => {
 
   test("completeLogin exchanges the code at Gitea and keeps the refresh token", async () => {
     await startLogin(gt, "/", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
     const fetchMock = vi.fn(async (url: string) => {
       if (url === "https://gitea.example.com/login/oauth/access_token")
         return jsonResponse({ access_token: "eyJ.a.b", refresh_token: "r1" });
@@ -351,19 +409,22 @@ describe("oauth on Gitea", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     await completeLogin(gt, `?code=c&state=${state}`);
-    expect(forgeToken()).toBe("eyJ.a.b");
-    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("r1");
+    expect(forgeToken(gt)).toBe("eyJ.a.b");
+    expect(sessionStorage.getItem("pullabel.forge_refresh.f1")).toBe("r1");
+    // Signing out forgets both, and everything else signing in left behind.
+    await forgetForgeToken(gt);
+    expect(Object.keys(sessionStorage)).toEqual([]);
   });
 
   test("completeLogin names Gitea when sign-in failed", async () => {
     await startLogin(gt, "/", () => {});
-    const state = sessionStorage.getItem("pullabel.oauth_state");
+    const state = sessionStorage.getItem("pullabel.oauth_state.f1");
     await expect(completeLogin(gt, `?error=access_denied&state=${state}`)).rejects.toThrow(/^Gitea sign-in failed/);
   });
 
   test("refreshForgeToken renews the token at Gitea itself, without a client secret", async () => {
-    sessionStorage.setItem("pullabel.forge_token", "old");
-    sessionStorage.setItem("pullabel.forge_refresh", "r1");
+    sessionStorage.setItem("pullabel.forge_token.f1", "old");
+    sessionStorage.setItem("pullabel.forge_refresh.f1", "r1");
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe("https://gitea.example.com/login/oauth/access_token");
       expect(Object.fromEntries(new URLSearchParams(String(init?.body)))).toEqual({
@@ -375,13 +436,13 @@ describe("oauth on Gitea", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     expect(await refreshForgeToken(gt)).toBe(true);
-    expect(forgeToken()).toBe("new");
-    expect(sessionStorage.getItem("pullabel.forge_refresh")).toBe("r2");
+    expect(forgeToken(gt)).toBe("new");
+    expect(sessionStorage.getItem("pullabel.forge_refresh.f1")).toBe("r2");
   });
 
   // Only Gitea (at the forge) and GitHub (through the server) refresh.
   test("refreshForgeToken doesn't try on Forgejo or GitLab", async () => {
-    sessionStorage.setItem("pullabel.forge_refresh", "r1");
+    sessionStorage.setItem("pullabel.forge_refresh.f1", "r1");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     expect(await refreshForgeToken({ ...gt, forge: "forgejo" })).toBe(false);

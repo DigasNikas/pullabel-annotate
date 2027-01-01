@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type Member, type Part } from "../api";
+import { base } from "../base";
 import { BackLink } from "../components/BackLink";
 import { History } from "../components/History";
 import { KeyList } from "../components/KeyList";
@@ -147,14 +148,14 @@ export default function DatasetEdit() {
       const d = await api.send<Dataset>("PATCH", `/api/datasets/${dataset.id}`, details());
       if (d) setDataset(d);
     }
-    const base = `/api/datasets/${dataset.id}/keys`;
+    const keysPath = `/api/datasets/${dataset.id}/keys`;
     let left = editKeys;
     for (const k of editKeys) {
-      const path = `${base}/${encodeURIComponent(k.key)}`;
+      const path = `${keysPath}/${encodeURIComponent(k.key)}`;
       try {
         if (!k.saved) {
           if (k.deleted) continue;
-          await api.send("POST", base, { key: k.key });
+          await api.send("POST", keysPath, { key: k.key });
           if (k.retired) await api.send("PATCH", path, { retired: true });
         } else if (k.deleted) {
           await api.send("DELETE", path);
@@ -420,7 +421,7 @@ function DeleteDataset({ dataset }: { dataset: Dataset }) {
             It can't be undone.{" "}
             {dataset.can_export ? (
               <>
-                <a href={`/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to keep them.
+                <a href={`${base()}/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to keep them.
               </>
             ) : (
               <>Export the labels first if you want to keep them: you can once you've finished labeling it yourself.</>

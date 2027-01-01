@@ -112,9 +112,10 @@ func (rt *router) readyz(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok"))
 }
 
-// choose is the front page: the one forge there is, or the page to choose one.
+// choose is the front page: the one forge there is, or the page to choose one,
+// which /?choose always gives.
 func (rt *router) choose(w http.ResponseWriter, r *http.Request, l *forgeList) {
-	if len(l.conns) == 1 {
+	if len(l.conns) == 1 && !r.URL.Query().Has("choose") {
 		http.Redirect(w, r, "/"+l.conns[0].Slug+"/", http.StatusFound)
 		return
 	}

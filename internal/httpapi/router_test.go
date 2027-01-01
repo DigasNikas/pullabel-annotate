@@ -71,6 +71,10 @@ func TestRoot(t *testing.T) {
 	if res := get(newRouter(st, tokenIdP{}, builtUI), "/?next=https://evil.example"); res.Code != 302 || res.Header().Get("Location") != "/acme/" {
 		t.Errorf("/ with one forge: %d to %q, want /acme/", res.Code, res.Header().Get("Location"))
 	}
+	// The list, when it's asked for.
+	if res := get(newRouter(st, tokenIdP{}, builtUI), "/?choose"); !isPage(res, "") {
+		t.Errorf("/?choose with one forge: %d %s, want the page", res.Code, res.Body)
+	}
 
 	addForge(t, st, forge.Conn{Slug: "globex"})
 	h := newRouter(st, tokenIdP{}, builtUI)

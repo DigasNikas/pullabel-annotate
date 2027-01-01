@@ -13,15 +13,10 @@ import {
   searchUsers,
 } from "./github";
 import { ForgeUnauthorized, setUnauthorizedHandler } from "./types";
+import { testConfig } from "../test-helpers";
 
 vi.mock("../config", () => ({
-  getConfig: async () => ({
-    forge: "github",
-    forge_url: "https://github.com",
-    api_url: "https://api.github.com",
-    client_id: "c",
-    token_login: false,
-  }),
+  getConfig: async () => testConfig({ forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com" }),
 }));
 
 const json = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), { status: 200, ...init });
@@ -54,7 +49,7 @@ const pr = (n: number, merged_at: string | null, updated_at = merged_at ?? "2026
   base: { sha: `base${n}` },
 });
 
-beforeEach(() => sessionStorage.setItem("pullabel.forge_token", "ghu_tok"));
+beforeEach(() => sessionStorage.setItem("pullabel.forge_token.f1", "ghu_tok"));
 afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -200,7 +195,7 @@ test("GitHub groups are organizations and organization/team, and members come fr
 });
 
 test("GitHub: an expired token is refreshed once and the call tried again", async () => {
-  sessionStorage.setItem("pullabel.forge_refresh", "ghr_r");
+  sessionStorage.setItem("pullabel.forge_refresh.f1", "ghr_r");
   const seen: string[] = [];
   vi.stubGlobal(
     "fetch",

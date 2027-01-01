@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { listMyGroups, listMyProjects } from "../forge";
 import { SessionContext } from "../session";
+import { testConfig } from "../test-helpers";
 import Access from "./Access";
 
 vi.mock("../forge", async (orig) => ({
@@ -27,7 +28,7 @@ function show(admin = false) {
     <SessionContext.Provider
       value={{
         user: { id: 1, username: "alice", admin },
-        cfg: { forge: "gitlab", forge_url: "https://gitlab.example.com", client_id: "c", token_login: false },
+        cfg: testConfig(),
       }}
     >
       <MemoryRouter>

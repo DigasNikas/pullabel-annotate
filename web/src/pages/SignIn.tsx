@@ -32,7 +32,7 @@ export default function SignIn() {
     try {
       const code = await startDeviceSignIn();
       setDevice(code);
-      navigate(await finishDeviceSignIn(code, { signal: ctrl.signal }), { replace: true });
+      navigate(await finishDeviceSignIn(cfg!, code, { signal: ctrl.signal }), { replace: true });
     } catch (err) {
       if (ctrl.signal.aborted) return;
       setDevice(null);
@@ -55,7 +55,7 @@ export default function SignIn() {
     setBusy(true);
     setError(null);
     try {
-      navigate(await loginWithToken(token), { replace: true });
+      navigate(await loginWithToken(cfg!, token), { replace: true });
     } catch (err) {
       setError(explainSignInError(err, cfg?.forge));
       setToken("");
@@ -102,7 +102,7 @@ export default function SignIn() {
           <button
             type="button"
             className="primary wide"
-            onClick={() => (github ? signInWithDevice() : startOAuth(cfg, returnToAfterSignIn()))}
+            onClick={() => (github ? signInWithDevice() : startOAuth(cfg, returnToAfterSignIn(cfg)))}
           >
             Sign in with {t.name}
           </button>

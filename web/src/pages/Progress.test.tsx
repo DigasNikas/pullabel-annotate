@@ -6,6 +6,7 @@ import { api, type Dataset, type ProgressReport } from "../api";
 import { getMR, getUser, listMembers, type MergedMR } from "../forge";
 import Progress from "./Progress";
 import { SessionContext } from "../session";
+import { testConfig } from "../test-helpers";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
 vi.mock("../forge", async (orig) => ({
@@ -142,7 +143,7 @@ test("Progress shows labeling so far as bars", async () => {
 
 const github = {
   user: { id: 1, username: "octo", admin: false },
-  cfg: { forge: "github" as const, forge_url: "https://github.com", api_url: "https://api.github.com", client_id: "c", token_login: false },
+  cfg: testConfig({ forge: "github", forge_url: "https://github.com", api_url: "https://api.github.com" }),
 };
 
 test("on GitHub, Progress speaks of pull requests", async () => {

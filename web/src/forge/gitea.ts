@@ -44,10 +44,10 @@ async function gtFetch(path: string, params?: Record<string, string>): Promise<R
   const qs = params ? `?${new URLSearchParams(params)}` : "";
   const url = `${apiBase(cfg)}${path}${qs}`;
   const call = (token: string) => fetch(url, { headers: { Authorization: `token ${token}` } });
-  const token = forgeToken();
+  const token = forgeToken(cfg);
   if (!token) unauthorized();
   let res = await call(token);
-  if (res.status === 401 && (await refreshForgeToken(cfg))) res = await call(forgeToken()!);
+  if (res.status === 401 && (await refreshForgeToken(cfg))) res = await call(forgeToken(cfg)!);
   if (res.status === 401) unauthorized();
   if (!res.ok) throw new ForgeError(res.status);
   return res;

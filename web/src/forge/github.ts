@@ -3,7 +3,7 @@
 // token; nothing here is sent to the Pullabel server. GitHub's words map to
 // the shared ones: a repository is a project, a pull request an MR, and a
 // group is an organization or organization/team.
-import { getConfig } from "../config";
+import { getConfig, type Config } from "../config";
 import { forgeToken, refreshForgeToken } from "../oauth";
 import {
   ForgeError,
@@ -31,22 +31,21 @@ import {
 
 const PER_PAGE = 100;
 
-async function apiBase(): Promise<string> {
-  const cfg = await getConfig();
-  return cfg.api_url ?? (new URL(cfg.forge_url).host === "github.com" ? "https://api.github.com" : `${cfg.forge_url}/api/v3`);
-}
+const apiBase = (cfg: Config) =>
+  cfg.api_url ?? (new URL(cfg.forge_url).host === "github.com" ? "https://api.github.com" : `${cfg.forge_url}/api/v3`);
 
 // GitHub App tokens expire after eight hours; an expired one is refreshed
 // once, and the call tried again, before the user is sent back to sign in.
 async function ghFetch(path: string, params?: Record<string, string>, accept = "application/vnd.github+json"): Promise<Response> {
+  const cfg = await getConfig();
   const qs = params ? `?${new URLSearchParams(params)}` : "";
-  const url = `${await apiBase()}${path}${qs}`;
+  const url = `${apiBase(cfg)}${path}${qs}`;
   const call = (token: string) =>
     fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: accept, "X-GitHub-Api-Version": "2022-11-28" } });
-  const token = forgeToken();
+  const token = forgeToken(cfg);
   if (!token) unauthorized();
   let res = await call(token);
-  if (res.status === 401 && (await refreshForgeToken(await getConfig()))) res = await call(forgeToken()!);
+  if (res.status === 401 && (await refreshForgeToken(cfg))) res = await call(forgeToken(cfg)!);
   if (res.status === 401) unauthorized();
   if (!res.ok) throw new ForgeError(res.status);
   return res;

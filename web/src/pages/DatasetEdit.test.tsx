@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset } from "../api";
 import { getProject, getUser, ForgeError, listMembers, listMyGroups, listMyProjects } from "../forge";
 import { SessionContext } from "../session";
+import { serveUnder, testConfig } from "../test-helpers";
 import DatasetEdit from "./DatasetEdit";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
@@ -49,12 +50,7 @@ function renderAt(path: string, forge: "gitlab" | "github" = "gitlab") {
     <SessionContext.Provider
       value={{
         user: { id: 1, username: "olivia", admin: false },
-        cfg: {
-          forge,
-          forge_url: forge === "github" ? "https://github.com" : "https://gitlab.example.com",
-          client_id: "c",
-          token_login: false,
-        },
+        cfg: testConfig({ forge, forge_url: forge === "github" ? "https://github.com" : "https://gitlab.example.com" }),
       }}
     >
       <MemoryRouter initialEntries={[path]}>
@@ -337,10 +333,12 @@ test("DatasetEdit deletes a dataset once its name is typed back", async () => {
   };
   vi.mocked(api.get).mockResolvedValue(d);
   vi.mocked(api.send).mockResolvedValue(undefined);
+  serveUnder("/acme");
   renderAt("/datasets/d1/edit");
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Delete dataset…" }));
   expect(screen.getByText(/12 MRs and every answer/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Export the labels" }).getAttribute("href")).toBe("/acme/api/datasets/d1/export");
   const confirm = screen.getByRole("button", { name: "Delete risk for good" }) as HTMLButtonElement;
   const field = screen.getByLabelText(/Type risk to confirm/);
   await user.type(field, "Risk");

@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 )
 
@@ -100,5 +102,44 @@ func TestForgeDeviceSignInRefused(t *testing.T) {
 	code, body, _ := post(t, ts.URL+"/api/forge/device", `{}`)
 	if code != 400 || !strings.Contains(body, `"device_flow_disabled"`) {
 		t.Fatalf("start: %d %s", code, body)
+	}
+}
+
+// A page left open while its forge was removed, and another got its address,
+// still has the first one's tokens. Its requests say which forge they're for,
+// so this server doesn't pass the tokens on to the second.
+func TestTokensForTheForgeBefore(t *testing.T) {
+	var asked atomic.Int32
+	gh := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		http.NotFound(w, r)
+	}))
+	st := openStore(t)
+	conn, _ := addForge(t, st, forge.Conn{Slug: "acme", Kind: "github", URL: gh.URL, ClientID: "Iv1.app"})
+	h := NewRouter(config.Config{PublicURL: origin}, st, nil, RouterOptions{})
+	for path, body := range map[string]string{
+		"/api/session":            `{"access_token":"ghu_a"}`,
+		"/api/forge/device":       `{}`,
+		"/api/forge/device/token": `{"device_code":"dev123"}`,
+		"/api/forge/refresh":      `{"refresh_token":"ghr_r"}`,
+	} {
+		for _, c := range []struct {
+			page    string // the forge the request says it's for
+			refused bool
+		}{{"", false}, {conn.ID, false}, {"the-one-before", true}} {
+			asked.Store(0)
+			req := httptest.NewRequest("POST", "/acme"+path, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", origin)
+			if c.page != "" {
+				req.Header.Set("Pullabel-Forge", c.page)
+			}
+			res := httptest.NewRecorder()
+			h.ServeHTTP(res, req)
+			refused := res.Code == 412 && strings.Contains(res.Body.String(), `"forge_changed"`)
+			if refused != c.refused || (asked.Load() == 0) != c.refused {
+				t.Errorf("%s from a page for %q: %d %s, and GitHub was asked %d times", path, c.page, res.Code, res.Body, asked.Load())
+			}
+		}
 	}
 }

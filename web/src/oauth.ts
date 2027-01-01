@@ -8,9 +8,13 @@
 // sessionStorage only and is handed to the Pullabel server once, so it can
 // look up who you are.
 import { api, ApiError } from "./api";
+import { base } from "./base";
 import type { Config } from "./config";
 import { terms } from "./terms";
 
+// What signing in leaves in the tab. Each is kept under the forge's ID, so that
+// nothing of one forge's is ever sent to another: not when both are open in the
+// same tab, nor when one is removed and the other gets its address.
 const VERIFIER = "pullabel.pkce_verifier";
 const STATE = "pullabel.oauth_state";
 const RETURN_TO = "pullabel.return_to";
@@ -19,7 +23,22 @@ const REFRESH = "pullabel.forge_refresh";
 // Set when the token came from the forge's sign-in, not pasted by the person.
 const SIGNED_IN = "pullabel.forge_signed_in";
 
+const load = (cfg: Config, name: string) => sessionStorage.getItem(`${name}.${cfg.id}`);
+const save = (cfg: Config, name: string, value: string) => sessionStorage.setItem(`${name}.${cfg.id}`, value);
+const forget = (cfg: Config, ...names: string[]) => names.forEach((name) => sessionStorage.removeItem(`${name}.${cfg.id}`));
+
+// Every forge sends people back to the same page, at the root, so one sign-in
+// app can serve several connections. SIGNIN_BASE tells that page which forge
+// the sign-in started from.
 const redirectURI = () => `${location.origin}/callback`;
+const SIGNIN_BASE = "pullabel.signin_base";
+
+// callbackAddress is where the page at the root goes on to: the same one under
+// the forge that sign-in started from, or the start if that isn't known.
+export function callbackAddress(search: string): string {
+  const from = sessionStorage.getItem(SIGNIN_BASE) ?? "";
+  return /^\/[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/.test(from) ? `${from}/callback${search}` : "/";
+}
 
 // Where each forge's OAuth endpoints are, and the scopes that only read.
 const oauthOf = (cfg: Config) =>
@@ -57,8 +76,8 @@ export async function startLogin(
   redirect: (url: string) => void = (url) => location.assign(url),
 ): Promise<void> {
   if (cfg.token_login || cfg.forge === "github" || cfg.forge === "forgejo") {
-    sessionStorage.setItem(RETURN_TO, returnTo);
-    redirect("/signin");
+    save(cfg, RETURN_TO, returnTo);
+    redirect(`${base()}/signin`);
     return;
   }
   await startOAuth(cfg, returnTo, redirect);
@@ -71,9 +90,10 @@ export async function startOAuth(
 ): Promise<void> {
   const verifier = randomString(64);
   const state = randomString(32);
-  sessionStorage.setItem(VERIFIER, verifier);
-  sessionStorage.setItem(STATE, state);
-  sessionStorage.setItem(RETURN_TO, returnTo);
+  save(cfg, VERIFIER, verifier);
+  save(cfg, STATE, state);
+  save(cfg, RETURN_TO, returnTo);
+  sessionStorage.setItem(SIGNIN_BASE, base());
   const params = new URLSearchParams({
     client_id: cfg.client_id,
     redirect_uri: redirectURI(),
@@ -95,8 +115,8 @@ export async function completeLogin(cfg: Config, search: string): Promise<string
   const name = terms(cfg.forge).name;
   // State first: anyone can link here with an error, and its text would show
   // on Pullabel's page. The forge's own wording isn't shown either.
-  const verifier = sessionStorage.getItem(VERIFIER);
-  const state = sessionStorage.getItem(STATE);
+  const verifier = load(cfg, VERIFIER);
+  const state = load(cfg, STATE);
   if (!verifier || !state || q.get("state") !== state) throw new Error("Sign-in state mismatch. Please try again.");
   if (q.get("error"))
     throw new Error(
@@ -119,20 +139,20 @@ export async function completeLogin(cfg: Config, search: string): Promise<string
   if (!res.ok) throw new Error(`${name} token exchange failed (${res.status})`);
   // Only Gitea tokens are refreshed (GitLab sends people back to sign in),
   // so elsewhere a refresh token would be a credential with nothing to do.
-  await keep((await res.json()) as Tokens, cfg.forge === "gitea");
+  await keep(cfg, (await res.json()) as Tokens, cfg.forge === "gitea");
 
-  const returnTo = sessionStorage.getItem(RETURN_TO) || "/";
-  for (const k of [VERIFIER, STATE, RETURN_TO]) sessionStorage.removeItem(k);
-  return returnTo;
+  forget(cfg, VERIFIER, STATE);
+  sessionStorage.removeItem(SIGNIN_BASE);
+  return takeReturnTo(cfg);
 }
 
 // keep opens a session with a forge token, and keeps the token (and, where
 // it's used, the refresh token) only once the server has accepted it.
-async function keep(tokens: Tokens, refreshable: boolean): Promise<void> {
+async function keep(cfg: Config, tokens: Tokens, refreshable: boolean): Promise<void> {
   await api.send("POST", "/api/session", { access_token: tokens.access_token });
-  sessionStorage.setItem(TOKEN, tokens.access_token);
-  sessionStorage.setItem(SIGNED_IN, "1");
-  if (refreshable && tokens.refresh_token) sessionStorage.setItem(REFRESH, tokens.refresh_token);
+  save(cfg, TOKEN, tokens.access_token);
+  save(cfg, SIGNED_IN, "1");
+  if (refreshable && tokens.refresh_token) save(cfg, REFRESH, tokens.refresh_token);
 }
 
 export type DeviceCode = { device_code: string; user_code: string; verification_uri: string; expires_in: number; interval: number };
@@ -148,6 +168,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // finishDeviceSignIn checks every few seconds whether the user approved the
 // code, as GitHub asks, then opens a session and returns where to go next.
 export async function finishDeviceSignIn(
+  cfg: Config,
   code: DeviceCode,
   opts: { wait?: (ms: number) => Promise<void>; signal?: AbortSignal } = {},
 ): Promise<string> {
@@ -171,40 +192,38 @@ export async function finishDeviceSignIn(
       if (answer.interval) interval = answer.interval;
       continue;
     }
-    await keep(answer, true);
-    return takeReturnTo();
+    await keep(cfg, answer, true);
+    return takeReturnTo(cfg);
   }
 }
 
 // loginWithToken opens a session with a pasted personal access token and
 // returns where to go next. The token is kept only if the server accepts it.
-export async function loginWithToken(raw: string): Promise<string> {
+export async function loginWithToken(cfg: Config, raw: string): Promise<string> {
   const token = raw.trim();
   await api.send("POST", "/api/session", { access_token: token, kind: "personal" });
-  sessionStorage.removeItem(SIGNED_IN);
-  sessionStorage.setItem(TOKEN, token);
-  return takeReturnTo();
+  forget(cfg, SIGNED_IN);
+  save(cfg, TOKEN, token);
+  return takeReturnTo(cfg);
 }
 
 // returnToAfterSignIn is where sign-in will go back to, without clearing it.
-export function returnToAfterSignIn(): string {
-  return sessionStorage.getItem(RETURN_TO) || "/";
+export function returnToAfterSignIn(cfg: Config): string {
+  return load(cfg, RETURN_TO) || "/";
 }
 
-function takeReturnTo(): string {
-  const to = returnToAfterSignIn();
-  sessionStorage.removeItem(RETURN_TO);
+function takeReturnTo(cfg: Config): string {
+  const to = returnToAfterSignIn(cfg);
+  forget(cfg, RETURN_TO);
   return to;
 }
 
-export function forgeToken(): string | null {
-  return sessionStorage.getItem(TOKEN);
+export function forgeToken(cfg: Config): string | null {
+  return load(cfg, TOKEN);
 }
 
-export function clearForgeToken(): void {
-  sessionStorage.removeItem(TOKEN);
-  sessionStorage.removeItem(REFRESH);
-  sessionStorage.removeItem(SIGNED_IN);
+export function clearForgeToken(cfg: Config): void {
+  forget(cfg, TOKEN, REFRESH, SIGNED_IN);
 }
 
 // forgetForgeToken is sign-out's end of the token: on GitLab, a token from
@@ -212,9 +231,9 @@ export function clearForgeToken(): void {
 // too. That's best effort and quick; the token is forgotten either way.
 // GitHub needs the app's client secret to revoke, which Pullabel doesn't
 // have, Gitea has no revoke endpoint, and a pasted token is the person's own.
-export async function forgetForgeToken(cfg: Config | null): Promise<void> {
-  const token = sessionStorage.getItem(TOKEN);
-  if (cfg?.forge === "gitlab" && token && sessionStorage.getItem(SIGNED_IN)) {
+export async function forgetForgeToken(cfg: Config): Promise<void> {
+  const token = forgeToken(cfg);
+  if (cfg.forge === "gitlab" && token && load(cfg, SIGNED_IN)) {
     await fetch(`${cfg.forge_url}/oauth/revoke`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -222,7 +241,7 @@ export async function forgetForgeToken(cfg: Config | null): Promise<void> {
       signal: AbortSignal.timeout(3000),
     }).catch(() => {});
   }
-  clearForgeToken();
+  clearForgeToken(cfg);
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -234,18 +253,18 @@ let refreshing: Promise<boolean> | null = null;
 export function refreshForgeToken(cfg: Config): Promise<boolean> {
   if (cfg.forge !== "gitea" && cfg.forge !== "github") return Promise.resolve(false);
   refreshing ??= (async () => {
-    const refresh = sessionStorage.getItem(REFRESH);
+    const refresh = load(cfg, REFRESH);
     if (!refresh) return false;
     try {
       const t =
         cfg.forge === "gitea"
           ? await refreshAtForge(cfg, refresh)
           : await api.send<Tokens>("POST", "/api/forge/refresh", { refresh_token: refresh });
-      sessionStorage.setItem(TOKEN, t.access_token);
-      if (t.refresh_token) sessionStorage.setItem(REFRESH, t.refresh_token);
+      save(cfg, TOKEN, t.access_token);
+      if (t.refresh_token) save(cfg, REFRESH, t.refresh_token);
       return true;
     } catch {
-      sessionStorage.removeItem(REFRESH);
+      forget(cfg, REFRESH);
       return false;
     }
   })().finally(() => (refreshing = null));
