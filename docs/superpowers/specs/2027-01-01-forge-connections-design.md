@@ -190,7 +190,7 @@ Left over from earlier versions, with nobody to serve: the `/datasets/:id/add` r
 
 ## Order of work
 
-Each step leaves `main` working. They go out together as 0.7.0.
+Each step leaves `main` working. 0.7.0 has the first one; the others follow in later releases.
 
 1. The new schema, the scoped store, row-level security, slugs and sign-in per forge, and the `forge` commands. Forge settings leave the configuration and `init`. `/` lists the forges. Forges are managed by command only.
 2. `ADMIN_PASSWORD` (also in `init`) and `/admin`.
