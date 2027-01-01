@@ -39,6 +39,15 @@ until [ "$(front)" = "302 $at/acme/" ] || [ "$i" -ge 15 ]; do
 done
 check "/ leads to the one forge" "302 $at/acme/" "$(front)"
 check "web app embedded" "<title>Pullabel Annotate" "$(curl -s "$at/acme/" | grep -o '<title>[^<]*')"
+# The page names its script and styles, which browsers keep. Its policy allows
+# no fonts inside the styles. The public website's own files aren't here.
+built() { curl -s "$at/acme/" | sed -n "s/.*<$1[^>]* $2=\"\(\/assets\/[^\"]*\)\".*/\1/p" | head -1; }
+cached() { curl -sI "$at$1" | tr -d '\r' | sed -n 's/^cache-control: //Ip'; }
+status() { curl -s -o /dev/null -w '%{http_code}' "$at$1"; }
+check "browsers keep the script" "public, max-age=31536000, immutable" "$(cached "$(built script src)")"
+check "and ask for the page each time" no-cache "$(cached /acme/)"
+check "fonts are files" "1 0" "$(curl -s "$at$(built link href)" | grep -c '\.woff2') $(curl -s "$at$(built link href)" | grep -c 'data:font')"
+check "no website in it" "404 404" "$(status /home/label-dark.png) $(status /llms.txt)"
 check config '"client_id":"dummy"' "$(curl -s "$at/acme/api/config" | grep -o '"client_id":"[^"]*"')"
 check "sqlite in /data by default" 1 "$(docker logs "$id" 2>&1 | grep -c 'path=/data/pullabel.db')"
 check "healthcheck command" 0 "$(docker exec "$id" /pullabel-annotate healthcheck >/dev/null 2>&1; echo $?)"

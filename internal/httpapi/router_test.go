@@ -22,12 +22,12 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 )
 
-// builtUI is a small web app, with a folder called home like the real one's.
+// builtUI is a small web app, with a folder that a forge can have the name of.
 var builtUI = fstest.MapFS{
-	"index.html":          {Data: []byte(`<!doctype html><meta name="pullabel-base" content="" /><title>Pullabel</title>`)},
-	"assets/app.js":       {Data: []byte("console.log(1)")},
-	"favicon.svg":         {Data: []byte("<svg/>")},
-	"home/label-dark.png": {Data: []byte("png")},
+	"index.html":      {Data: []byte(`<!doctype html><meta name="pullabel-base" content="" /><title>Pullabel</title>`)},
+	"assets/app.js":   {Data: []byte("console.log(1)")},
+	"favicon.svg":     {Data: []byte("<svg/>")},
+	"images/dark.png": {Data: []byte("png")},
 }
 
 // get asks h for a path as it's written, which a client would clean up first.
@@ -159,7 +159,7 @@ func TestFiles(t *testing.T) {
 	}
 	// Files are at the root only, and folders aren't listed.
 	for _, path := range []string{
-		"/assets/missing.js", "/assets", "/assets/", "/home/", "/acme/assets/app.js", "/acme/favicon.svg",
+		"/assets/missing.js", "/assets", "/assets/", "/images/", "/acme/assets/app.js", "/acme/favicon.svg",
 		"/nope", "/nope/", "/nope/datasets/x", "/datasets/x", "/api", "/api/", "/api/config", "/api/me", "/admin",
 	} {
 		if res := get(h, path); !notFound(res) {
@@ -184,22 +184,22 @@ func TestFiles(t *testing.T) {
 	}
 }
 
-// The web app has a folder called home, and a forge may be called that too.
+// A folder among the web app's files doesn't get in the way of a forge.
 func TestForgeComesBeforeFiles(t *testing.T) {
 	st := openStore(t)
-	conn, _ := addForge(t, st, forge.Conn{Slug: "home"})
+	conn, _ := addForge(t, st, forge.Conn{Slug: "images"})
 	h := newRouter(st, tokenIdP{}, builtUI)
-	if res := get(h, "/home"); res.Code != 302 || res.Header().Get("Location") != "/home/" {
-		t.Errorf("/home: %d to %q, want /home/", res.Code, res.Header().Get("Location"))
+	if res := get(h, "/images"); res.Code != 302 || res.Header().Get("Location") != "/images/" {
+		t.Errorf("/images: %d to %q, want /images/", res.Code, res.Header().Get("Location"))
 	}
-	if res := get(h, "/home/"); !isPage(res, "/home") {
-		t.Errorf("/home/: %d %s, want the forge's page", res.Code, res.Body)
+	if res := get(h, "/images/"); !isPage(res, "/images") {
+		t.Errorf("/images/: %d %s, want the forge's page", res.Code, res.Body)
 	}
-	if res := get(h, "/home/api/config"); res.Code != 200 || !strings.Contains(res.Body.String(), conn.ID) {
-		t.Errorf("/home/api/config: %d %s", res.Code, res.Body)
+	if res := get(h, "/images/api/config"); res.Code != 200 || !strings.Contains(res.Body.String(), conn.ID) {
+		t.Errorf("/images/api/config: %d %s", res.Code, res.Body)
 	}
-	if res := get(h, "/home/label-dark.png"); !notFound(res) {
-		t.Errorf("/home/label-dark.png: %d, want 404: that address is the forge's", res.Code)
+	if res := get(h, "/images/dark.png"); !notFound(res) {
+		t.Errorf("/images/dark.png: %d, want 404: that address is the forge's", res.Code)
 	}
 }
 

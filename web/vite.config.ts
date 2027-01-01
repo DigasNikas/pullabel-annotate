@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -15,9 +15,20 @@ const keepPlaceholder: Plugin = {
   },
 };
 
+// What's in public/ for the website alone: its screenshots, and its summary for
+// language models. An install doesn't serve it.
+const leaveOutWebsite: Plugin = {
+  name: "leave-out-website",
+  writeBundle() {
+    for (const name of ["home", "llms.txt"]) rmSync(resolve(outDir, name), { recursive: true });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), keepPlaceholder],
-  build: { outDir, emptyOutDir: true },
+  plugins: [react(), keepPlaceholder, !process.env.VITE_WEBSITE && leaveOutWebsite],
+  // Small files stay files too: the server's policy for pages has no room for
+  // a font inside the styles.
+  build: { outDir, emptyOutDir: true, assetsInlineLimit: 0 },
   test: {
     environment: "jsdom",
     restoreMocks: true,

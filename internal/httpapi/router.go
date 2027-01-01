@@ -148,9 +148,9 @@ func (rt *router) listForges(w http.ResponseWriter, _ *http.Request, l *forgeLis
 }
 
 // forgeOrFile serves /<slug>/… from that forge, and the web app's files. The
-// forge comes first: there's a folder called home among the files, and a forge
-// may be called that too. The slug is looked up as it's written in the
-// address, so an encoded slash doesn't end it.
+// forge comes first, should there be a folder of that name among the files. The
+// slug is looked up as it's written in the address, so an encoded slash doesn't
+// end it.
 func (rt *router) forgeOrFile(w http.ResponseWriter, r *http.Request, l *forgeList) {
 	slug, _, slash := strings.Cut(r.URL.EscapedPath()[1:], "/")
 	if h, ok := l.handlers[slug]; ok {
