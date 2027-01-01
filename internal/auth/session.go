@@ -114,7 +114,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{ // nosemgrep: cookie-missing-secure
 		Name:     CookieName,
 		Value:    sess.ID,
-		Path:     "/",
+		Path:     a.cookiePath(),
 		Expires:  sess.ExpiresAt,
 		HttpOnly: true,
 		Secure:   a.cfg.SecureCookies(),
@@ -122,6 +122,10 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	})
 	httpx.WriteJSON(w, http.StatusOK, map[string]User{"user": userOf(sess)})
 }
+
+// cookiePath is the forge's address, so that browsers send its session there
+// and not to the other forges.
+func (a *Auth) cookiePath() string { return "/" + a.conn.Slug }
 
 // isAdmin matches the connection's admins: id:N against the forge user ID,
 // anything else against the username. A username can be renamed or freed and
@@ -158,7 +162,7 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{ // nosemgrep: cookie-missing-secure
 		Name:     CookieName,
 		Value:    "",
-		Path:     "/",
+		Path:     a.cookiePath(),
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   a.cfg.SecureCookies(),

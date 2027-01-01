@@ -249,7 +249,6 @@ func TestForgesShareNothing(t *testing.T) {
 				t.Errorf("ended %d, %v, want its own one", n, err)
 			}
 		},
-		"Ping": func(t *testing.T, a *ForgeStore, _, _ Dataset, _ string) { must(t, a.Ping(ctx)) },
 	}
 
 	methods := reflect.TypeFor[*ForgeStore]()

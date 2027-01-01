@@ -14,7 +14,7 @@ import (
 // ID is involved, no secret. Codes and tokens go straight back to the
 // browser and aren't stored or logged; the browser then opens a session with
 // POST /api/session, as on GitLab.
-func (s *server) forgeSignInRoutes(mux *http.ServeMux) {
+func (s *server) forgeSignInRoutes(mux *routeMux) {
 	if s.conn.Kind != "github" || s.conn.ClientID == "" {
 		return
 	}

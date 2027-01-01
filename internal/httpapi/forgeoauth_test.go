@@ -7,15 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 )
 
 func githubServer(t *testing.T, forgeURL string) *httptest.Server {
 	t.Helper()
-	conn, st := addForge(t, openStore(t), forge.Conn{Kind: "github", URL: forgeURL, ClientID: "Iv1.app"})
-	ts := httptest.NewServer(NewServer(config.Config{PublicURL: origin}, conn, st, tokenIdP{}, nil))
-	t.Cleanup(ts.Close)
+	st := openStore(t)
+	addForge(t, st, forge.Conn{Kind: "github", URL: forgeURL, ClientID: "Iv1.app"})
+	ts := serve(t, newRouter(st, tokenIdP{}, nil))
+	ts.URL += "/test"
 	return ts
 }
 

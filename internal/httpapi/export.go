@@ -34,7 +34,7 @@ type exportRow struct {
 	SampledBy string  `json:"sampled_by"`
 }
 
-func (s *server) exportRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
+func (s *server) exportRoutes(mux *routeMux, req func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/datasets/{id}/export", req(http.HandlerFunc(s.export)))
 }
 

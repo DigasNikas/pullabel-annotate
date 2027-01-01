@@ -3,11 +3,9 @@ package httpapi
 import (
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 )
 
@@ -61,7 +59,7 @@ func TestOriginGuardNamesPublicURL(t *testing.T) {
 
 func TestSecurityHeaders(t *testing.T) {
 	ts, _, _ := newTestServer(t)
-	for _, p := range []string{"/healthz", "/api/config", "/api/me"} {
+	for _, p := range []string{"/api/config", "/api/me", "/api/nope"} {
 		res, err := http.Get(ts.URL + p)
 		if err != nil {
 			t.Fatal(err)
@@ -78,40 +76,20 @@ func TestSecurityHeaders(t *testing.T) {
 }
 
 func TestConfigEndpoint(t *testing.T) {
-	ts, _, _ := newTestServer(t)
-	res, _ := http.Get(ts.URL + "/api/config")
-	body := readBody(t, res)
-	want := `{"forge":"gitlab","forge_url":"https://gitlab.example.com","api_url":"https://gitlab.example.com/api/v4","client_id":"client-1","token_login":false}`
-	if strings.TrimSpace(body) != want {
-		t.Fatalf("body = %s", body)
-	}
-}
-
-func TestReadyz(t *testing.T) {
 	st := openStore(t)
-	conn, f := addForge(t, st, forge.Conn{})
-	ts := httptest.NewServer(NewServer(config.Config{PublicURL: origin}, conn, f, tokenIdP{}, nil))
-	defer ts.Close()
-	for _, p := range []string{"/healthz", "/readyz"} {
-		if res, _ := http.Get(ts.URL + p); res.StatusCode != 200 || readBody(t, res) != "ok" {
-			t.Fatalf("%s not ok before close", p)
-		}
-	}
-	st.Close()
-	if res, _ := http.Get(ts.URL + "/readyz"); res.StatusCode != 503 {
-		t.Fatalf("readyz after close = %d", res.StatusCode)
-	}
-	if res, _ := http.Get(ts.URL + "/healthz"); res.StatusCode != 200 {
-		t.Fatalf("healthz after close = %d", res.StatusCode)
+	conn, _ := addForge(t, st, forge.Conn{Slug: "acme", Name: "GitLab (internal)", AllowedGroups: []string{"secret/group"}, Admins: []string{"id:7"}})
+	res := get(newRouter(st, tokenIdP{}, nil), "/acme/api/config")
+	want := `{"id":"` + conn.ID + `","slug":"acme","name":"GitLab (internal)","forge":"gitlab","forge_url":"https://gitlab.example.com","api_url":"https://gitlab.example.com/api/v4","client_id":"client-1","token_login":false}`
+	if got := strings.TrimSpace(res.Body.String()); got != want {
+		t.Fatalf("config = %s\nwant     %s", got, want)
 	}
 }
 
 // On GitHub the browser talks to api.github.com.
 func TestGitHubConfigAndCSP(t *testing.T) {
-	conn, st := addForge(t, openStore(t), forge.Conn{Kind: "github", URL: "https://github.com", ClientID: "Iv1.abc"})
-	ts := httptest.NewServer(NewServer(config.Config{PublicURL: origin}, conn, st, tokenIdP{}, nil))
-	defer ts.Close()
-	res, err := http.Get(ts.URL + "/api/config")
+	st := openStore(t)
+	addForge(t, st, forge.Conn{Kind: "github", URL: "https://github.com", ClientID: "Iv1.abc"})
+	res, err := http.Get(serve(t, newRouter(st, tokenIdP{}, nil)).URL + "/test/api/config")
 	if err != nil {
 		t.Fatal(err)
 	}

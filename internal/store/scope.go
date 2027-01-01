@@ -79,9 +79,6 @@ func (s *Store) setForge(ctx context.Context, tx *sql.Tx, id string) error {
 
 func (f *ForgeStore) q(query string) string { return f.s.q(query) }
 
-// Ping says whether the database answers.
-func (f *ForgeStore) Ping(ctx context.Context) error { return f.s.Ping(ctx) }
-
 // BypassesRowSecurity says whether Postgres doesn't apply row-level security
 // to the role Pullabel connects as: a superuser, or one with BYPASSRLS. Then
 // only the store's own filters keep forges apart, as on SQLite.

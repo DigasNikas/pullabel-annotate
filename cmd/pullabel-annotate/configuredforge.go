@@ -10,9 +10,9 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
-// configuredForge returns the one connection the configuration describes, and
-// adds it to the database the first time. Its slug is its kind. The forge
-// commands replace this.
+// configuredForge puts the one connection the configuration describes in the
+// database, and returns it. Its slug is its kind. The forge commands replace
+// this.
 func configuredForge(ctx context.Context, cfg config.Config, st *store.Store) (forge.Conn, error) {
 	groups := cfg.AllowedGroups
 	if cfg.AllowAll {
@@ -33,5 +33,5 @@ func configuredForge(ctx context.Context, cfg config.Config, st *store.Store) (f
 		return c, fmt.Errorf("its %s is %s, and the configuration says %s", c.Kind, have.URL, c.URL)
 	}
 	c.ID = have.ID
-	return c, nil
+	return c, st.UpdateForge(ctx, c)
 }

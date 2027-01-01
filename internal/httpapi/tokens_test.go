@@ -5,12 +5,10 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
@@ -32,10 +30,10 @@ func TestSignInKeepsNoForgeToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn, f := addForge(t, st, forge.Conn{})
+	addForge(t, st, forge.Conn{})
 	idp := tokenIdP{accepted: forge.Identity{ID: 7, Username: "alice"}}
-	ts := httptest.NewServer(AccessLog(logger, NewServer(config.Config{PublicURL: origin}, conn, f, idp, nil)))
-	defer ts.Close()
+	ts := serve(t, AccessLog(logger, newRouter(st, idp, nil)))
+	ts.URL += "/test"
 
 	var seen bytes.Buffer
 	for token, want := range map[string]int{accepted: 200, refused: 401} {

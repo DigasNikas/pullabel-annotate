@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -54,6 +55,9 @@ func addForge(t *testing.T, st *store.Store, c forge.Conn) (forge.Conn, *store.F
 	if c.Slug == "" {
 		c.Slug = "test"
 	}
+	if c.Name == "" {
+		c.Name = "Name of " + c.Slug
+	}
 	if c.Kind == "" {
 		c.Kind, c.URL, c.ClientID = "gitlab", "https://gitlab.example.com", "client-1"
 	}
@@ -67,13 +71,22 @@ func addForge(t *testing.T, st *store.Store, c forge.Conn) (forge.Conn, *store.F
 	return c, st.Forge(c.ID)
 }
 
+// newRouter serves the forges in st, where idp says who each token belongs to.
+func newRouter(st *store.Store, idp forge.IdentityProvider, ui fs.FS) http.Handler {
+	return NewRouter(config.Config{PublicURL: origin}, st, ui, RouterOptions{
+		Identity: func(forge.Conn) forge.IdentityProvider { return idp },
+	})
+}
+
+// newTestServer serves one forge, with the slug "test". The server's URL is
+// that forge's address, so tests leave the slug out of theirs.
 func newTestServer(t *testing.T) (*httptest.Server, *store.ForgeStore, loginFunc) {
 	t.Helper()
-	conn, st := addForge(t, openStore(t), forge.Conn{})
-	cfg := config.Config{PublicURL: origin}
+	all := openStore(t)
+	conn, st := addForge(t, all, forge.Conn{})
 	idp := tokenIdP{}
-	ts := httptest.NewServer(NewServer(cfg, conn, st, idp, nil))
-	t.Cleanup(ts.Close)
+	ts := serve(t, newRouter(all, idp, nil))
+	ts.URL += "/test"
 
 	login := func(id int64, username string, groups []string, admin bool) *client {
 		t.Helper()
@@ -81,16 +94,32 @@ func newTestServer(t *testing.T) (*httptest.Server, *store.ForgeStore, loginFunc
 		idp[token] = forge.Identity{ID: id, Username: username, Groups: groups}
 		if admin {
 			conn.Admins = append(conn.Admins, username)
-			ts.Config.Handler = NewServer(cfg, conn, st, idp, nil)
+			if err := all.UpdateForge(context.Background(), conn); err != nil {
+				t.Fatal(err)
+			}
+			ts.Config.Handler = newRouter(all, idp, nil) // one that reads the forges now
 		}
-		jar, _ := cookiejar.New(nil)
-		c := &client{t: t, base: ts.URL, http: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
-		if res := c.do("POST", "/api/session", map[string]string{"access_token": token}); res.StatusCode != 200 {
-			t.Fatalf("login %s: %d", username, res.StatusCode)
-		}
-		return c
+		return signIn(t, ts.URL, token)
 	}
 	return ts, st, login
+}
+
+func serve(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
+	ts := httptest.NewServer(h)
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+// signIn opens a session with a token, on the forge at base.
+func signIn(t *testing.T, base, token string) *client {
+	t.Helper()
+	jar, _ := cookiejar.New(nil)
+	c := &client{t: t, base: base, http: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
+	if code := c.json("POST", "/api/session", map[string]string{"access_token": token}, nil); code != 200 {
+		t.Fatalf("signing in with %s at %s: %d", token, base, code)
+	}
+	return c
 }
 
 type client struct {

@@ -13,7 +13,7 @@ import (
 // A dataset's history: who changed what, written with each change. Owners and
 // admins read it; it never appears in the export.
 
-func (s *server) historyRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
+func (s *server) historyRoutes(mux *routeMux, req func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/datasets/{id}/history", req(http.HandlerFunc(s.history)))
 }
 

@@ -24,7 +24,7 @@ const (
 	maxItemsBody       = 4 << 20
 )
 
-func (s *server) labelingRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
+func (s *server) labelingRoutes(mux *routeMux, req func(http.Handler) http.Handler) {
 	h := func(f http.HandlerFunc) http.Handler { return req(f) }
 	mux.Handle("GET /api/datasets/{id}/items", h(s.listItems))
 	mux.Handle("POST /api/datasets/{id}/items", h(s.addItems))
@@ -251,7 +251,7 @@ func (s *server) mine(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
-func (s *server) progressRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
+func (s *server) progressRoutes(mux *routeMux, req func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/datasets/{id}/progress", req(http.HandlerFunc(s.progress)))
 }
 

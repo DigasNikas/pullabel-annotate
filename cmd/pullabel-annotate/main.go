@@ -180,8 +180,7 @@ func run() error {
 	} else if bypasses {
 		slog.Warn("the database role is a superuser or has BYPASSRLS, so Postgres doesn't check that forges are kept apart. Connect as an ordinary role: see docs/operations.md#how-forges-are-kept-apart")
 	}
-	conn, err := configuredForge(ctx, cfg, st)
-	if err != nil {
+	if _, err := configuredForge(ctx, cfg, st); err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
 
@@ -190,7 +189,7 @@ func run() error {
 		slog.Warn("web app not built; serving the API only")
 	}
 	var draining atomic.Bool
-	app := httpapi.NewServer(cfg, conn, st.Forge(conn.ID), conn.Identity(), ui)
+	app := httpapi.NewRouter(cfg, st, ui, httpapi.RouterOptions{})
 	srv := newHTTPServer(cfg.ListenAddr, httpapi.AccessLog(logger, httpapi.DrainGate(&draining, app)))
 	if cfg.TLSCertFile != "" {
 		reloader, err := certs.New(cfg.TLSCertFile, cfg.TLSKeyFile)

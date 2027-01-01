@@ -2,11 +2,9 @@
 package httpapi
 
 import (
-	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
-	"path"
 	"time"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/auth"
@@ -16,6 +14,7 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
+// server serves one forge. Its paths are the ones after the forge's slug.
 type server struct {
 	conn forge.Conn
 	st   *store.ForgeStore
@@ -23,32 +22,28 @@ type server struct {
 	now  func() time.Time
 }
 
-// NewServer returns the HTTP handler for one forge: conn, whose data st keeps.
-// idp asks that forge who a token belongs to. ui is the built web app (may be
-// nil in tests).
-func NewServer(cfg config.Config, conn forge.Conn, st *store.ForgeStore, idp forge.IdentityProvider, ui fs.FS) http.Handler {
-	s := &server{conn: conn, st: st, now: time.Now}
-	s.auth = auth.NewAuth(cfg, conn, st, idp, s.now)
+// newServer returns the handler for one forge: conn, whose data st keeps. idp
+// asks that forge who a token belongs to. page answers what isn't the API.
+func newServer(cfg config.Config, conn forge.Conn, st *store.ForgeStore, idp forge.IdentityProvider, page http.Handler, now func() time.Time) http.Handler {
+	s := &server{conn: conn, st: st, auth: auth.NewAuth(cfg, conn, st, idp, now), now: now}
 	req := s.auth.Require
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
-	mux.HandleFunc("GET /readyz", s.readyz)
+	mux := &routeMux{ServeMux: http.NewServeMux()}
 	mux.HandleFunc("GET /api/config", s.config)
 	mux.HandleFunc("POST /api/session", s.auth.Login)
 	s.forgeSignInRoutes(mux)
 	mux.Handle("DELETE /api/session", req(http.HandlerFunc(s.auth.Logout)))
 	mux.Handle("GET /api/me", req(http.HandlerFunc(s.auth.Me)))
 	s.routes(mux, req)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, http.StatusNotFound, "not_found") })
-	if ui != nil {
-		mux.Handle("/", spa(ui))
-	}
+	notFound := func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, http.StatusNotFound, "not_found") }
+	mux.HandleFunc("/api/", notFound)
+	mux.HandleFunc("/api", notFound) // or the mux redirects to /api/, without the slug
+	mux.Handle("/", page)
 	return securityHeaders(conn, originGuard(cfg, mux))
 }
 
 // routes registers the dataset and labeling endpoints (datasets.go, labeling.go, export.go).
-func (s *server) routes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
+func (s *server) routes(mux *routeMux, req func(http.Handler) http.Handler) {
 	s.datasetRoutes(mux, req)
 	s.labelingRoutes(mux, req)
 	s.exportRoutes(mux, req)
@@ -56,22 +51,31 @@ func (s *server) routes(mux *http.ServeMux, req func(http.Handler) http.Handler)
 	s.progressRoutes(mux, req)
 }
 
-func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
-	if err := s.st.Ping(r.Context()); err != nil {
-		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	w.Write([]byte("ok"))
+// routeMux is a ServeMux that remembers its patterns, so that a test can try
+// each one on another forge's dataset.
+type routeMux struct {
+	*http.ServeMux
+	patterns []string
 }
+
+func (m *routeMux) Handle(pattern string, h http.Handler) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.Handle(pattern, h)
+}
+
+func (m *routeMux) HandleFunc(pattern string, h http.HandlerFunc) { m.Handle(pattern, h) }
 
 func (s *server) config(w http.ResponseWriter, _ *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, struct {
+		ID         string `json:"id"`
+		Slug       string `json:"slug"`
+		Name       string `json:"name"`
 		Forge      string `json:"forge"`
 		ForgeURL   string `json:"forge_url"`
 		APIURL     string `json:"api_url"`
 		ClientID   string `json:"client_id"`
 		TokenLogin bool   `json:"token_login"`
-	}{s.conn.Kind, s.conn.URL, s.conn.APIURL(), s.conn.ClientID, s.conn.TokenLogin})
+	}{s.conn.ID, s.conn.Slug, s.conn.Name, s.conn.Kind, s.conn.URL, s.conn.APIURL(), s.conn.ClientID, s.conn.TokenLogin})
 }
 
 // originGuard blocks cross-site writes: mutating requests need a JSON body
@@ -97,7 +101,8 @@ func originGuard(cfg config.Config, next http.Handler) http.Handler {
 }
 
 // securityHeaders sets a policy under which pages connect to this server and to
-// the forge, and nowhere else.
+// conn's forge, and nowhere else. The pages at the root are for no forge, the
+// zero Conn, and connect to this server only.
 func securityHeaders(conn forge.Conn, next http.Handler) http.Handler {
 	origin := func(raw string) string {
 		if u, err := url.Parse(raw); err == nil {
@@ -105,13 +110,16 @@ func securityHeaders(conn forge.Conn, next http.Handler) http.Handler {
 		}
 		return raw
 	}
-	forgeOrigin := origin(conn.URL)
-	connect := forgeOrigin
-	if api := origin(conn.APIURL()); api != forgeOrigin {
-		connect += " " + api // api.github.com
+	connect, img := "'self'", "'self' data:"
+	if conn.URL != "" {
+		forgeOrigin := origin(conn.URL)
+		connect += " " + forgeOrigin
+		img += " " + forgeOrigin
+		if api := origin(conn.APIURL()); api != forgeOrigin {
+			connect += " " + api // api.github.com
+		}
 	}
-	csp := "default-src 'self'; connect-src 'self' " + connect +
-		"; img-src 'self' data: " + forgeOrigin +
+	csp := "default-src 'self'; connect-src " + connect + "; img-src " + img +
 		"; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -119,25 +127,5 @@ func securityHeaders(conn forge.Conn, next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(w, r)
-	})
-}
-
-// spa serves the built web app, falling back to index.html for client routes.
-func spa(ui fs.FS) http.Handler {
-	files := http.FileServerFS(ui)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p := r.URL.Path[1:]; p != "" {
-			if f, err := ui.Open(p); err == nil {
-				f.Close()
-				files.ServeHTTP(w, r)
-				return
-			}
-			// A missing file (it has an extension) is a 404, not a client route.
-			if path.Ext(p) != "" {
-				http.NotFound(w, r)
-				return
-			}
-		}
-		http.ServeFileFS(w, r, ui, "index.html")
 	})
 }

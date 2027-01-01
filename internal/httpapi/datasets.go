@@ -16,7 +16,7 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
-func (s *server) datasetRoutes(mux *http.ServeMux, req func(http.Handler) http.Handler) {
+func (s *server) datasetRoutes(mux *routeMux, req func(http.Handler) http.Handler) {
 	h := func(f http.HandlerFunc) http.Handler { return req(f) }
 	mux.Handle("GET /api/datasets", h(s.listDatasets))
 	mux.Handle("POST /api/datasets", h(s.createDataset))
