@@ -10,6 +10,7 @@ const mr = (iid: number, over: Partial<MergedMR> = {}): MergedMR => ({
   merged_at: "2026-06-01T00:00:00Z",
   web_url: "",
   merge_sha: "abc",
+  head_sha: "def",
   changes_count: "3",
   description: "Why",
   comments: 2,

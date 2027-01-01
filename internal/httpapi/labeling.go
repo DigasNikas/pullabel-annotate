@@ -17,9 +17,6 @@ import (
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
-// optionalSHA: head and base commits are left out by older clients.
-func optionalSHA(s string) bool { return s == "" || shaPattern.MatchString(s) }
-
 // Up to 10,000 MRs per request (about 1.2 MB of JSON), so one import is
 // usually one request and one history entry.
 const (
@@ -40,11 +37,14 @@ func (s *server) labelingRoutes(mux *http.ServeMux, req func(http.Handler) http.
 	mux.Handle("GET /api/datasets/{id}/mine", h(s.mine))
 }
 
+// itemRef names an MR and the commits it had when it was added. Not every
+// forge's search gives the base commit, so it's the only one that may be
+// missing.
 type itemRef struct {
 	ProjectID int64  `json:"project_id"`
 	MRIID     int64  `json:"mr_iid"`
 	MergeSHA  string `json:"merge_sha"`
-	HeadSHA   string `json:"head_sha,omitempty"`
+	HeadSHA   string `json:"head_sha"`
 	BaseSHA   string `json:"base_sha,omitempty"`
 	SampledBy string `json:"sampled_by,omitempty"`
 }
@@ -73,8 +73,9 @@ func (s *server) addItems(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]store.Item, 0, len(in.Items))
 	for _, it := range in.Items {
-		if !slices.Contains(d.SourceProjectIDs, it.ProjectID) || it.MRIID <= 0 || !shaPattern.MatchString(it.MergeSHA) ||
-			!optionalSHA(it.HeadSHA) || !optionalSHA(it.BaseSHA) ||
+		if !slices.Contains(d.SourceProjectIDs, it.ProjectID) || it.MRIID <= 0 ||
+			!shaPattern.MatchString(it.MergeSHA) || !shaPattern.MatchString(it.HeadSHA) ||
+			(it.BaseSHA != "" && !shaPattern.MatchString(it.BaseSHA)) ||
 			(it.SampledBy != "all" && it.SampledBy != "random" && it.SampledBy != "manual") {
 			httpx.WriteError(w, http.StatusBadRequest, "invalid")
 			return
@@ -218,12 +219,12 @@ func (s *server) takeBack(w http.ResponseWriter, r *http.Request, del func(ctx c
 }
 
 type answerJSON struct {
-	ProjectID int64      `json:"project_id"`
-	MRIID     int64      `json:"mr_iid"`
-	MergeSHA  string     `json:"merge_sha"`
-	Label     *string    `json:"label"`
-	Skipped   bool       `json:"skipped"`
-	At        *time.Time `json:"at"`
+	ProjectID int64     `json:"project_id"`
+	MRIID     int64     `json:"mr_iid"`
+	MergeSHA  string    `json:"merge_sha"`
+	Label     *string   `json:"label"`
+	Skipped   bool      `json:"skipped"`
+	At        time.Time `json:"at"`
 }
 
 // mine lists the caller's own labels and skips, newest first. Never anyone

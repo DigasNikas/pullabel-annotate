@@ -32,9 +32,9 @@ func TestSignInKeepsNoForgeToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Config{Forge: "gitlab", ForgeURL: "https://gitlab.example.com", ForgeClientID: "c", PublicURL: origin, AllowAll: true}
+	conn, f := addForge(t, st, forge.Conn{})
 	idp := tokenIdP{accepted: forge.Identity{ID: 7, Username: "alice"}}
-	ts := httptest.NewServer(AccessLog(logger, NewServer(cfg, st, idp, nil)))
+	ts := httptest.NewServer(AccessLog(logger, NewServer(config.Config{PublicURL: origin}, conn, f, idp, nil)))
 	defer ts.Close()
 
 	var seen bytes.Buffer

@@ -29,7 +29,7 @@ func TestExportRows(t *testing.T) {
 	ctx := context.Background()
 	st.AddItems(ctx, d.ID, []store.Item{
 		{ProjectID: 42, MRIID: 7, MergeSHA: "abcdef1", HeadSHA: "1111111", BaseSHA: "2222222", SampledBy: "random"},
-		{ProjectID: 42, MRIID: 8, MergeSHA: "abcdef2", SampledBy: "manual"},
+		{ProjectID: 42, MRIID: 8, MergeSHA: "abcdef2", HeadSHA: "3333333", SampledBy: "manual"},
 	})
 	at := time.Date(2026, 11, 30, 14, 2, 11, 500, time.UTC)
 	for _, l := range []struct {
@@ -55,8 +55,8 @@ func TestExportRows(t *testing.T) {
 	if lines[0] != want {
 		t.Fatalf("line 0 =\n%s\nwant\n%s", lines[0], want)
 	}
-	// MRs added before revisions were kept have none.
-	if !strings.Contains(lines[3], `"head_sha":null,"base_sha":null`) {
+	// The forge's search didn't give this one's base commit.
+	if !strings.Contains(lines[3], `"head_sha":"3333333","base_sha":null`) {
 		t.Fatalf("line 3 = %s", lines[3])
 	}
 	if !strings.Contains(lines[3], `"mr_iid":8`) || !strings.Contains(lines[3], `"rater":"gitlab:2"`) || !strings.Contains(lines[3], `"sampled_by":"manual"`) {
@@ -79,7 +79,7 @@ func TestExportSkipRows(t *testing.T) {
 	owner := login(100, "olivia", nil, false)
 	d := createDataset(t, owner)
 	ctx := context.Background()
-	st.AddItems(ctx, d.ID, []store.Item{{ProjectID: 42, MRIID: 7, MergeSHA: "abcdef1", SampledBy: "all"}})
+	st.AddItems(ctx, d.ID, []store.Item{{ProjectID: 42, MRIID: 7, MergeSHA: "abcdef1", HeadSHA: "1111111", SampledBy: "all"}})
 	r := login(200, "uma", nil, false)
 	if code := r.json("POST", "/api/datasets/"+d.ID+"/items/42/7/skip", nil, nil); code != 204 {
 		t.Fatalf("skip %d", code)
@@ -88,7 +88,7 @@ func TestExportSkipRows(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("lines = %q", lines)
 	}
-	want := `{"format":3,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","head_sha":null,"base_sha":null,"rater":"gitlab:200","label":null,"labeled_at":null,"skipped":true,"skipped_at":"`
+	want := `{"format":3,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","head_sha":"1111111","base_sha":null,"rater":"gitlab:200","label":null,"labeled_at":null,"skipped":true,"skipped_at":"`
 	if !strings.HasPrefix(lines[0], want) || !strings.HasSuffix(lines[0], `Z","sampled_by":"all"}`) {
 		t.Fatalf("skip row =\n%s\nwant prefix\n%s", lines[0], want)
 	}
@@ -108,7 +108,7 @@ func TestExportWaitsForManagerWhoRates(t *testing.T) {
 	}
 	admin := login(500, "ada", []string{"acme/platform"}, true)
 	outsider := login(600, "otto", nil, true) // an admin who doesn't rate
-	st.AddItems(ctx, d.ID, []store.Item{{ProjectID: 42, MRIID: 7, MergeSHA: "a"}, {ProjectID: 42, MRIID: 8, MergeSHA: "b"}})
+	st.AddItems(ctx, d.ID, itemsFor(42, 7, 8))
 	st.SetLabel(ctx, d.ID, 42, 7, 200, "high", time.Now())
 
 	path := "/api/datasets/" + d.ID + "/export"
@@ -161,7 +161,7 @@ func TestExportLeavesOutWhatRatersSaw(t *testing.T) {
 	d := createDataset(t, owner)
 	owner.json("PATCH", "/api/datasets/"+d.ID, map[string]any{"hidden": []string{"title"}}, nil)
 	ctx := context.Background()
-	st.AddItems(ctx, d.ID, []store.Item{{ProjectID: 42, MRIID: 7, MergeSHA: "a"}})
+	st.AddItems(ctx, d.ID, itemsFor(42, 7))
 	st.SetLabel(ctx, d.ID, 42, 7, 1, "low", time.Now())
 	body := readBody(t, owner.do("GET", "/api/datasets/"+d.ID+"/export", nil))
 	if body == "" || strings.Contains(body, "hidden") || strings.Contains(body, "title") {

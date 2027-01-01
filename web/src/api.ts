@@ -87,8 +87,8 @@ export type ItemRef = {
   project_id: number;
   mr_iid: number;
   merge_sha: string;
-  head_sha?: string; // absent for MRs added before head and base commits were kept
-  base_sha?: string;
+  head_sha: string;
+  base_sha?: string; // absent when the forge's search didn't give it
   sampled_by?: "all" | "random" | "manual";
 };
 
@@ -107,7 +107,7 @@ export type Answer = {
   merge_sha: string;
   label: string | null;
   skipped: boolean;
-  at: string | null;
+  at: string;
 };
 
 // How far labeling has got, for a dataset's owner: counts, never answers.

@@ -7,7 +7,7 @@ import (
 )
 
 func ref(iid int64) map[string]any {
-	return map[string]any{"project_id": 42, "mr_iid": iid, "merge_sha": "abcdef1", "sampled_by": "random"}
+	return map[string]any{"project_id": 42, "mr_iid": iid, "merge_sha": "abcdef1", "head_sha": "1111111", "sampled_by": "random"}
 }
 
 func addItems(t *testing.T, c *client, id string, refs ...map[string]any) {
@@ -65,6 +65,8 @@ func TestAddItemsValidation(t *testing.T) {
 		"project not in sources": {with("project_id", 7)},
 		"bad sha":                {with("merge_sha", "XYZ")},
 		"short sha":              {with("merge_sha", "abc12")},
+		"no head sha":            {with("head_sha", nil)},
+		"empty head sha":         {with("head_sha", "")},
 		"bad head sha":           {with("head_sha", "not-a-sha")},
 		"bad base sha":           {with("base_sha", "abc12")},
 		"sampled_by":             {with("sampled_by", "stratified")},
@@ -78,6 +80,10 @@ func TestAddItemsValidation(t *testing.T) {
 				t.Fatalf("status %d", code)
 			}
 		})
+	}
+	// GitLab's search doesn't give a base commit.
+	if code := owner.json("POST", "/api/datasets/"+d.ID+"/items", map[string]any{"items": []map[string]any{ref(1)}}, nil); code != 200 {
+		t.Errorf("without a base sha: %d", code)
 	}
 }
 
@@ -201,7 +207,7 @@ func TestItemsKeepTheirRevision(t *testing.T) {
 	d := createDataset(t, owner)
 	withRevs := ref(1)
 	withRevs["head_sha"], withRevs["base_sha"] = "1111111aaaa", "2222222bbbb"
-	addItems(t, owner, d.ID, withRevs, ref(2)) // ref(2) was added the old way, without them
+	addItems(t, owner, d.ID, withRevs, ref(2)) // ref(2) has no base commit
 	var q queueJSON
 	if code := login(200, "uma", nil, false).json("GET", "/api/datasets/"+d.ID+"/queue", nil, &q); code != 200 {
 		t.Fatalf("queue %d", code)
@@ -213,8 +219,8 @@ func TestItemsKeepTheirRevision(t *testing.T) {
 	if got[1]["head_sha"] != "1111111aaaa" || got[1]["base_sha"] != "2222222bbbb" {
 		t.Errorf("item 1 = %v", got[1])
 	}
-	if _, ok := got[2]["head_sha"]; ok {
-		t.Errorf("item 2 has a head_sha: %v", got[2])
+	if _, ok := got[2]["base_sha"]; ok || got[2]["head_sha"] != "1111111" {
+		t.Errorf("item 2 = %v, want a head commit and no base", got[2])
 	}
 }
 

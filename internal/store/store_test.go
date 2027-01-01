@@ -1,7 +1,9 @@
 package store
 
 import (
+	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -129,5 +131,39 @@ INSERT INTO semi DEFAULT VALUES;`)
 	}
 	if _, v := schemaVersionRows(t, s); v != len(orig) {
 		t.Errorf("version = %d after a failed migration", v)
+	}
+}
+
+// A database this version didn't make isn't touched. Those from before forge
+// connections (0.6 and earlier) had more migrations than there are now.
+func TestNewerSchemaIsRefused(t *testing.T) {
+	dsns := map[string]func(*testing.T) string{"sqlite": sqliteFileDSN}
+	if os.Getenv("PULLABEL_TEST_POSTGRES_URL") != "" {
+		dsns["postgres"] = postgresDSN
+	}
+	for name, newDSN := range dsns {
+		for what, setup := range map[string]string{
+			"from later": "INSERT INTO schema_version VALUES (99)",
+			"from 0.6":   "INSERT INTO schema_version VALUES (1), (2), (3), (4), (5), (6), (7), (8)",
+		} {
+			t.Run(name+" "+what, func(t *testing.T) {
+				dsn := newDSN(t)
+				s, err := openAt(ctx, dsn, 0)
+				must(t, err)
+				_, err = s.db.Exec("CREATE TABLE datasets (id TEXT PRIMARY KEY); INSERT INTO datasets VALUES ('kept'); " + setup)
+				must(t, err)
+				if _, err := Open(ctx, dsn); !errors.Is(err, ErrNewerSchema) {
+					t.Errorf("open: %v, want ErrNewerSchema", err)
+				}
+				if got := tables(t, s); !slices.Equal(got, []string{"datasets"}) {
+					t.Errorf("tables after = %v, want only the one it had", got)
+				}
+				var id string
+				if err := s.db.QueryRow("SELECT id FROM datasets").Scan(&id); err != nil || id != "kept" {
+					t.Errorf("its data: %q, %v", id, err)
+				}
+				s.Close()
+			})
+		}
 	}
 }

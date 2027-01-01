@@ -17,7 +17,6 @@ import (
 
 	"github.com/DigasNikas/pullabel-annotate/internal/certs"
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
-	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 	"github.com/DigasNikas/pullabel-annotate/internal/httpapi"
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 	"github.com/DigasNikas/pullabel-annotate/internal/webui"
@@ -176,7 +175,8 @@ func run() error {
 		return fmt.Errorf("database: %w", err)
 	}
 	defer st.Close()
-	if err := st.ClaimTenant(ctx, cfg.Forge, cfg.ForgeURL); err != nil {
+	conn, err := configuredForge(ctx, cfg, st)
+	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
 
@@ -185,8 +185,8 @@ func run() error {
 		slog.Warn("web app not built; serving the API only")
 	}
 	var draining atomic.Bool
-	idp := forge.Conn{Kind: cfg.Forge, URL: cfg.ForgeURL}.Identity()
-	srv := newHTTPServer(cfg.ListenAddr, httpapi.AccessLog(logger, httpapi.DrainGate(&draining, httpapi.NewServer(cfg, st, idp, ui))))
+	app := httpapi.NewServer(cfg, conn, st.Forge(conn.ID), conn.Identity(), ui)
+	srv := newHTTPServer(cfg.ListenAddr, httpapi.AccessLog(logger, httpapi.DrainGate(&draining, app)))
 	if cfg.TLSCertFile != "" {
 		reloader, err := certs.New(cfg.TLSCertFile, cfg.TLSKeyFile)
 		if err != nil {

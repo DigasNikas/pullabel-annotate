@@ -36,16 +36,26 @@ func (f *fakeIdP) Identity(_ context.Context, token string) (forge.Identity, err
 
 var now = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
-func setup(t *testing.T, allowed []string, admins ...string) (*Auth, *store.Store, *fakeIdP) {
+func setup(t *testing.T, allowed []string, admins ...string) (*Auth, *store.ForgeStore, *fakeIdP) {
+	t.Helper()
+	conn, st := addForge(t, forge.Conn{AllowedGroups: allowed, Admins: admins})
+	idp := &fakeIdP{id: forge.Identity{ID: 1234, Username: "alice", Groups: []string{"acme/eng/sre"}}}
+	return NewAuth(config.Config{PublicURL: "https://pullabel.example.com"}, conn, st, idp, func() time.Time { return now }), st, idp
+}
+
+// addForge puts a GitLab connection with c's sign-in settings in a new database.
+func addForge(t *testing.T, c forge.Conn) (forge.Conn, *store.ForgeStore) {
 	t.Helper()
 	st, err := store.Open(context.Background(), "sqlite::memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	idp := &fakeIdP{id: forge.Identity{ID: 1234, Username: "alice", Groups: []string{"acme/eng/sre"}}}
-	cfg := config.Config{PublicURL: "https://pullabel.example.com", AllowedGroups: allowed, Admins: admins}
-	return NewAuth(cfg, st, idp, func() time.Time { return now }), st, idp
+	c.Slug, c.Name, c.Kind, c.URL, c.ClientID = "acme", "Acme", "gitlab", "https://gitlab.example.com", "client-1"
+	if c, err = st.AddForge(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	return c, st.Forge(c.ID)
 }
 
 func login(a *Auth, token string) *httptest.ResponseRecorder {
@@ -130,7 +140,7 @@ func TestTokenLoginScopes(t *testing.T) {
 		{[]string{"read_user"}, 403},
 	} {
 		a, _, idp := setup(t, []string{"acme/eng"})
-		a.cfg.AllowTokenLogin = true
+		a.conn.TokenLogin = true
 		idp.scopes = tc.scopes
 		w := tokenLogin(a, "good")
 		if w.Code != tc.code {
@@ -144,7 +154,7 @@ func TestTokenLoginScopes(t *testing.T) {
 
 func TestTokenLoginInvalidToken(t *testing.T) {
 	a, _, _ := setup(t, []string{"acme/eng"})
-	a.cfg.AllowTokenLogin = true
+	a.conn.TokenLogin = true
 	if w := tokenLogin(a, "bad"); w.Code != 401 {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -159,7 +169,7 @@ func TestPersonalTokenOnOAuthPathIsChecked(t *testing.T) {
 	if w := login(a, "good"); w.Code != 403 || !strings.Contains(w.Body.String(), `"token_login_disabled"`) {
 		t.Fatalf("token login off: status %d body %s", w.Code, w.Body)
 	}
-	a.cfg.AllowTokenLogin = true
+	a.conn.TokenLogin = true
 	idp.scopes = []string{"api"}
 	if w := login(a, "good"); w.Code != 403 || !strings.Contains(w.Body.String(), `"token_scope"`) {
 		t.Fatalf("broad token: status %d body %s", w.Code, w.Body)
@@ -190,8 +200,7 @@ func TestLoginNotAllowed(t *testing.T) {
 }
 
 func TestLoginAllowAll(t *testing.T) {
-	a, _, _ := setup(t, nil)
-	a.cfg.AllowAll = true
+	a, _, _ := setup(t, []string{"*"})
 	if w := login(a, "good"); w.Code != 200 {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -212,7 +221,7 @@ func TestLoginAdmin(t *testing.T) {
 	}
 }
 
-// ADMINS=id:N matches the forge's numeric user ID, which a renamed or
+// An admin listed as id:N is matched on the forge's numeric user ID, which a renamed or
 // deleted account doesn't hand on to whoever takes its username next.
 func TestLoginAdminMatchesByID(t *testing.T) {
 	for _, c := range []struct {
@@ -227,7 +236,7 @@ func TestLoginAdminMatchesByID(t *testing.T) {
 		a, _, _ := setup(t, []string{"acme"}, c.admins...)
 		body := login(a, "good").Body.String()
 		if got := strings.Contains(body, `"admin":true`); got != c.admin {
-			t.Errorf("ADMINS=%v: admin=%v, want %v", c.admins, got, c.admin)
+			t.Errorf("admins %v: admin=%v, want %v", c.admins, got, c.admin)
 		}
 	}
 	// The same username with another ID isn't the admin who was listed.
@@ -240,7 +249,6 @@ func TestLoginAdminMatchesByID(t *testing.T) {
 
 func TestLoginRefreshesGroups(t *testing.T) {
 	a, _, idp := setup(t, []string{"*"})
-	a.cfg.AllowAll = true
 	idp.id.Groups = []string{"a"}
 	login(a, "good")
 	idp.id.Groups = []string{"b"}
@@ -284,14 +292,10 @@ func TestLogoutDeletesSession(t *testing.T) {
 }
 
 func TestLoginUsesTheConfiguredSessionLifetime(t *testing.T) {
-	st, err := store.Open(context.Background(), "sqlite::memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
+	conn, st := addForge(t, forge.Conn{AllowedGroups: []string{"*"}})
 	idp := &fakeIdP{id: forge.Identity{ID: 1234, Username: "alice"}}
-	cfg := config.Config{PublicURL: "https://pullabel.example.com", AllowAll: true, SessionTTL: 2 * time.Hour}
-	a := NewAuth(cfg, st, idp, func() time.Time { return now })
+	cfg := config.Config{PublicURL: "https://pullabel.example.com", SessionTTL: 2 * time.Hour}
+	a := NewAuth(cfg, conn, st, idp, func() time.Time { return now })
 	c := sessionCookie(t, login(a, "good"))
 	if !c.Expires.Equal(now.Add(2 * time.Hour)) {
 		t.Errorf("cookie expires %v", c.Expires)

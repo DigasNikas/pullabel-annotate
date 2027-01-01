@@ -25,11 +25,10 @@ const VIEW_KEY = "pullabel.diff_view";
 // with more context on demand), its commits and its comment threads. All of
 // it comes from GitLab in the browser, with the rater's own access.
 // Keys: d switches between description and changes, n and p move between files.
-// headSha is the head commit stored with the item, for reading more context;
-// without one, the head commit the forge reports. hidden lists the parts the
-// dataset keeps from raters: their tabs are left out, and with one left
-// there are no tabs at all.
-export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha?: string; hidden?: Part[] }) {
+// headSha is the head commit stored with the item, for reading more context.
+// hidden lists the parts the dataset keeps from raters: their tabs are left
+// out, and with one left there are no tabs at all.
+export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: string; hidden?: Part[] }) {
   const t = useTerms();
   const shown = (["description", "changes", "commits", "discussions"] as Tab[]).filter((x) => !hidden.includes(x));
   const [tab, setTab] = useState<Tab>(shown[0] ?? "description");
@@ -191,7 +190,7 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha?: s
                     key={name}
                     file={f}
                     projectId={mr.project_id}
-                    headSha={headSha ?? mr.head_sha ?? mr.merge_sha}
+                    headSha={headSha}
                     mode={mode}
                     open={!!open[name]}
                     viewed={!!viewed[name]}

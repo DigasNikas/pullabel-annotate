@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -9,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
-	"github.com/DigasNikas/pullabel-annotate/internal/store"
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 )
 
 func TestOriginGuard(t *testing.T) {
@@ -89,7 +88,10 @@ func TestConfigEndpoint(t *testing.T) {
 }
 
 func TestReadyz(t *testing.T) {
-	ts, st, _ := newTestServer(t)
+	st := openStore(t)
+	conn, f := addForge(t, st, forge.Conn{})
+	ts := httptest.NewServer(NewServer(config.Config{PublicURL: origin}, conn, f, tokenIdP{}, nil))
+	defer ts.Close()
 	for _, p := range []string{"/healthz", "/readyz"} {
 		if res, _ := http.Get(ts.URL + p); res.StatusCode != 200 || readBody(t, res) != "ok" {
 			t.Fatalf("%s not ok before close", p)
@@ -106,16 +108,8 @@ func TestReadyz(t *testing.T) {
 
 // On GitHub the browser talks to api.github.com.
 func TestGitHubConfigAndCSP(t *testing.T) {
-	st, err := store.Open(context.Background(), "sqlite::memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	cfg := config.Config{
-		Forge: "github", ForgeURL: "https://github.com", ForgeAPIURL: "https://api.github.com",
-		ForgeClientID: "Iv1.abc", PublicURL: origin, AllowAll: true,
-	}
-	ts := httptest.NewServer(NewServer(cfg, st, tokenIdP{}, nil))
+	conn, st := addForge(t, openStore(t), forge.Conn{Kind: "github", URL: "https://github.com", ClientID: "Iv1.abc"})
+	ts := httptest.NewServer(NewServer(config.Config{PublicURL: origin}, conn, st, tokenIdP{}, nil))
 	defer ts.Close()
 	res, err := http.Get(ts.URL + "/api/config")
 	if err != nil {

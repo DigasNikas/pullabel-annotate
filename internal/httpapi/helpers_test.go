@@ -36,23 +36,43 @@ func (m tokenIdP) PersonalToken(context.Context, string) (bool, bool, error) {
 
 type loginFunc func(id int64, username string, groups []string, admin bool) *client
 
-func newTestServer(t *testing.T) (*httptest.Server, *store.Store, loginFunc) {
+// openStore opens an empty database in memory.
+func openStore(t *testing.T) *store.Store {
 	t.Helper()
 	st, err := store.Open(context.Background(), "sqlite::memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	cfg := config.Config{
-		Forge:         "gitlab",
-		ForgeURL:      "https://gitlab.example.com",
-		ForgeAPIURL:   "https://gitlab.example.com/api/v4",
-		ForgeClientID: "client-1",
-		PublicURL:     origin,
-		AllowAll:      true,
+	return st
+}
+
+// addForge adds a connection, by default to GitLab and open to everyone, and
+// returns it with its store.
+func addForge(t *testing.T, st *store.Store, c forge.Conn) (forge.Conn, *store.ForgeStore) {
+	t.Helper()
+	if c.Slug == "" {
+		c.Slug = "test"
 	}
+	if c.Kind == "" {
+		c.Kind, c.URL, c.ClientID = "gitlab", "https://gitlab.example.com", "client-1"
+	}
+	if c.AllowedGroups == nil {
+		c.AllowedGroups = []string{"*"}
+	}
+	c, err := st.AddForge(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, st.Forge(c.ID)
+}
+
+func newTestServer(t *testing.T) (*httptest.Server, *store.ForgeStore, loginFunc) {
+	t.Helper()
+	conn, st := addForge(t, openStore(t), forge.Conn{})
+	cfg := config.Config{PublicURL: origin}
 	idp := tokenIdP{}
-	ts := httptest.NewServer(NewServer(cfg, st, idp, nil))
+	ts := httptest.NewServer(NewServer(cfg, conn, st, idp, nil))
 	t.Cleanup(ts.Close)
 
 	login := func(id int64, username string, groups []string, admin bool) *client {
@@ -60,8 +80,8 @@ func newTestServer(t *testing.T) (*httptest.Server, *store.Store, loginFunc) {
 		token := username + "-token"
 		idp[token] = forge.Identity{ID: id, Username: username, Groups: groups}
 		if admin {
-			cfg.Admins = append(cfg.Admins, username)
-			ts.Config.Handler = NewServer(cfg, st, idp, nil)
+			conn.Admins = append(conn.Admins, username)
+			ts.Config.Handler = NewServer(cfg, conn, st, idp, nil)
 		}
 		jar, _ := cookiejar.New(nil)
 		c := &client{t: t, base: ts.URL, http: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
@@ -122,7 +142,7 @@ var _ = auth.CookieName
 func itemsFor(projectID int64, iids ...int64) []store.Item {
 	var out []store.Item
 	for _, iid := range iids {
-		out = append(out, store.Item{ProjectID: projectID, MRIID: iid, MergeSHA: "abcdef1", SampledBy: "random"})
+		out = append(out, store.Item{ProjectID: projectID, MRIID: iid, MergeSHA: "abcdef1", HeadSHA: "1111111", SampledBy: "random"})
 	}
 	return out
 }

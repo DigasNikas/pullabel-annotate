@@ -15,10 +15,10 @@ import (
 // browser and aren't stored or logged; the browser then opens a session with
 // POST /api/session, as on GitLab.
 func (s *server) forgeSignInRoutes(mux *http.ServeMux) {
-	if s.cfg.Forge != "github" || s.cfg.ForgeClientID == "" {
+	if s.conn.Kind != "github" || s.conn.ClientID == "" {
 		return
 	}
-	d := forge.NewGitHubDevice(s.cfg.ForgeURL, s.cfg.ForgeClientID, nil)
+	d := forge.NewGitHubDevice(s.conn.URL, s.conn.ClientID, nil)
 	mux.HandleFunc("POST /api/forge/device", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		code, err := d.Start(r.Context())

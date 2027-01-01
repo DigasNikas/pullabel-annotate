@@ -5,11 +5,15 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 )
 
 var ctx = context.Background()
@@ -78,7 +82,24 @@ func openPostgres(t *testing.T) *Store {
 
 var t0 = time.Date(2026, 11, 30, 14, 2, 11, 0, time.UTC)
 
-func seedDataset(t *testing.T, s *Store, keys ...string) Dataset {
+// addForge adds a GitLab connection with a slug of its own.
+func addForge(t *testing.T, s *Store) forge.Conn {
+	t.Helper()
+	c, err := s.AddForge(ctx, forge.Conn{
+		Slug: "forge-" + newID()[:8], Name: "GitLab", Kind: "gitlab", URL: "https://gitlab.example.com",
+		ClientID: "client-1", AllowedGroups: []string{"*"},
+	})
+	must(t, err)
+	return c
+}
+
+// seedForge adds a forge and returns the store for it.
+func seedForge(t *testing.T, s *Store) *ForgeStore {
+	t.Helper()
+	return s.Forge(addForge(t, s).ID)
+}
+
+func seedDataset(t *testing.T, f *ForgeStore, keys ...string) Dataset {
 	t.Helper()
 	if len(keys) == 0 {
 		keys = []string{"low", "medium", "high"}
@@ -87,7 +108,7 @@ func seedDataset(t *testing.T, s *Store, keys ...string) Dataset {
 	for _, k := range keys {
 		ks = append(ks, Key{Key: k})
 	}
-	d, err := s.CreateDataset(ctx, Dataset{
+	d, err := f.CreateDataset(ctx, Dataset{
 		Name:             "risk",
 		OwnerID:          1,
 		SourceProjectIDs: []int64{42},
@@ -99,24 +120,119 @@ func seedDataset(t *testing.T, s *Store, keys ...string) Dataset {
 	return d
 }
 
-func item(iid int64) Item {
-	return Item{ProjectID: 42, MRIID: iid, MergeSHA: "abcdef1", SampledBy: "random"}
+// seedEverything puts at least one row in every table for a forge: a dataset
+// with a rater and history, MR 1 labeled and MR 2 skipped by rater 7, and a
+// session for alice.
+func seedEverything(t *testing.T, f *ForgeStore) Dataset {
+	t.Helper()
+	d, err := f.CreateDataset(ctx, Dataset{
+		Name: "risk", OwnerID: 1, SourceProjectIDs: []int64{42},
+		Keys:    []Key{{Key: "low"}, {Key: "high"}},
+		Members: []Member{{Kind: "user", Ref: "7"}},
+	}, Event{At: t0, By: rita, Kind: "created"})
+	must(t, err)
+	_, _, err = f.AddItems(ctx, d.ID, []Item{item(1), item(2)})
+	must(t, err)
+	must(t, f.SetLabel(ctx, d.ID, 42, 1, 7, "low", t0))
+	must(t, f.Skip(ctx, d.ID, 42, 2, 7, t0, SkipNoAccess))
+	must(t, f.CreateSession(ctx, Session{ID: sessionOf(f), UserID: 7, Username: "alice", ExpiresAt: t0.Add(time.Hour)}))
+	return d
 }
 
-// seedOldDataset writes a dataset by hand into a database opened at an
-// earlier schema version, whose datasets table lacks later columns.
-func seedOldDataset(t *testing.T, s *Store) Dataset {
+// sessionOf is the cookie value of the session seedEverything made on f.
+func sessionOf(f *ForgeStore) string { return "cookie-" + f.id }
+
+func item(iid int64) Item {
+	return Item{ProjectID: 42, MRIID: iid, MergeSHA: "abcdef1", HeadSHA: "1111111", SampledBy: "random"}
+}
+
+// past runs plain SQL on every forge's rows, past the store's own queries.
+func past(s *Store, fn func(tx *sql.Tx) error) error { return s.Forge("*").write(ctx, fn) }
+
+// tables lists the tables in the database, so that one added later can't be
+// missed by a test. schema_version, which holds no data, is left out.
+func tables(t *testing.T, s *Store) []string {
 	t.Helper()
-	d := Dataset{ID: "old-dataset", Name: "risk", OwnerID: 1, SourceProjectIDs: []int64{42}}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO datasets (id, name, owner_id, source_project_ids, created_at)
-		VALUES ('old-dataset', 'risk', 1, '[42]', '2026-01-01T00:00:00Z')`); err != nil {
-		t.Fatal(err)
+	query := "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+	if s.d == postgres {
+		query = "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY table_name"
 	}
-	for i, k := range []string{"low", "medium", "high"} {
-		if _, err := s.db.ExecContext(ctx, "INSERT INTO label_keys (dataset_id, key, retired, position) VALUES ('old-dataset', ?, 0, ?)", k, i); err != nil {
-			t.Fatal(err)
+	rows, err := s.db.QueryContext(ctx, query)
+	must(t, err)
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		must(t, rows.Scan(&name))
+		if name != "schema_version" {
+			out = append(out, name)
 		}
-		d.Keys = append(d.Keys, Key{Key: k})
 	}
-	return d
+	must(t, rows.Err())
+	return out
+}
+
+// rowsOf returns what the database holds for one forge: the rows of every
+// table, each as text, by table.
+func rowsOf(t *testing.T, s *Store, forgeID string) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for _, table := range tables(t, s) {
+		column := "forge_id"
+		if table == "forges" {
+			column = "id"
+		}
+		must(t, past(s, func(tx *sql.Tx) error {
+			rows, err := tx.QueryContext(ctx, s.q("SELECT * FROM "+table+" WHERE "+column+" = ?"), forgeID)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			columns, err := rows.Columns()
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				values, pointers := make([]any, len(columns)), make([]any, len(columns))
+				for i := range values {
+					pointers[i] = &values[i]
+				}
+				if err := rows.Scan(pointers...); err != nil {
+					return err
+				}
+				out[table] = append(out[table], fmt.Sprint(values))
+			}
+			return rows.Err()
+		}))
+		slices.Sort(out[table])
+	}
+	return out
+}
+
+// copyRows gives one forge everything another has, under the same IDs.
+func copyRows(t *testing.T, s *Store, from, to string) {
+	t.Helper()
+	// Tables whose rows others point at come first.
+	order := []string{"datasets", "items"}
+	for _, table := range tables(t, s) {
+		if table != "forges" && !slices.Contains(order, table) {
+			order = append(order, table)
+		}
+	}
+	for _, table := range order {
+		must(t, past(s, func(tx *sql.Tx) error {
+			rows, err := tx.QueryContext(ctx, "SELECT * FROM "+table+" WHERE 1 = 0")
+			if err != nil {
+				return err
+			}
+			columns, err := rows.Columns()
+			rows.Close()
+			if err != nil {
+				return err
+			}
+			rest := strings.Join(slices.DeleteFunc(columns, func(c string) bool { return c == "forge_id" }), ", ")
+			_, err = tx.ExecContext(ctx, s.q("INSERT INTO "+table+" (forge_id, "+rest+") SELECT '"+to+"', "+rest+" FROM "+table+" WHERE forge_id = ?"), from)
+			return err
+		}))
+	}
 }

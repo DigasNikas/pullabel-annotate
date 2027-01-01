@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,21 +8,13 @@ import (
 	"testing"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
-	"github.com/DigasNikas/pullabel-annotate/internal/store"
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 )
 
 func githubServer(t *testing.T, forgeURL string) *httptest.Server {
 	t.Helper()
-	st, err := store.Open(context.Background(), "sqlite::memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-	cfg := config.Config{
-		Forge: "github", ForgeURL: forgeURL, ForgeAPIURL: forgeURL + "/api/v3",
-		ForgeClientID: "Iv1.app", PublicURL: origin, AllowAll: true,
-	}
-	ts := httptest.NewServer(NewServer(cfg, st, tokenIdP{}, nil))
+	conn, st := addForge(t, openStore(t), forge.Conn{Kind: "github", URL: forgeURL, ClientID: "Iv1.app"})
+	ts := httptest.NewServer(NewServer(config.Config{PublicURL: origin}, conn, st, tokenIdP{}, nil))
 	t.Cleanup(ts.Close)
 	return ts
 }

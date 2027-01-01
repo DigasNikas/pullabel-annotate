@@ -1,5 +1,6 @@
-// Package store persists datasets, label keys, MR references and labels in
-// Postgres or SQLite. It never stores MR content.
+// Package store persists forge connections, and each one's datasets, MR
+// references, labels and sessions, in Postgres or SQLite. It never stores MR
+// content.
 package store
 
 import (
@@ -24,6 +25,9 @@ import (
 var (
 	ErrNotFound = errors.New("not found")
 	ErrConflict = errors.New("conflict")
+	// ErrNewerSchema: the database has more migrations than this version
+	// knows. That's one a later version made, or one from 0.6 or earlier.
+	ErrNewerSchema = errors.New("the database is from another version of Pullabel; start with an empty one")
 )
 
 type dialect int
@@ -36,30 +40,9 @@ const (
 //go:embed schema.sql
 var schemaSQL string
 
-//go:embed history.sql
-var historySQL string
-
-//go:embed skip_times.sql
-var skipTimesSQL string
-
-//go:embed skip_reasons.sql
-var skipReasonsSQL string
-
-//go:embed revisions.sql
-var revisionsSQL string
-
-//go:embed session_hashes.sql
-var sessionHashesSQL string
-
-//go:embed hidden_parts.sql
-var hiddenPartsSQL string
-
-//go:embed instance.sql
-var instanceSQL string
-
 // migrations[i] takes the schema from version i to version i+1. Append new
 // steps; never edit a released one.
-var migrations = []string{schemaSQL, historySQL, skipTimesSQL, skipReasonsSQL, instanceSQL, revisionsSQL, sessionHashesSQL, hiddenPartsSQL}
+var migrations = []string{schemaSQL}
 
 // migrationLockID is an arbitrary constant for pg_advisory_lock.
 const migrationLockID int64 = 0x70756c6c6162
@@ -146,6 +129,9 @@ func (s *Store) migrateTo(ctx context.Context, upTo int) error {
 	var current int
 	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_version").Scan(&current); err != nil {
 		return err
+	}
+	if current > len(migrations) {
+		return ErrNewerSchema
 	}
 	for v := current; v < upTo; v++ {
 		// Each migration runs whole: both drivers take several statements in

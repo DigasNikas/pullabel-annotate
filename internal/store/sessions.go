@@ -27,29 +27,33 @@ func hashSessionID(id string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *Store) CreateSession(ctx context.Context, sess Session) error {
+func (f *ForgeStore) CreateSession(ctx context.Context, sess Session) error {
 	groups, err := json.Marshal(sess.Groups)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, s.q("INSERT INTO sessions (id, user_id, username, group_paths, admin, expires_at) VALUES (?, ?, ?, ?, ?, ?)"),
-		hashSessionID(sess.ID), sess.UserID, sess.Username, string(groups), boolInt(sess.Admin), formatTime(sess.ExpiresAt))
-	return err
+	return f.write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, f.q("INSERT INTO sessions (forge_id, id, user_id, username, group_paths, admin, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)"),
+			f.id, hashSessionID(sess.ID), sess.UserID, sess.Username, string(groups), boolInt(sess.Admin), formatTime(sess.ExpiresAt))
+		return err
+	})
 }
 
-// GetSession returns ErrNotFound for unknown or expired sessions.
-func (s *Store) GetSession(ctx context.Context, id string, now time.Time) (Session, error) {
+// GetSession returns ErrNotFound for unknown or expired sessions, and for
+// another forge's.
+func (f *ForgeStore) GetSession(ctx context.Context, id string, now time.Time) (Session, error) {
+	sess := Session{ID: id}
 	var (
-		sess        Session
 		groups, exp string
 		admin       int
 	)
-	err := s.db.QueryRowContext(ctx, s.q("SELECT user_id, username, group_paths, admin, expires_at FROM sessions WHERE id = ?"), hashSessionID(id)).
-		Scan(&sess.UserID, &sess.Username, &groups, &admin, &exp)
+	err := f.read(ctx, func(db querier) error {
+		return db.QueryRowContext(ctx, f.q("SELECT user_id, username, group_paths, admin, expires_at FROM sessions WHERE forge_id = ? AND id = ?"), f.id, hashSessionID(id)).
+			Scan(&sess.UserID, &sess.Username, &groups, &admin, &exp)
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
-	sess.ID = id
 	if err != nil {
 		return Session{}, err
 	}
@@ -57,7 +61,7 @@ func (s *Store) GetSession(ctx context.Context, id string, now time.Time) (Sessi
 		return Session{}, err
 	}
 	if !now.Before(sess.ExpiresAt) {
-		s.DeleteSession(ctx, id)
+		f.DeleteSession(ctx, id)
 		return Session{}, ErrNotFound
 	}
 	if err := json.Unmarshal([]byte(groups), &sess.Groups); err != nil {
@@ -67,34 +71,39 @@ func (s *Store) GetSession(ctx context.Context, id string, now time.Time) (Sessi
 	return sess, nil
 }
 
-func (s *Store) DeleteSession(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, s.q("DELETE FROM sessions WHERE id = ?"), hashSessionID(id))
+func (f *ForgeStore) DeleteSession(ctx context.Context, id string) error {
+	_, err := f.deleteSessions(ctx, " AND id = ?", hashSessionID(id))
 	return err
-}
-
-// DeleteExpiredSessions removes sessions that expired at or before now.
-func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
-	res, err := s.db.ExecContext(ctx, s.q("DELETE FROM sessions WHERE expires_at <= ?"), formatTime(now))
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
 }
 
 // DeleteUserSessions signs a user out everywhere, by forge username (any
 // case). They sign in again to use Pullabel, and their groups and admin
 // rights are read afresh.
-func (s *Store) DeleteUserSessions(ctx context.Context, username string) (int64, error) {
-	res, err := s.db.ExecContext(ctx, s.q("DELETE FROM sessions WHERE LOWER(username) = LOWER(?)"), username)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+func (f *ForgeStore) DeleteUserSessions(ctx context.Context, username string) (int64, error) {
+	return f.deleteSessions(ctx, " AND LOWER(username) = LOWER(?)", username)
 }
 
-// DeleteAllSessions signs everyone out.
-func (s *Store) DeleteAllSessions(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM sessions")
+// DeleteAllSessions signs everyone out of this forge.
+func (f *ForgeStore) DeleteAllSessions(ctx context.Context) (int64, error) {
+	return f.deleteSessions(ctx, "")
+}
+
+func (f *ForgeStore) deleteSessions(ctx context.Context, and string, args ...any) (n int64, err error) {
+	err = f.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, f.q("DELETE FROM sessions WHERE forge_id = ?"+and), append([]any{f.id}, args...)...)
+		if err != nil {
+			return err
+		}
+		n, err = res.RowsAffected()
+		return err
+	})
+	return n, err
+}
+
+// DeleteExpiredSessions removes sessions that expired at or before now, on
+// every forge.
+func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, s.q("DELETE FROM sessions WHERE expires_at <= ?"), formatTime(now))
 	if err != nil {
 		return 0, err
 	}

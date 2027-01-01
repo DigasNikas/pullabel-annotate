@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,17 +8,16 @@ import (
 	"testing/fstest"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
-	"github.com/DigasNikas/pullabel-annotate/internal/store"
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 )
 
 func TestServesIndexForSPARoutes(t *testing.T) {
-	st, _ := store.Open(context.Background(), "sqlite::memory:")
-	defer st.Close()
+	conn, st := addForge(t, openStore(t), forge.Conn{})
 	ui := fstest.MapFS{
 		"index.html":    {Data: []byte("<!doctype html><title>Pullabel</title>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
 	}
-	ts := httptest.NewServer(NewServer(config.Config{ForgeURL: "https://gitlab.example.com", PublicURL: origin}, st, tokenIdP{}, ui))
+	ts := httptest.NewServer(NewServer(config.Config{PublicURL: origin}, conn, st, tokenIdP{}, ui))
 	defer ts.Close()
 
 	for _, p := range []string{"/", "/datasets/x", "/callback?code=1"} {

@@ -17,16 +17,18 @@ import (
 )
 
 type server struct {
-	cfg  config.Config
-	st   *store.Store
+	conn forge.Conn
+	st   *store.ForgeStore
 	auth *auth.Auth
 	now  func() time.Time
 }
 
-// NewServer returns the full HTTP handler. ui is the built web app (may be nil in tests).
-func NewServer(cfg config.Config, st *store.Store, idp forge.IdentityProvider, ui fs.FS) http.Handler {
-	s := &server{cfg: cfg, st: st, now: time.Now}
-	s.auth = auth.NewAuth(cfg, st, idp, s.now)
+// NewServer returns the HTTP handler for one forge: conn, whose data st keeps.
+// idp asks that forge who a token belongs to. ui is the built web app (may be
+// nil in tests).
+func NewServer(cfg config.Config, conn forge.Conn, st *store.ForgeStore, idp forge.IdentityProvider, ui fs.FS) http.Handler {
+	s := &server{conn: conn, st: st, now: time.Now}
+	s.auth = auth.NewAuth(cfg, conn, st, idp, s.now)
 	req := s.auth.Require
 
 	mux := http.NewServeMux()
@@ -42,7 +44,7 @@ func NewServer(cfg config.Config, st *store.Store, idp forge.IdentityProvider, u
 	if ui != nil {
 		mux.Handle("/", spa(ui))
 	}
-	return securityHeaders(cfg, originGuard(cfg, mux))
+	return securityHeaders(conn, originGuard(cfg, mux))
 }
 
 // routes registers the dataset and labeling endpoints (datasets.go, labeling.go, export.go).
@@ -69,7 +71,7 @@ func (s *server) config(w http.ResponseWriter, _ *http.Request) {
 		APIURL     string `json:"api_url"`
 		ClientID   string `json:"client_id"`
 		TokenLogin bool   `json:"token_login"`
-	}{s.cfg.Forge, s.cfg.ForgeURL, s.cfg.ForgeAPIURL, s.cfg.ForgeClientID, s.cfg.AllowTokenLogin})
+	}{s.conn.Kind, s.conn.URL, s.conn.APIURL(), s.conn.ClientID, s.conn.TokenLogin})
 }
 
 // originGuard blocks cross-site writes: mutating requests need a JSON body
@@ -94,16 +96,18 @@ func originGuard(cfg config.Config, next http.Handler) http.Handler {
 	})
 }
 
-func securityHeaders(cfg config.Config, next http.Handler) http.Handler {
+// securityHeaders sets a policy under which pages connect to this server and to
+// the forge, and nowhere else.
+func securityHeaders(conn forge.Conn, next http.Handler) http.Handler {
 	origin := func(raw string) string {
 		if u, err := url.Parse(raw); err == nil {
 			return u.Scheme + "://" + u.Host
 		}
 		return raw
 	}
-	forgeOrigin := origin(cfg.ForgeURL)
+	forgeOrigin := origin(conn.URL)
 	connect := forgeOrigin
-	if api := origin(cfg.ForgeAPIURL); api != forgeOrigin && api != "://" {
+	if api := origin(conn.APIURL()); api != forgeOrigin {
 		connect += " " + api // api.github.com
 	}
 	csp := "default-src 'self'; connect-src 'self' " + connect +

@@ -27,11 +27,13 @@ func runSignOut(ctx context.Context, getenv func(string) string, args []string, 
 		return fmt.Errorf("database: %w", err)
 	}
 	defer st.Close()
-	if err := st.ClaimTenant(ctx, cfg.Forge, cfg.ForgeURL); err != nil {
+	conn, err := configuredForge(ctx, cfg, st)
+	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
+	f := st.Forge(conn.ID)
 	if all {
-		n, err := st.DeleteAllSessions(ctx)
+		n, err := f.DeleteAllSessions(ctx)
 		if err != nil {
 			return err
 		}
@@ -39,7 +41,7 @@ func runSignOut(ctx context.Context, getenv func(string) string, args []string, 
 		return nil
 	}
 	for _, u := range args {
-		n, err := st.DeleteUserSessions(ctx, u)
+		n, err := f.DeleteUserSessions(ctx, u)
 		if err != nil {
 			return err
 		}

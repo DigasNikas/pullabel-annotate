@@ -72,13 +72,13 @@ const changes = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 test("MRView shows the description as Markdown, never raw HTML", async () => {
-  const { container } = render(<MRView mr={mr} />);
+  const { container } = render(<MRView mr={mr} headSha="head123" />);
   expect(await screen.findByText("Why", { selector: "strong" })).toBeTruthy();
   expect(container.querySelector("img")).toBeNull();
 });
 
 test("MRView lists the changed files with their counts and kinds", async () => {
-  render(<MRView mr={mr} />);
+  render(<MRView mr={mr} headSha="head123" />);
   const user = userEvent.setup();
   await changes(user);
   const tree = screen.getByRole("navigation", { name: "Files" });
@@ -90,13 +90,13 @@ test("MRView lists the changed files with their counts and kinds", async () => {
 });
 
 test("MRView colours the code", async () => {
-  const { container } = render(<MRView mr={mr} />);
+  const { container } = render(<MRView mr={mr} headSha="head123" />);
   await changes(userEvent.setup());
   await waitFor(() => expect(container.querySelector(".hljs-keyword")).toBeTruthy());
 });
 
 test("MRView switches to side by side and remembers it", async () => {
-  render(<MRView mr={mr} />);
+  render(<MRView mr={mr} headSha="head123" />);
   const user = userEvent.setup();
   const file = await changes(user);
   expect(within(file).getByRole("table").className).toContain("unified");
@@ -106,7 +106,7 @@ test("MRView switches to side by side and remembers it", async () => {
 });
 
 test("MRView: marking a file viewed folds it, and collapse all folds the rest", async () => {
-  render(<MRView mr={mr} />);
+  render(<MRView mr={mr} headSha="head123" />);
   const user = userEvent.setup();
   const file = await changes(user);
   await user.click(within(file).getByRole("checkbox", { name: "Viewed" }));
@@ -119,7 +119,7 @@ test("MRView: marking a file viewed folds it, and collapse all folds the rest", 
 });
 
 test("MRView shows more context from the file at the MR's head commit", async () => {
-  render(<MRView mr={mr} />);
+  render(<MRView mr={mr} headSha="head123" />);
   const user = userEvent.setup();
   const file = await changes(user);
   await user.click(within(file).getByRole("button", { name: /Show 6 hidden lines/ }));
@@ -131,7 +131,7 @@ test("MRView shows more context from the file at the MR's head commit", async ()
 });
 
 test("MRView keys: d switches tabs, n and p move between files", async () => {
-  render(<MRView mr={mr} />);
+  render(<MRView mr={mr} headSha="head123" />);
   const user = userEvent.setup();
   await user.keyboard("d");
   await screen.findByRole("region", { name: "retry.go" });
@@ -142,7 +142,7 @@ test("MRView keys: d switches tabs, n and p move between files", async () => {
 });
 
 test("MRView lists commits and comment threads", async () => {
-  render(<MRView mr={mr} />);
+  render(<MRView mr={mr} headSha="head123" />);
   const user = userEvent.setup();
   await user.click(screen.getByRole("tab", { name: /Commits/ }));
   expect(await screen.findByText("Raise retry limit")).toBeTruthy();
@@ -158,7 +158,7 @@ test("MRView hides comments posted after the merge until asked: they can say how
     { id: "d1", notes: [note(1, "Is 5 enough?", "2026-05-31T10:00:00Z"), note(2, "This caused the outage", "2026-06-03T00:00:00Z")] },
     { id: "d2", notes: [note(3, "Reverting", "2026-06-04T00:00:00Z")] },
   ]);
-  render(<MRView mr={mr} />);
+  render(<MRView mr={mr} headSha="head123" />);
   const user = userEvent.setup();
   await user.click(screen.getByRole("tab", { name: /Discussions/ }));
   await screen.findByText("Is 5 enough?");
@@ -179,19 +179,19 @@ test("MRView reads more context at the stored head commit, not the forge's curre
 });
 
 test("MRView leaves out the parts the dataset hides", async () => {
-  render(<MRView mr={mr} hidden={["discussions", "commits"]} />);
+  render(<MRView mr={mr} headSha="head123" hidden={["discussions", "commits"]} />);
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Description", "Changes"]);
 });
 
 test("MRView with one part left shows it without tabs, starting there", async () => {
-  render(<MRView mr={mr} hidden={["description", "commits", "discussions"]} />);
+  render(<MRView mr={mr} headSha="head123" hidden={["description", "commits", "discussions"]} />);
   expect(screen.queryByRole("tablist")).toBeNull();
   expect(await screen.findByRole("region", { name: "retry.go" })).toBeTruthy();
   expect(screen.queryByText(/retries were lost/)).toBeNull();
 });
 
 test("MRView starts on the first part shown, and d never opens a hidden one", async () => {
-  render(<MRView mr={mr} hidden={["description"]} />);
+  render(<MRView mr={mr} headSha="head123" hidden={["description"]} />);
   expect(screen.getByRole("tab", { name: /Changes/ }).getAttribute("aria-selected")).toBe("true");
   await userEvent.setup().keyboard("d");
   expect(screen.queryByText(/retries were lost/)).toBeNull();

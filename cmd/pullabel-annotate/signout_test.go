@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
@@ -21,7 +22,8 @@ func TestSignOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ClaimTenant(ctx, "gitlab", "https://gitlab.example.com"); err != nil {
+	conn, err := st.AddForge(ctx, forge.Conn{Slug: "gitlab", Name: "GitLab", Kind: "gitlab", URL: "https://gitlab.example.com", ClientID: "c"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	later := time.Now().Add(time.Hour)
@@ -30,7 +32,7 @@ func TestSignOut(t *testing.T) {
 		{ID: "b", UserID: 2, Username: "bo", ExpiresAt: later},
 		{ID: "c", UserID: 3, Username: "cy", ExpiresAt: later},
 	} {
-		if err := st.CreateSession(ctx, s); err != nil {
+		if err := st.Forge(conn.ID).CreateSession(ctx, s); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,8 +58,8 @@ func TestSignOut(t *testing.T) {
 			t.Errorf("sign-out %q: no error", args)
 		}
 	}
-	// A database stamped for another forge is refused, like the server does.
-	env["FORGE_URL"] = "https://github.com"
+	// Another GitLab's database is refused, like the server does.
+	env["FORGE_URL"] = "https://gitlab.com"
 	if err := runSignOut(ctx, getenv, []string{"--all"}, &out); err == nil {
 		t.Error("sign-out against another forge's database: no error")
 	}

@@ -36,6 +36,7 @@ const mr = (iid: number): MergedMR => ({
   merged_at: "2026-06-01T00:00:00Z",
   web_url: `https://gitlab.example.com/acme/api/-/merge_requests/${iid}`,
   merge_sha: "abcdef1",
+  head_sha: "1111111",
   changes_count: "3",
 });
 

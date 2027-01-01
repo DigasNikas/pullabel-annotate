@@ -1,8 +1,8 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -10,18 +10,19 @@ import (
 
 func TestSessionExpiry(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
+		f := seedForge(t, s)
 		in := Session{ID: "abc", UserID: 1234, Username: "alice", Groups: []string{"acme/eng", "acme/ops"}, Admin: true, ExpiresAt: t0.Add(time.Hour)}
-		must(t, s.CreateSession(ctx, in))
-		got, err := s.GetSession(ctx, "abc", t0)
+		must(t, f.CreateSession(ctx, in))
+		got, err := f.GetSession(ctx, "abc", t0)
 		must(t, err)
 		if got.UserID != 1234 || got.Username != "alice" || !got.Admin || !reflect.DeepEqual(got.Groups, in.Groups) || !got.ExpiresAt.Equal(in.ExpiresAt) {
 			t.Fatalf("session = %+v", got)
 		}
-		if _, err := s.GetSession(ctx, "abc", t0.Add(2*time.Hour)); !errors.Is(err, ErrNotFound) {
+		if _, err := f.GetSession(ctx, "abc", t0.Add(2*time.Hour)); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("expired session err = %v", err)
 		}
-		must(t, s.DeleteSession(ctx, "abc"))
-		if _, err := s.GetSession(ctx, "abc", t0); !errors.Is(err, ErrNotFound) {
+		must(t, f.DeleteSession(ctx, "abc"))
+		if _, err := f.GetSession(ctx, "abc", t0); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("deleted session err = %v", err)
 		}
 	})
@@ -31,16 +32,17 @@ func TestSessionExpiry(t *testing.T) {
 // expiring half a second after now must survive the purge.
 func TestDeleteExpiredSessions(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		must(t, s.CreateSession(ctx, Session{ID: "soon", UserID: 1, ExpiresAt: t0.Add(500 * time.Millisecond)}))
-		must(t, s.CreateSession(ctx, Session{ID: "old", UserID: 1, ExpiresAt: t0.Add(-time.Hour)}))
-		must(t, s.CreateSession(ctx, Session{ID: "later", UserID: 1, ExpiresAt: t0.Add(time.Hour)}))
+		f := seedForge(t, s)
+		must(t, f.CreateSession(ctx, Session{ID: "soon", UserID: 1, ExpiresAt: t0.Add(500 * time.Millisecond)}))
+		must(t, f.CreateSession(ctx, Session{ID: "old", UserID: 1, ExpiresAt: t0.Add(-time.Hour)}))
+		must(t, f.CreateSession(ctx, Session{ID: "later", UserID: 1, ExpiresAt: t0.Add(time.Hour)}))
 		n, err := s.DeleteExpiredSessions(ctx, t0)
 		must(t, err)
 		if n != 1 {
 			t.Fatalf("deleted %d, want 1", n)
 		}
 		for _, id := range []string{"soon", "later"} {
-			if _, err := s.GetSession(ctx, id, t0); err != nil {
+			if _, err := f.GetSession(ctx, id, t0); err != nil {
 				t.Errorf("%s: %v", id, err)
 			}
 		}
@@ -49,23 +51,24 @@ func TestDeleteExpiredSessions(t *testing.T) {
 
 func TestDeleteUserSessions(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
+		f := seedForge(t, s)
 		for _, sess := range []Session{
 			{ID: "a1", UserID: 1, Username: "Alice", ExpiresAt: t0.Add(time.Hour)},
 			{ID: "a2", UserID: 1, Username: "Alice", ExpiresAt: t0.Add(time.Hour)},
 			{ID: "b1", UserID: 2, Username: "bo", ExpiresAt: t0.Add(time.Hour)},
 		} {
-			must(t, s.CreateSession(ctx, sess))
+			must(t, f.CreateSession(ctx, sess))
 		}
 		// Forge usernames ignore case.
-		n, err := s.DeleteUserSessions(ctx, "alice")
+		n, err := f.DeleteUserSessions(ctx, "alice")
 		must(t, err)
 		if n != 2 {
 			t.Fatalf("deleted %d, want 2", n)
 		}
-		if _, err := s.GetSession(ctx, "b1", t0); err != nil {
+		if _, err := f.GetSession(ctx, "b1", t0); err != nil {
 			t.Fatalf("bo's session: %v", err)
 		}
-		n, err = s.DeleteAllSessions(ctx)
+		n, err = f.DeleteAllSessions(ctx)
 		must(t, err)
 		if n != 1 {
 			t.Fatalf("deleted %d, want 1", n)
@@ -77,36 +80,55 @@ func TestDeleteUserSessions(t *testing.T) {
 // replayed as someone's cookie.
 func TestSessionIDStoredHashed(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		must(t, s.CreateSession(ctx, Session{ID: "cookie-value", UserID: 1, ExpiresAt: t0.Add(time.Hour)}))
+		f := seedForge(t, s)
+		must(t, f.CreateSession(ctx, Session{ID: "cookie-value", UserID: 1, ExpiresAt: t0.Add(time.Hour)}))
 		var stored string
-		must(t, s.db.QueryRowContext(ctx, "SELECT id FROM sessions").Scan(&stored))
+		must(t, past(s, func(tx *sql.Tx) error { return tx.QueryRowContext(ctx, "SELECT id FROM sessions").Scan(&stored) }))
 		if stored == "cookie-value" || len(stored) != 64 {
 			t.Fatalf("stored id = %q, want a SHA-256 hex digest", stored)
 		}
-		got, err := s.GetSession(ctx, "cookie-value", t0)
+		got, err := f.GetSession(ctx, "cookie-value", t0)
 		must(t, err)
 		if got.ID != "cookie-value" {
 			t.Errorf("session ID = %q, want the cookie value back", got.ID)
 		}
-		if _, err := s.GetSession(ctx, stored, t0); !errors.Is(err, ErrNotFound) {
+		if _, err := f.GetSession(ctx, stored, t0); !errors.Is(err, ErrNotFound) {
 			t.Errorf("the stored hash must not work as a cookie: err = %v", err)
 		}
 	})
 }
 
-// Sessions from before hashing are dropped: their rows hold raw IDs.
-func TestHashingMigrationSignsEveryoneOut(t *testing.T) {
-	dsn := "sqlite://" + filepath.Join(t.TempDir(), "p.db")
-	old, err := openAt(ctx, dsn, 6) // just before session hashes
-	must(t, err)
-	must(t, old.CreateSession(ctx, Session{ID: "raw", UserID: 1, ExpiresAt: t0.Add(time.Hour)}))
-	old.Close()
-	s, err := Open(ctx, dsn)
-	must(t, err)
-	defer s.Close()
-	var n int
-	must(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sessions").Scan(&n))
-	if n != 0 {
-		t.Fatalf("%d sessions survived the migration", n)
-	}
+// A session is good on the forge it was made on, and nowhere else: a cookie
+// copied to another forge's address isn't signed in there.
+func TestSessionBelongsToItsForge(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		a, b := seedForge(t, s), seedForge(t, s)
+		must(t, a.CreateSession(ctx, Session{ID: "on-a", UserID: 1, Username: "alice", ExpiresAt: t0.Add(time.Hour)}))
+		must(t, b.CreateSession(ctx, Session{ID: "on-b", UserID: 1, Username: "alice", ExpiresAt: t0.Add(time.Hour)}))
+		if _, err := b.GetSession(ctx, "on-a", t0); !errors.Is(err, ErrNotFound) {
+			t.Errorf("a's session on b: %v, want ErrNotFound", err)
+		}
+		// Two people who happen to have the same username.
+		if n, err := a.DeleteUserSessions(ctx, "alice"); err != nil || n != 1 {
+			t.Fatalf("signed out of %d, %v, want 1", n, err)
+		}
+		if _, err := a.GetSession(ctx, "on-a", t0); !errors.Is(err, ErrNotFound) {
+			t.Errorf("a's session after signing out: %v", err)
+		}
+		if _, err := b.GetSession(ctx, "on-b", t0); err != nil {
+			t.Errorf("signing alice out of a also ended b's session: %v", err)
+		}
+	})
+}
+
+// The hourly purge covers every forge.
+func TestDeleteExpiredSessionsOnEveryForge(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		for range 2 {
+			must(t, seedForge(t, s).CreateSession(ctx, Session{ID: "old", UserID: 1, ExpiresAt: t0.Add(-time.Hour)}))
+		}
+		if n, err := s.DeleteExpiredSessions(ctx, t0); err != nil || n != 2 {
+			t.Fatalf("deleted %d, %v, want 2", n, err)
+		}
+	})
 }

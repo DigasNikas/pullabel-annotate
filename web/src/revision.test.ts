@@ -28,9 +28,5 @@ test("revisionDrift: a different merge or head commit is drift", () => {
 
 test("revisionDrift: a commit the forge no longer reports can't be checked, so it's drift", () => {
   expect(revisionDrift(item, mr({ merge_sha: "" }))).toEqual({ what: "merge", stored: "abcdef1", now: "" });
-  expect(revisionDrift(item, mr({ head_sha: undefined }))).toEqual({ what: "head", stored: "1111111aaaa", now: "" });
-});
-
-test("revisionDrift: MRs added before head commits were kept are checked on the merge commit only", () => {
-  expect(revisionDrift({ ...item, head_sha: undefined }, mr({ head_sha: "2222222" }))).toBeNull();
+  expect(revisionDrift(item, mr({ head_sha: "" }))).toEqual({ what: "head", stored: "1111111aaaa", now: "" });
 });

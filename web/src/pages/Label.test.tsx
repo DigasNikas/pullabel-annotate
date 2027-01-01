@@ -40,6 +40,7 @@ const mr = (iid: number, authorId = 7): MergedMR => ({
   merged_at: "2026-06-01T00:00:00Z",
   web_url: `https://gitlab.example.com/acme/api/-/merge_requests/${iid}`,
   merge_sha: "abcdef1",
+  head_sha: "1111111",
   changes_count: "3",
 });
 
@@ -73,7 +74,7 @@ function setup(d: Dataset, queue: ItemRef[][], mrs: Record<number, MergedMR | Er
   );
 }
 
-const ref = (iid: number): ItemRef => ({ project_id: 42, mr_iid: iid, merge_sha: "abcdef1" });
+const ref = (iid: number): ItemRef => ({ project_id: 42, mr_iid: iid, merge_sha: "abcdef1", head_sha: "1111111" });
 
 let mine: Answer[] = [];
 const answer = (iid: number, label: string | null): Answer => ({
@@ -268,7 +269,7 @@ test("Label says when you've labeled everything", async () => {
 
 test("Label shows the commit being labeled, linked to its diff on GitLab", async () => {
   const sha = "4b6d3f09c41e0b7a2d84f61c3e5b0a7d9f2e8c1a";
-  setup(dataset(), [[{ project_id: 42, mr_iid: 1, merge_sha: sha }]], { 1: { ...mr(1), merge_sha: sha } });
+  setup(dataset(), [[{ ...ref(1), merge_sha: sha }]], { 1: { ...mr(1), merge_sha: sha } });
   const link = await screen.findByRole("link", { name: /4b6d3f0/ });
   expect(link.getAttribute("href")).toBe(`https://gitlab.example.com/acme/api/-/commit/${sha}`);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -291,7 +292,7 @@ test("Label won't label an MR whose commit changed since it was added, but lets 
 });
 
 test("Label won't label an MR whose head commit changed since it was added", async () => {
-  setup(dataset(), [[{ ...ref(1), head_sha: "1111111" }]], { 1: { ...mr(1), head_sha: "2222222" } });
+  setup(dataset(), [[ref(1)]], { 1: { ...mr(1), head_sha: "2222222" } });
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toMatch(/1111111/);
   expect(alert.textContent).toMatch(/2222222/);

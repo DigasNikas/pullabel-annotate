@@ -1,14 +1,15 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"testing"
 )
 
 func TestCreateGetDataset(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
+		f := seedForge(t, s)
 		in := Dataset{
 			Name:             "risk",
 			OwnerID:          7,
@@ -16,14 +17,14 @@ func TestCreateGetDataset(t *testing.T) {
 			Keys:             []Key{{Key: "zeta"}, {Key: "alpha"}, {Key: "mid"}},
 			Members:          []Member{{Kind: "group", Ref: "acme/eng"}, {Kind: "user", Ref: "1234"}},
 		}
-		created, err := s.CreateDataset(ctx, in)
+		created, err := f.CreateDataset(ctx, in)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(created.ID) != 32 {
 			t.Fatalf("id = %q", created.ID)
 		}
-		got, err := s.GetDataset(ctx, created.ID)
+		got, err := f.GetDataset(ctx, created.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,22 +43,37 @@ func TestCreateGetDataset(t *testing.T) {
 		if got.CreatedAt.IsZero() {
 			t.Error("created_at not set")
 		}
-		if _, err := s.GetDataset(ctx, "nope"); !errors.Is(err, ErrNotFound) {
+		if _, err := f.GetDataset(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("missing dataset err = %v", err)
+		}
+	})
+}
+
+// A change that fails halfway is undone whole: here the second label, after
+// the dataset itself was written.
+func TestFailedWriteIsUndone(t *testing.T) {
+	eachStore(t, func(t *testing.T, s *Store) {
+		f := seedForge(t, s)
+		if _, err := f.CreateDataset(ctx, Dataset{Name: "twice", Keys: []Key{{Key: "low"}, {Key: "low"}}}); err == nil {
+			t.Fatal("two labels with the same name were accepted")
+		}
+		if all, err := f.ListDatasets(ctx); err != nil || len(all) != 0 {
+			t.Errorf("datasets after = %+v, %v, want none", all, err)
 		}
 	})
 }
 
 func TestListAndUpdateDataset(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s)
+		f := seedForge(t, s)
+		d := seedDataset(t, f)
 		d.Name = "renamed"
 		d.SourceProjectIDs = []int64{1}
 		d.Members = []Member{{Kind: "user", Ref: "9"}}
-		if err := s.UpdateDataset(ctx, d); err != nil {
+		if err := f.UpdateDataset(ctx, d); err != nil {
 			t.Fatal(err)
 		}
-		all, err := s.ListDatasets(ctx)
+		all, err := f.ListDatasets(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -70,14 +86,15 @@ func TestListAndUpdateDataset(t *testing.T) {
 
 func TestAddKeyDuplicate(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s)
-		if err := s.AddKey(ctx, d.ID, "critical"); err != nil {
+		f := seedForge(t, s)
+		d := seedDataset(t, f)
+		if err := f.AddKey(ctx, d.ID, "critical"); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.AddKey(ctx, d.ID, "critical"); !errors.Is(err, ErrConflict) {
+		if err := f.AddKey(ctx, d.ID, "critical"); !errors.Is(err, ErrConflict) {
 			t.Fatalf("duplicate key err = %v", err)
 		}
-		got, _ := s.GetDataset(ctx, d.ID)
+		got, _ := f.GetDataset(ctx, d.ID)
 		if got.Keys[3].Key != "critical" {
 			t.Fatalf("new key not appended: %v", got.Keys)
 		}
@@ -86,15 +103,16 @@ func TestAddKeyDuplicate(t *testing.T) {
 
 func TestRetireKey(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s)
-		if err := s.SetKeyRetired(ctx, d.ID, "low", true); err != nil {
+		f := seedForge(t, s)
+		d := seedDataset(t, f)
+		if err := f.SetKeyRetired(ctx, d.ID, "low", true); err != nil {
 			t.Fatal(err)
 		}
-		got, _ := s.GetDataset(ctx, d.ID)
+		got, _ := f.GetDataset(ctx, d.ID)
 		if !got.Keys[0].Retired {
 			t.Fatal("low not retired")
 		}
-		if err := s.SetKeyRetired(ctx, d.ID, "nope", true); !errors.Is(err, ErrNotFound) {
+		if err := f.SetKeyRetired(ctx, d.ID, "nope", true); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("unknown key err = %v", err)
 		}
 	})
@@ -102,22 +120,23 @@ func TestRetireKey(t *testing.T) {
 
 func TestDeleteKeyUsed(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s)
-		s.AddItems(ctx, d.ID, []Item{item(1)})
-		if err := s.SetLabel(ctx, d.ID, 42, 1, 100, "low", t0); err != nil {
+		f := seedForge(t, s)
+		d := seedDataset(t, f)
+		f.AddItems(ctx, d.ID, []Item{item(1)})
+		if err := f.SetLabel(ctx, d.ID, 42, 1, 100, "low", t0); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.DeleteKey(ctx, d.ID, "low"); !errors.Is(err, ErrConflict) {
+		if err := f.DeleteKey(ctx, d.ID, "low"); !errors.Is(err, ErrConflict) {
 			t.Fatalf("delete used key err = %v", err)
 		}
-		if err := s.DeleteKey(ctx, d.ID, "high"); err != nil {
+		if err := f.DeleteKey(ctx, d.ID, "high"); err != nil {
 			t.Fatal(err)
 		}
-		got, _ := s.GetDataset(ctx, d.ID)
+		got, _ := f.GetDataset(ctx, d.ID)
 		if len(got.Keys) != 2 {
 			t.Fatalf("keys after delete = %v", got.Keys)
 		}
-		if err := s.DeleteKey(ctx, d.ID, "high"); !errors.Is(err, ErrNotFound) {
+		if err := f.DeleteKey(ctx, d.ID, "high"); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("delete missing key err = %v", err)
 		}
 	})
@@ -125,39 +144,40 @@ func TestDeleteKeyUsed(t *testing.T) {
 
 func TestDeleteDatasetRemovesEverythingInIt(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d := seedDataset(t, s)
-		other := seedDataset(t, s)
+		f := seedForge(t, s)
+		d := seedDataset(t, f)
+		other := seedDataset(t, f)
 		for _, ds := range []string{d.ID, other.ID} {
-			if _, _, err := s.AddItems(ctx, ds, []Item{item(1), item(2)}, Event{Kind: "mrs_added"}); err != nil {
+			if _, _, err := f.AddItems(ctx, ds, []Item{item(1), item(2)}, Event{Kind: "mrs_added"}); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.SetLabel(ctx, ds, 42, 1, 9, "low", t0); err != nil {
+			if err := f.SetLabel(ctx, ds, 42, 1, 9, "low", t0); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.Skip(ctx, ds, 42, 2, 9, t0, ""); err != nil {
+			if err := f.Skip(ctx, ds, 42, 2, 9, t0, ""); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := s.DeleteDataset(ctx, d.ID); err != nil {
+		if err := f.DeleteDataset(ctx, d.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.GetDataset(ctx, d.ID); !errors.Is(err, ErrNotFound) {
+		if _, err := f.GetDataset(ctx, d.ID); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("get after delete: %v", err)
 		}
-		for _, table := range []string{"items", "labels", "skips", "label_keys", "dataset_members", "dataset_events"} {
+		for _, table := range []string{"items", "answers", "label_keys", "dataset_members", "dataset_events"} {
 			var n int
-			if err := s.db.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM "+table+" WHERE dataset_id = ?"), d.ID).Scan(&n); err != nil {
-				t.Fatal(err)
-			}
+			must(t, past(s, func(tx *sql.Tx) error {
+				return tx.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM "+table+" WHERE dataset_id = ?"), d.ID).Scan(&n)
+			}))
 			if n != 0 {
 				t.Errorf("%s still has %d rows for the deleted dataset", table, n)
 			}
 		}
 		rows := 0
-		if err := s.ExportRows(ctx, other.ID, func(ExportRow) error { rows++; return nil }); err != nil || rows != 2 {
+		if err := f.ExportRows(ctx, other.ID, func(ExportRow) error { rows++; return nil }); err != nil || rows != 2 {
 			t.Fatalf("other dataset touched: %d rows, %v", rows, err)
 		}
-		if err := s.DeleteDataset(ctx, d.ID); !errors.Is(err, ErrNotFound) {
+		if err := f.DeleteDataset(ctx, d.ID); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("second delete: %v", err)
 		}
 	})
@@ -167,19 +187,20 @@ func TestDeleteDatasetRemovesEverythingInIt(t *testing.T) {
 // of queries, and each dataset gets its own.
 func TestListDatasetsWithProgress(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		a := seedDataset(t, s, "low", "high")
-		b := seedDataset(t, s, "yes")
+		f := seedForge(t, s)
+		a := seedDataset(t, f, "low", "high")
+		b := seedDataset(t, f, "yes")
 		b.Members = []Member{{Kind: "group", Ref: "acme"}, {Kind: "user", Ref: "7"}}
-		must(t, s.UpdateDataset(ctx, b))
-		empty := seedDataset(t, s, "x")
-		s.AddItems(ctx, a.ID, []Item{item(1), item(2), item(3)})
-		s.AddItems(ctx, b.ID, []Item{item(1)})
-		must(t, s.SetLabel(ctx, a.ID, 42, 1, 7, "low", t0))
-		must(t, s.SetLabel(ctx, a.ID, 42, 2, 7, "high", t0))
-		must(t, s.SetLabel(ctx, a.ID, 42, 1, 8, "low", t0))
-		must(t, s.SetLabel(ctx, b.ID, 42, 1, 8, "yes", t0))
+		must(t, f.UpdateDataset(ctx, b))
+		empty := seedDataset(t, f, "x")
+		f.AddItems(ctx, a.ID, []Item{item(1), item(2), item(3)})
+		f.AddItems(ctx, b.ID, []Item{item(1)})
+		must(t, f.SetLabel(ctx, a.ID, 42, 1, 7, "low", t0))
+		must(t, f.SetLabel(ctx, a.ID, 42, 2, 7, "high", t0))
+		must(t, f.SetLabel(ctx, a.ID, 42, 1, 8, "low", t0))
+		must(t, f.SetLabel(ctx, b.ID, 42, 1, 8, "yes", t0))
 
-		all, err := s.ListDatasets(ctx)
+		all, err := f.ListDatasets(ctx)
 		must(t, err)
 		byID := map[string]Dataset{}
 		for _, d := range all {
@@ -192,10 +213,10 @@ func TestListDatasetsWithProgress(t *testing.T) {
 			t.Errorf("members: a=%v b=%v", byID[a.ID].Members, byID[b.ID].Members)
 		}
 
-		progress, err := s.ProgressAll(ctx, 7)
+		progress, err := f.ProgressAll(ctx, 7)
 		must(t, err)
 		for _, d := range []Dataset{a, b, empty} {
-			want, err := s.Progress(ctx, d.ID, 7)
+			want, err := f.Progress(ctx, d.ID, 7)
 			must(t, err)
 			if progress[d.ID] != want {
 				t.Errorf("%s: ProgressAll = %+v, Progress = %+v", d.Name, progress[d.ID], want)
@@ -209,50 +230,28 @@ func TestListDatasetsWithProgress(t *testing.T) {
 
 func TestDatasetHiddenParts(t *testing.T) {
 	eachStore(t, func(t *testing.T, s *Store) {
-		d, err := s.CreateDataset(ctx, Dataset{Name: "r", OwnerID: 1, HiddenParts: []string{"title", "forge_links"}})
+		f := seedForge(t, s)
+		d, err := f.CreateDataset(ctx, Dataset{Name: "r", OwnerID: 1, HiddenParts: []string{"title", "forge_links"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.GetDataset(ctx, d.ID)
+		got, err := f.GetDataset(ctx, d.ID)
 		if err != nil || !reflect.DeepEqual(got.HiddenParts, []string{"title", "forge_links"}) {
 			t.Fatalf("hidden = %v, err %v", got.HiddenParts, err)
 		}
 		got.HiddenParts = []string{"commits"}
-		if err := s.UpdateDataset(ctx, got); err != nil {
+		if err := f.UpdateDataset(ctx, got); err != nil {
 			t.Fatal(err)
 		}
-		if got, _ = s.GetDataset(ctx, d.ID); !reflect.DeepEqual(got.HiddenParts, []string{"commits"}) {
+		if got, _ = f.GetDataset(ctx, d.ID); !reflect.DeepEqual(got.HiddenParts, []string{"commits"}) {
 			t.Fatalf("after update hidden = %v", got.HiddenParts)
 		}
-		plain, err := s.CreateDataset(ctx, Dataset{Name: "p", OwnerID: 1})
+		plain, err := f.CreateDataset(ctx, Dataset{Name: "p", OwnerID: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, _ = s.GetDataset(ctx, plain.ID); got.HiddenParts == nil || len(got.HiddenParts) != 0 {
+		if got, _ = f.GetDataset(ctx, plain.ID); got.HiddenParts == nil || len(got.HiddenParts) != 0 {
 			t.Fatalf("default hidden = %#v, want []string{}", got.HiddenParts)
 		}
 	})
-}
-
-// Datasets from before the setting show raters everything.
-func TestHiddenPartsMigrationKeepsDatasets(t *testing.T) {
-	dsn := "sqlite://" + filepath.Join(t.TempDir(), "p.db")
-	old, err := openAt(ctx, dsn, len(migrations)-1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := old.db.ExecContext(ctx, `INSERT INTO datasets (id, name, owner_id, source_project_ids, created_at)
-		VALUES ('d1', 'old', 1, '[]', '2026-12-01T00:00:00Z')`); err != nil {
-		t.Fatal(err)
-	}
-	old.Close()
-	s, err := Open(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	got, err := s.GetDataset(ctx, "d1")
-	if err != nil || got.HiddenParts == nil || len(got.HiddenParts) != 0 {
-		t.Fatalf("hidden = %#v, err %v", got.HiddenParts, err)
-	}
 }

@@ -31,7 +31,7 @@ type Member struct {
 }
 
 // CreateDataset stores d with a new ID and creation time and returns it.
-func (s *Store) CreateDataset(ctx context.Context, d Dataset, evs ...Event) (Dataset, error) {
+func (f *ForgeStore) CreateDataset(ctx context.Context, d Dataset, evs ...Event) (Dataset, error) {
 	d.ID = newID()
 	d.CreatedAt = time.Now().UTC()
 	for i := range d.Keys {
@@ -46,43 +46,41 @@ func (s *Store) CreateDataset(ctx context.Context, d Dataset, evs ...Event) (Dat
 	if err != nil {
 		return Dataset{}, err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Dataset{}, err
-	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, s.q(`INSERT INTO datasets
-		(id, name, owner_id, source_project_ids, hidden_parts, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`),
-		d.ID, d.Name, d.OwnerID, string(sources), string(hidden), formatTime(d.CreatedAt))
-	if err != nil {
-		return Dataset{}, err
-	}
-	for i, k := range d.Keys {
-		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO label_keys (dataset_id, key, retired, position) VALUES (?, ?, 0, ?)"), d.ID, k.Key, i); err != nil {
-			return Dataset{}, err
+	err = f.write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, f.q(`INSERT INTO datasets
+			(forge_id, id, name, owner_id, source_project_ids, hidden_parts, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`),
+			f.id, d.ID, d.Name, d.OwnerID, string(sources), string(hidden), formatTime(d.CreatedAt))
+		if err != nil {
+			return err
 		}
-	}
-	if err := s.insertMembers(ctx, tx, d.ID, d.Members); err != nil {
+		for i, k := range d.Keys {
+			if _, err := tx.ExecContext(ctx, f.q("INSERT INTO label_keys (forge_id, dataset_id, key, retired, position) VALUES (?, ?, ?, 0, ?)"), f.id, d.ID, k.Key, i); err != nil {
+				return err
+			}
+		}
+		if err := f.insertMembers(ctx, tx, d.ID, d.Members); err != nil {
+			return err
+		}
+		return f.recordEvents(ctx, tx, d.ID, evs)
+	})
+	if err != nil {
 		return Dataset{}, err
 	}
-	if err := s.recordEvents(ctx, tx, d.ID, evs); err != nil {
-		return Dataset{}, err
-	}
-	return d, tx.Commit()
+	return d, nil
 }
 
-func (s *Store) insertMembers(ctx context.Context, tx *sql.Tx, id string, members []Member) error {
+func (f *ForgeStore) insertMembers(ctx context.Context, tx *sql.Tx, id string, members []Member) error {
 	for _, m := range members {
-		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO dataset_members (dataset_id, kind, ref) VALUES (?, ?, ?)"), id, m.Kind, m.Ref); err != nil {
+		if _, err := tx.ExecContext(ctx, f.q("INSERT INTO dataset_members (forge_id, dataset_id, kind, ref) VALUES (?, ?, ?, ?)"), f.id, id, m.Kind, m.Ref); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Store) GetDataset(ctx context.Context, id string) (Dataset, error) {
-	ds, err := s.queryDatasets(ctx, "WHERE id = ?", id)
+func (f *ForgeStore) GetDataset(ctx context.Context, id string) (Dataset, error) {
+	ds, err := f.queryDatasets(ctx, "WHERE forge_id = ? AND id = ?", f.id, id)
 	if err != nil {
 		return Dataset{}, err
 	}
@@ -92,46 +90,46 @@ func (s *Store) GetDataset(ctx context.Context, id string) (Dataset, error) {
 	return ds[0], nil
 }
 
-func (s *Store) ListDatasets(ctx context.Context) ([]Dataset, error) {
-	return s.queryDatasets(ctx, "")
+func (f *ForgeStore) ListDatasets(ctx context.Context) ([]Dataset, error) {
+	return f.queryDatasets(ctx, "WHERE forge_id = ?", f.id)
 }
 
-func (s *Store) queryDatasets(ctx context.Context, where string, args ...any) ([]Dataset, error) {
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT id, name, owner_id, source_project_ids, hidden_parts, created_at
-		FROM datasets `+where+` ORDER BY created_at, id`), args...)
-	if err != nil {
-		return nil, err
-	}
+func (f *ForgeStore) queryDatasets(ctx context.Context, where string, args ...any) ([]Dataset, error) {
 	var out []Dataset
-	for rows.Next() {
-		var (
-			d                    Dataset
-			sources, hidden, cAt string
-		)
-		if err := rows.Scan(&d.ID, &d.Name, &d.OwnerID, &sources, &hidden, &cAt); err != nil {
-			rows.Close()
-			return nil, err
+	err := f.read(ctx, func(db querier) error {
+		rows, err := db.QueryContext(ctx, f.q(`SELECT id, name, owner_id, source_project_ids, hidden_parts, created_at
+			FROM datasets `+where+` ORDER BY created_at, id`), args...)
+		if err != nil {
+			return err
 		}
-		if err := json.Unmarshal([]byte(sources), &d.SourceProjectIDs); err != nil {
-			rows.Close()
-			return nil, err
+		defer rows.Close()
+		for rows.Next() {
+			var (
+				d                    Dataset
+				sources, hidden, cAt string
+			)
+			if err := rows.Scan(&d.ID, &d.Name, &d.OwnerID, &sources, &hidden, &cAt); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(sources), &d.SourceProjectIDs); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(hidden), &d.HiddenParts); err != nil {
+				return err
+			}
+			d.HiddenParts = nonNilStrings(d.HiddenParts)
+			if d.CreatedAt, err = parseTime(cAt); err != nil {
+				return err
+			}
+			out = append(out, d)
 		}
-		if err := json.Unmarshal([]byte(hidden), &d.HiddenParts); err != nil {
-			rows.Close()
-			return nil, err
+		if err := rows.Err(); err != nil {
+			return err
 		}
-		d.HiddenParts = nonNilStrings(d.HiddenParts)
-		if d.CreatedAt, err = parseTime(cAt); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		out = append(out, d)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := s.loadKeysAndMembers(ctx, out, where, args...); err != nil {
+		rows.Close() // before the next query: in memory, SQLite has one connection
+		return f.loadKeysAndMembers(ctx, db, out, where, args...)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -139,7 +137,7 @@ func (s *Store) queryDatasets(ctx context.Context, where string, args ...any) ([
 
 // loadKeysAndMembers fills in the keys and members of datasets, which were
 // read with the same where clause: two queries, however many datasets.
-func (s *Store) loadKeysAndMembers(ctx context.Context, datasets []Dataset, where string, args ...any) error {
+func (f *ForgeStore) loadKeysAndMembers(ctx context.Context, db querier, datasets []Dataset, where string, args ...any) error {
 	byID := make(map[string]*Dataset, len(datasets))
 	for i := range datasets {
 		datasets[i].Keys, datasets[i].Members = nil, nil
@@ -148,11 +146,13 @@ func (s *Store) loadKeysAndMembers(ctx context.Context, datasets []Dataset, wher
 	if len(datasets) == 0 {
 		return nil
 	}
-	in := "(SELECT id FROM datasets " + where + ")"
-	rows, err := s.db.QueryContext(ctx, s.q("SELECT dataset_id, key, retired FROM label_keys WHERE dataset_id IN "+in+" ORDER BY dataset_id, position"), args...)
+	in := "forge_id = ? AND dataset_id IN (SELECT id FROM datasets " + where + ")"
+	args = append([]any{f.id}, args...)
+	rows, err := db.QueryContext(ctx, f.q("SELECT dataset_id, key, retired FROM label_keys WHERE "+in+" ORDER BY dataset_id, position"), args...)
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var (
 			id      string
@@ -160,7 +160,6 @@ func (s *Store) loadKeysAndMembers(ctx context.Context, datasets []Dataset, wher
 			retired int
 		)
 		if err := rows.Scan(&id, &k.Key, &retired); err != nil {
-			rows.Close()
 			return err
 		}
 		k.Retired = retired == 1
@@ -168,33 +167,33 @@ func (s *Store) loadKeysAndMembers(ctx context.Context, datasets []Dataset, wher
 			d.Keys = append(d.Keys, k)
 		}
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	rows, err = s.db.QueryContext(ctx, s.q("SELECT dataset_id, kind, ref FROM dataset_members WHERE dataset_id IN "+in+" ORDER BY dataset_id, kind, ref"), args...)
+	rows.Close()
+	members, err := db.QueryContext(ctx, f.q("SELECT dataset_id, kind, ref FROM dataset_members WHERE "+in+" ORDER BY dataset_id, kind, ref"), args...)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
+	defer members.Close()
+	for members.Next() {
 		var (
 			id string
 			m  Member
 		)
-		if err := rows.Scan(&id, &m.Kind, &m.Ref); err != nil {
+		if err := members.Scan(&id, &m.Kind, &m.Ref); err != nil {
 			return err
 		}
 		if d := byID[id]; d != nil {
 			d.Members = append(d.Members, m)
 		}
 	}
-	return rows.Err()
+	return members.Err()
 }
 
-// UpdateDataset replaces name, sources and members.
+// UpdateDataset replaces name, sources, members and hidden parts.
 // Keys are changed only through AddKey, SetKeyRetired and DeleteKey.
-func (s *Store) UpdateDataset(ctx context.Context, d Dataset, evs ...Event) error {
+func (f *ForgeStore) UpdateDataset(ctx context.Context, d Dataset, evs ...Event) error {
 	sources, err := json.Marshal(nonNil(d.SourceProjectIDs))
 	if err != nil {
 		return err
@@ -203,111 +202,92 @@ func (s *Store) UpdateDataset(ctx context.Context, d Dataset, evs ...Event) erro
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, s.q(`UPDATE datasets SET name = ?, source_project_ids = ?, hidden_parts = ? WHERE id = ?`),
-		d.Name, string(sources), string(hidden), d.ID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	if _, err := tx.ExecContext(ctx, s.q("DELETE FROM dataset_members WHERE dataset_id = ?"), d.ID); err != nil {
-		return err
-	}
-	if err := s.insertMembers(ctx, tx, d.ID, d.Members); err != nil {
-		return err
-	}
-	if err := s.recordEvents(ctx, tx, d.ID, evs); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return f.write(ctx, func(tx *sql.Tx) error {
+		if err := changeOne(tx.ExecContext(ctx, f.q("UPDATE datasets SET name = ?, source_project_ids = ?, hidden_parts = ? WHERE forge_id = ? AND id = ?"),
+			d.Name, string(sources), string(hidden), f.id, d.ID)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, f.q("DELETE FROM dataset_members WHERE forge_id = ? AND dataset_id = ?"), f.id, d.ID); err != nil {
+			return err
+		}
+		if err := f.insertMembers(ctx, tx, d.ID, d.Members); err != nil {
+			return err
+		}
+		return f.recordEvents(ctx, tx, d.ID, evs)
+	})
 }
 
-func (s *Store) AddKey(ctx context.Context, datasetID, key string, evs ...Event) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var exists int
-	if err := tx.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM datasets WHERE id = ?"), datasetID).Scan(&exists); err != nil {
-		return err
-	}
-	if exists == 0 {
-		return ErrNotFound
-	}
-	if err := tx.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM label_keys WHERE dataset_id = ? AND key = ?"), datasetID, key).Scan(&exists); err != nil {
-		return err
-	}
-	if exists > 0 {
-		return ErrConflict
-	}
-	_, err = tx.ExecContext(ctx, s.q(`INSERT INTO label_keys (dataset_id, key, retired, position)
-		SELECT ?, ?, 0, COALESCE(MAX(position), -1) + 1 FROM label_keys WHERE dataset_id = ?`), datasetID, key, datasetID)
-	if err != nil {
-		return err
-	}
-	if err := s.recordEvents(ctx, tx, datasetID, evs); err != nil {
-		return err
-	}
-	return tx.Commit()
+func (f *ForgeStore) AddKey(ctx context.Context, datasetID, key string, evs ...Event) error {
+	return f.write(ctx, func(tx *sql.Tx) error {
+		if err := f.datasetExists(ctx, tx, datasetID); err != nil {
+			return err
+		}
+		var exists int
+		if err := tx.QueryRowContext(ctx, f.q("SELECT COUNT(*) FROM label_keys WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			return ErrConflict
+		}
+		if _, err := tx.ExecContext(ctx, f.q(`INSERT INTO label_keys (forge_id, dataset_id, key, retired, position)
+			SELECT ?, ?, ?, 0, COALESCE(MAX(position), -1) + 1 FROM label_keys WHERE forge_id = ? AND dataset_id = ?`),
+			f.id, datasetID, key, f.id, datasetID); err != nil {
+			return err
+		}
+		return f.recordEvents(ctx, tx, datasetID, evs)
+	})
 }
 
-func (s *Store) SetKeyRetired(ctx context.Context, datasetID, key string, retired bool, evs ...Event) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, s.q("UPDATE label_keys SET retired = ? WHERE dataset_id = ? AND key = ?"), boolInt(retired), datasetID, key)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	if err := s.recordEvents(ctx, tx, datasetID, evs); err != nil {
-		return err
-	}
-	return tx.Commit()
+func (f *ForgeStore) SetKeyRetired(ctx context.Context, datasetID, key string, retired bool, evs ...Event) error {
+	return f.write(ctx, func(tx *sql.Tx) error {
+		if err := changeOne(tx.ExecContext(ctx, f.q("UPDATE label_keys SET retired = ? WHERE forge_id = ? AND dataset_id = ? AND key = ?"),
+			boolInt(retired), f.id, datasetID, key)); err != nil {
+			return err
+		}
+		return f.recordEvents(ctx, tx, datasetID, evs)
+	})
 }
 
 // DeleteKey removes an unused key. A key that any label uses returns ErrConflict.
-func (s *Store) DeleteKey(ctx context.Context, datasetID, key string, evs ...Event) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var used int
-	if err := tx.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM labels WHERE dataset_id = ? AND key = ?"), datasetID, key).Scan(&used); err != nil {
-		return err
-	}
-	if used > 0 {
-		return ErrConflict
-	}
-	res, err := tx.ExecContext(ctx, s.q("DELETE FROM label_keys WHERE dataset_id = ? AND key = ?"), datasetID, key)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	if err := s.recordEvents(ctx, tx, datasetID, evs); err != nil {
-		return err
-	}
-	return tx.Commit()
+func (f *ForgeStore) DeleteKey(ctx context.Context, datasetID, key string, evs ...Event) error {
+	return f.write(ctx, func(tx *sql.Tx) error {
+		var used int
+		if err := tx.QueryRowContext(ctx, f.q("SELECT COUNT(*) FROM answers WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key).Scan(&used); err != nil {
+			return err
+		}
+		if used > 0 {
+			return ErrConflict
+		}
+		if err := changeOne(tx.ExecContext(ctx, f.q("DELETE FROM label_keys WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key)); err != nil {
+			return err
+		}
+		return f.recordEvents(ctx, tx, datasetID, evs)
+	})
 }
 
 // DeleteDataset removes a dataset and everything in it: its labels, members,
 // MRs, answers and history. It can't be undone.
-func (s *Store) DeleteDataset(ctx context.Context, datasetID string) error {
-	res, err := s.db.ExecContext(ctx, s.q("DELETE FROM datasets WHERE id = ?"), datasetID)
+func (f *ForgeStore) DeleteDataset(ctx context.Context, datasetID string) error {
+	return f.write(ctx, func(tx *sql.Tx) error {
+		return changeOne(tx.ExecContext(ctx, f.q("DELETE FROM datasets WHERE forge_id = ? AND id = ?"), f.id, datasetID))
+	})
+}
+
+// datasetExists returns ErrNotFound when this forge has no such dataset.
+func (f *ForgeStore) datasetExists(ctx context.Context, tx *sql.Tx, id string) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, f.q("SELECT COUNT(*) FROM datasets WHERE forge_id = ? AND id = ?"), f.id, id).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// changeOne takes the result of a statement that names one row, and returns
+// ErrNotFound when there's no such row.
+func changeOne(res sql.Result, err error) error {
 	if err != nil {
 		return err
 	}

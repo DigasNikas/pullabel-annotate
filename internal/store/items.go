@@ -13,8 +13,8 @@ type Item struct {
 	ProjectID int64
 	MRIID     int64
 	MergeSHA  string
-	HeadSHA   string // empty when unknown: added before revisions were kept
-	BaseSHA   string
+	HeadSHA   string
+	BaseSHA   string // empty when the forge's search doesn't say
 	SampledBy string
 }
 
@@ -24,13 +24,12 @@ type ExportRow struct {
 	MRIID     int64
 	MergeSHA  string
 	HeadSHA   string
-	BaseSHA   string
+	BaseSHA   string // empty when the forge's search doesn't say
 	SampledBy string
 	RaterID   int64
-	Key       string    // empty for a skip
-	LabeledAt time.Time // zero for a skip
+	Key       string // empty for a skip
 	Skipped   bool
-	SkippedAt *time.Time // nil for a label, and for skips recorded before skip times were kept
+	At        time.Time
 }
 
 type Progress struct {
@@ -42,45 +41,47 @@ type Progress struct {
 // AddItems inserts items that aren't in the dataset yet and counts the rest as skipped.
 // Each event in evs is recorded with the counts filled in as "added" and
 // "already_in_dataset".
-func (s *Store) AddItems(ctx context.Context, datasetID string, items []Item, evs ...Event) (added, skipped int, err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+func (f *ForgeStore) AddItems(ctx context.Context, datasetID string, items []Item, evs ...Event) (added, skipped int, err error) {
+	err = f.write(ctx, func(tx *sql.Tx) error {
+		if err := f.datasetExists(ctx, tx, datasetID); err != nil {
+			return err
+		}
+		var seq int64
+		if err := tx.QueryRowContext(ctx, f.q("SELECT COALESCE(MAX(seq), 0) FROM items WHERE forge_id = ? AND dataset_id = ?"), f.id, datasetID).Scan(&seq); err != nil {
+			return err
+		}
+		now := formatTime(time.Now())
+		for _, it := range items {
+			// ON CONFLICT lets two owners add overlapping MRs at the same time.
+			// Concurrent batches may share seq values; order ties break on the key.
+			res, err := tx.ExecContext(ctx, f.q(`INSERT INTO items (forge_id, dataset_id, project_id, mr_iid, merge_sha, head_sha, base_sha, sampled_by, added_at, seq)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT (forge_id, dataset_id, project_id, mr_iid) DO NOTHING`),
+				f.id, datasetID, it.ProjectID, it.MRIID, it.MergeSHA, it.HeadSHA, nullable(it.BaseSHA), it.SampledBy, now, seq+1)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				skipped++
+				continue
+			}
+			seq++
+			added++
+		}
+		for i := range evs {
+			d := map[string]any{}
+			for k, v := range evs[i].Detail {
+				d[k] = v
+			}
+			d["added"], d["already_in_dataset"] = added, skipped
+			evs[i].Detail = d
+		}
+		return f.recordEvents(ctx, tx, datasetID, evs)
+	})
 	if err != nil {
 		return 0, 0, err
 	}
-	defer tx.Rollback()
-	var seq int64
-	if err := tx.QueryRowContext(ctx, s.q("SELECT COALESCE(MAX(seq), 0) FROM items WHERE dataset_id = ?"), datasetID).Scan(&seq); err != nil {
-		return 0, 0, err
-	}
-	now := formatTime(time.Now())
-	for _, it := range items {
-		// ON CONFLICT lets two owners add overlapping MRs at the same time.
-		// Concurrent batches may share seq values; order ties break on the key.
-		res, err := tx.ExecContext(ctx, s.q(`INSERT INTO items (dataset_id, project_id, mr_iid, merge_sha, head_sha, base_sha, sampled_by, added_at, seq)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (dataset_id, project_id, mr_iid) DO NOTHING`), datasetID, it.ProjectID, it.MRIID, it.MergeSHA, nullable(it.HeadSHA), nullable(it.BaseSHA), it.SampledBy, now, seq+1)
-		if err != nil {
-			return 0, 0, err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			skipped++
-			continue
-		}
-		seq++
-		added++
-	}
-	for i := range evs {
-		d := map[string]any{}
-		for k, v := range evs[i].Detail {
-			d[k] = v
-		}
-		d["added"], d["already_in_dataset"] = added, skipped
-		evs[i].Detail = d
-	}
-	if err := s.recordEvents(ctx, tx, datasetID, evs); err != nil {
-		return 0, 0, err
-	}
-	return added, skipped, tx.Commit()
+	return added, skipped, nil
 }
 
 // ItemKey names one MR in a dataset.
@@ -90,21 +91,24 @@ type ItemKey struct {
 }
 
 // ItemKeys lists the MRs in a dataset in the order they were added.
-func (s *Store) ItemKeys(ctx context.Context, datasetID string) ([]ItemKey, error) {
-	rows, err := s.db.QueryContext(ctx, s.q("SELECT project_id, mr_iid FROM items WHERE dataset_id = ? ORDER BY seq, project_id, mr_iid"), datasetID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+func (f *ForgeStore) ItemKeys(ctx context.Context, datasetID string) ([]ItemKey, error) {
 	keys := []ItemKey{}
-	for rows.Next() {
-		var k ItemKey
-		if err := rows.Scan(&k.ProjectID, &k.MRIID); err != nil {
-			return nil, err
+	err := f.read(ctx, func(db querier) error {
+		rows, err := db.QueryContext(ctx, f.q("SELECT project_id, mr_iid FROM items WHERE forge_id = ? AND dataset_id = ? ORDER BY seq, project_id, mr_iid"), f.id, datasetID)
+		if err != nil {
+			return err
 		}
-		keys = append(keys, k)
-	}
-	return keys, rows.Err()
+		defer rows.Close()
+		for rows.Next() {
+			var k ItemKey
+			if err := rows.Scan(&k.ProjectID, &k.MRIID); err != nil {
+				return err
+			}
+			keys = append(keys, k)
+		}
+		return rows.Err()
+	})
+	return keys, err
 }
 
 // Multiplying seq by a rater-specific constant modulo a prime permutes the
@@ -118,206 +122,189 @@ func raterOrderMultiplier(raterID int64) int64 {
 	return (raterID%999983)*104729%999983 + 1
 }
 
-const labelCount = `(SELECT COUNT(*) FROM labels l WHERE l.dataset_id = i.dataset_id AND l.project_id = i.project_id AND l.mr_iid = i.mr_iid)`
+// answersToItem matches an item i with its answers a.
+const answersToItem = "a.forge_id = i.forge_id AND a.dataset_id = i.dataset_id AND a.project_id = i.project_id AND a.mr_iid = i.mr_iid"
 
 // Queue returns items the rater hasn't labeled or skipped and that still need
 // labels, fewest labels first. Within the same label count each rater gets a
 // different stable order, so raters working at once don't race for the same items.
-func (s *Store) Queue(ctx context.Context, datasetID string, raterID int64, limit int) ([]Item, error) {
-	mult := raterOrderMultiplier(raterID)
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT i.project_id, i.mr_iid, i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by
-		FROM items i
-		WHERE i.dataset_id = ?
-		  AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.dataset_id = i.dataset_id AND l.project_id = i.project_id AND l.mr_iid = i.mr_iid AND l.rater_id = ?)
-		  AND NOT EXISTS (SELECT 1 FROM skips k WHERE k.dataset_id = i.dataset_id AND k.project_id = i.project_id AND k.mr_iid = i.mr_iid AND k.rater_id = ?)
-		ORDER BY `+labelCount+`, (i.seq * ?) % `+orderPrime+`, i.seq, i.project_id, i.mr_iid
-		LIMIT ?`), datasetID, raterID, raterID, mult, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+func (f *ForgeStore) Queue(ctx context.Context, datasetID string, raterID int64, limit int) ([]Item, error) {
 	var out []Item
-	for rows.Next() {
-		it := Item{DatasetID: datasetID}
-		if err := rows.Scan(&it.ProjectID, &it.MRIID, &it.MergeSHA, &it.HeadSHA, &it.BaseSHA, &it.SampledBy); err != nil {
-			return nil, err
+	err := f.read(ctx, func(db querier) error {
+		// COUNT(a.key) leaves out skips, whose key is NULL.
+		rows, err := db.QueryContext(ctx, f.q(`SELECT i.project_id, i.mr_iid, i.merge_sha, i.head_sha, COALESCE(i.base_sha, ''), i.sampled_by
+			FROM items i
+			WHERE i.forge_id = ? AND i.dataset_id = ?
+			  AND NOT EXISTS (SELECT 1 FROM answers a WHERE `+answersToItem+` AND a.rater_id = ?)
+			ORDER BY (SELECT COUNT(a.key) FROM answers a WHERE `+answersToItem+`), (i.seq * ?) % `+orderPrime+`, i.seq, i.project_id, i.mr_iid
+			LIMIT ?`), f.id, datasetID, raterID, raterOrderMultiplier(raterID), limit)
+		if err != nil {
+			return err
 		}
-		out = append(out, it)
-	}
-	return out, rows.Err()
+		defer rows.Close()
+		for rows.Next() {
+			it := Item{DatasetID: datasetID}
+			if err := rows.Scan(&it.ProjectID, &it.MRIID, &it.MergeSHA, &it.HeadSHA, &it.BaseSHA, &it.SampledBy); err != nil {
+				return err
+			}
+			out = append(out, it)
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 // SetLabel records or replaces a rater's label. Every rater labels every
 // item once; there's no cap on how many raters label an item.
 // ErrNotFound: no such item. ErrConflict: key unknown or retired.
-func (s *Store) SetLabel(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, key string, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+func (f *ForgeStore) SetLabel(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, key string, now time.Time) error {
+	return f.write(ctx, func(tx *sql.Tx) error {
+		if err := f.itemExists(ctx, tx, datasetID, projectID, mrIID); err != nil {
+			return err
+		}
+		var retired int
+		err := tx.QueryRowContext(ctx, f.q("SELECT retired FROM label_keys WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key).Scan(&retired)
+		if errors.Is(err, sql.ErrNoRows) || retired == 1 {
+			return ErrConflict
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, f.q(`INSERT INTO answers (forge_id, dataset_id, project_id, mr_iid, rater_id, key, answered_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (forge_id, dataset_id, project_id, mr_iid, rater_id)
+			DO UPDATE SET key = excluded.key, skip_reason = NULL, answered_at = excluded.answered_at`),
+			f.id, datasetID, projectID, mrIID, raterID, key, formatTime(now))
 		return err
-	}
-	defer tx.Rollback()
+	})
+}
 
+// Skip hides an item from one rater's queue and records when, and why if
+// reason isn't empty (see SkipNoAccess). Skipping twice keeps the first time.
+func (f *ForgeStore) Skip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time, reason string) error {
+	return f.write(ctx, func(tx *sql.Tx) error {
+		if err := f.itemExists(ctx, tx, datasetID, projectID, mrIID); err != nil {
+			return err
+		}
+		// On the right of each =, answers is the row as it was: a label's key
+		// isn't NULL, and it has no reason.
+		_, err := tx.ExecContext(ctx, f.q(`INSERT INTO answers (forge_id, dataset_id, project_id, mr_iid, rater_id, skip_reason, answered_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (forge_id, dataset_id, project_id, mr_iid, rater_id) DO UPDATE SET
+				key = NULL,
+				skip_reason = COALESCE(excluded.skip_reason, answers.skip_reason),
+				answered_at = CASE WHEN answers.key IS NULL THEN answers.answered_at ELSE excluded.answered_at END`),
+			f.id, datasetID, projectID, mrIID, raterID, nullable(reason), formatTime(now))
+		return err
+	})
+}
+
+// itemExists returns ErrNotFound when this forge has no such dataset, or the
+// dataset no such MR.
+func (f *ForgeStore) itemExists(ctx context.Context, tx *sql.Tx, datasetID string, projectID, mrIID int64) error {
 	var n int
-	if err := tx.QueryRowContext(ctx, s.q("SELECT COUNT(*) FROM items WHERE dataset_id = ? AND project_id = ? AND mr_iid = ?"),
-		datasetID, projectID, mrIID).Scan(&n); err != nil {
+	if err := tx.QueryRowContext(ctx, f.q("SELECT COUNT(*) FROM items WHERE forge_id = ? AND dataset_id = ? AND project_id = ? AND mr_iid = ?"),
+		f.id, datasetID, projectID, mrIID).Scan(&n); err != nil {
 		return err
 	}
 	if n == 0 {
 		return ErrNotFound
 	}
-
-	var retired int
-	err = tx.QueryRowContext(ctx, s.q("SELECT retired FROM label_keys WHERE dataset_id = ? AND key = ?"), datasetID, key).Scan(&retired)
-	if errors.Is(err, sql.ErrNoRows) || retired == 1 {
-		return ErrConflict
-	}
-	if err != nil {
-		return err
-	}
-
-	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO labels (dataset_id, project_id, mr_iid, rater_id, key, labeled_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (dataset_id, project_id, mr_iid, rater_id) DO UPDATE SET key = excluded.key, labeled_at = excluded.labeled_at`),
-		datasetID, projectID, mrIID, raterID, key, formatTime(now)); err != nil {
-		return err
-	}
-	// One answer per rater and MR: a label replaces an earlier skip.
-	if _, err := tx.ExecContext(ctx, s.q("DELETE FROM skips WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
-		datasetID, projectID, mrIID, raterID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return nil
 }
 
-// Skip hides an item from one rater's queue and records when, and why if
-// reason isn't empty (see SkipNoAccess). Skipping twice keeps the first time.
-func (s *Store) Skip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time, reason string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var items, skips int
-	if err := tx.QueryRowContext(ctx, s.q(`SELECT
-		(SELECT COUNT(*) FROM items WHERE dataset_id = ? AND project_id = ? AND mr_iid = ?),
-		(SELECT COUNT(*) FROM skips WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?)`),
-		datasetID, projectID, mrIID, datasetID, projectID, mrIID, raterID).Scan(&items, &skips); err != nil {
-		return err
-	}
-	if items == 0 {
-		return ErrNotFound
-	}
-	var why any
-	if reason != "" {
-		why = reason
-	}
-	if skips == 0 {
-		if _, err := tx.ExecContext(ctx, s.q("INSERT INTO skips (dataset_id, project_id, mr_iid, rater_id, skipped_at, reason) VALUES (?, ?, ?, ?, ?, ?)"),
-			datasetID, projectID, mrIID, raterID, formatTime(now), why); err != nil {
-			return err
-		}
-	} else if why != nil {
-		if _, err := tx.ExecContext(ctx, s.q("UPDATE skips SET reason = ? WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
-			why, datasetID, projectID, mrIID, raterID); err != nil {
-			return err
-		}
-	}
-	// One answer per rater and MR: a skip replaces an earlier label.
-	if _, err := tx.ExecContext(ctx, s.q("DELETE FROM labels WHERE dataset_id = ? AND project_id = ? AND mr_iid = ? AND rater_id = ?"),
-		datasetID, projectID, mrIID, raterID); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func (s *Store) Progress(ctx context.Context, datasetID string, raterID int64) (Progress, error) {
+func (f *ForgeStore) Progress(ctx context.Context, datasetID string, raterID int64) (Progress, error) {
 	var p Progress
-	err := s.db.QueryRowContext(ctx, s.q(`SELECT
-		(SELECT COUNT(*) FROM items WHERE dataset_id = ?),
-		(SELECT COUNT(*) FROM labels WHERE dataset_id = ? AND rater_id = ?),
-		(SELECT COUNT(DISTINCT rater_id) FROM labels WHERE dataset_id = ?)`),
-		datasetID, datasetID, raterID, datasetID).Scan(&p.Items, &p.Mine, &p.Raters)
+	err := f.read(ctx, func(db querier) error {
+		return db.QueryRowContext(ctx, f.q(`SELECT
+			(SELECT COUNT(*) FROM items WHERE forge_id = ? AND dataset_id = ?),
+			(SELECT COUNT(key) FROM answers WHERE forge_id = ? AND dataset_id = ? AND rater_id = ?),
+			(SELECT COUNT(DISTINCT rater_id) FROM answers WHERE forge_id = ? AND dataset_id = ? AND key IS NOT NULL)`),
+			f.id, datasetID, f.id, datasetID, raterID, f.id, datasetID).Scan(&p.Items, &p.Mine, &p.Raters)
+	})
 	return p, err
 }
 
 // ProgressAll is Progress for every dataset at once, keyed by dataset ID, in
-// three queries. Datasets with no items are missing; their progress is zero.
-func (s *Store) ProgressAll(ctx context.Context, raterID int64) (map[string]Progress, error) {
+// two queries. Datasets with no items are missing; their progress is zero.
+func (f *ForgeStore) ProgressAll(ctx context.Context, raterID int64) (map[string]Progress, error) {
 	out := map[string]Progress{}
-	count := func(query string, set func(p *Progress, n int), args ...any) error {
-		rows, err := s.db.QueryContext(ctx, s.q(query), args...)
+	err := f.read(ctx, func(db querier) error {
+		items, err := db.QueryContext(ctx, f.q("SELECT dataset_id, COUNT(*) FROM items WHERE forge_id = ? GROUP BY dataset_id"), f.id)
+		if err != nil {
+			return err
+		}
+		defer items.Close()
+		for items.Next() {
+			var (
+				id string
+				p  Progress
+			)
+			if err := items.Scan(&id, &p.Items); err != nil {
+				return err
+			}
+			out[id] = p
+		}
+		if err := items.Err(); err != nil {
+			return err
+		}
+		items.Close()
+		labels, err := db.QueryContext(ctx, f.q(`SELECT dataset_id, COUNT(CASE WHEN rater_id = ? THEN 1 END), COUNT(DISTINCT rater_id)
+			FROM answers WHERE forge_id = ? AND key IS NOT NULL GROUP BY dataset_id`), raterID, f.id)
+		if err != nil {
+			return err
+		}
+		defer labels.Close()
+		for labels.Next() {
+			var (
+				id           string
+				mine, raters int
+			)
+			if err := labels.Scan(&id, &mine, &raters); err != nil {
+				return err
+			}
+			p := out[id]
+			p.Mine, p.Raters = mine, raters
+			out[id] = p
+		}
+		return labels.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ExportRows streams every answer, ordered by project, MR and rater.
+func (f *ForgeStore) ExportRows(ctx context.Context, datasetID string, fn func(ExportRow) error) error {
+	return f.read(ctx, func(db querier) error {
+		rows, err := db.QueryContext(ctx, f.q(`SELECT i.project_id, i.mr_iid, i.merge_sha, i.head_sha, COALESCE(i.base_sha, ''), i.sampled_by, a.rater_id, a.key, a.answered_at
+			FROM items i JOIN answers a ON `+answersToItem+`
+			WHERE i.forge_id = ? AND i.dataset_id = ?
+			ORDER BY i.project_id, i.mr_iid, a.rater_id`), f.id, datasetID)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var (
-				id string
-				n  int
+				r   ExportRow
+				key sql.NullString
+				at  string
 			)
-			if err := rows.Scan(&id, &n); err != nil {
+			if err := rows.Scan(&r.ProjectID, &r.MRIID, &r.MergeSHA, &r.HeadSHA, &r.BaseSHA, &r.SampledBy, &r.RaterID, &key, &at); err != nil {
 				return err
 			}
-			p := out[id]
-			set(&p, n)
-			out[id] = p
+			r.Key, r.Skipped = key.String, !key.Valid
+			if r.At, err = parseTime(at); err != nil {
+				return err
+			}
+			if err := fn(r); err != nil {
+				return err
+			}
 		}
 		return rows.Err()
-	}
-	if err := count("SELECT dataset_id, COUNT(*) FROM items GROUP BY dataset_id", func(p *Progress, n int) { p.Items = n }); err != nil {
-		return nil, err
-	}
-	if err := count("SELECT dataset_id, COUNT(*) FROM labels WHERE rater_id = ? GROUP BY dataset_id", func(p *Progress, n int) { p.Mine = n }, raterID); err != nil {
-		return nil, err
-	}
-	if err := count("SELECT dataset_id, COUNT(DISTINCT rater_id) FROM labels GROUP BY dataset_id", func(p *Progress, n int) { p.Raters = n }); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// ExportRows streams every label and every skip, ordered by project, MR and
-// rater; a label comes before a skip by the same rater on the same MR.
-func (s *Store) ExportRows(ctx context.Context, datasetID string, fn func(ExportRow) error) error {
-	rows, err := s.db.QueryContext(ctx, s.q(`
-		SELECT l.project_id, l.mr_iid, i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by, l.rater_id, l.key, l.labeled_at, 0 AS skipped
-		FROM labels l JOIN items i ON i.dataset_id = l.dataset_id AND i.project_id = l.project_id AND i.mr_iid = l.mr_iid
-		WHERE l.dataset_id = ?
-		UNION ALL
-		SELECT k.project_id, k.mr_iid, i.merge_sha, COALESCE(i.head_sha, ''), COALESCE(i.base_sha, ''), i.sampled_by, k.rater_id, '', k.skipped_at, 1 AS skipped
-		FROM skips k JOIN items i ON i.dataset_id = k.dataset_id AND i.project_id = k.project_id AND i.mr_iid = k.mr_iid
-		WHERE k.dataset_id = ?
-		ORDER BY 1, 2, 7, 10`), datasetID, datasetID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			r       ExportRow
-			at      sql.NullString
-			skipped int
-		)
-		if err := rows.Scan(&r.ProjectID, &r.MRIID, &r.MergeSHA, &r.HeadSHA, &r.BaseSHA, &r.SampledBy, &r.RaterID, &r.Key, &at, &skipped); err != nil {
-			return err
-		}
-		r.Skipped = skipped == 1
-		if at.Valid {
-			t, err := parseTime(at.String)
-			if err != nil {
-				return err
-			}
-			if r.Skipped {
-				r.SkippedAt = &t
-			} else {
-				r.LabeledAt = t
-			}
-		}
-		if err := fn(r); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+	})
 }
 
 // nullable stores an empty string as NULL.

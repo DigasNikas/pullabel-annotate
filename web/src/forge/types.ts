@@ -32,14 +32,14 @@ export type MergedMR = {
   author: { id: number; username: string };
   merged_at: string;
   web_url: string;
-  merge_sha: string;
+  merge_sha: string; // empty when the forge doesn't say
+  head_sha: string; // the MR's last commit, which its diff shows; empty when the forge doesn't say
   changes_count: string | null;
   description?: string;
   // Comments people wrote (conversation and review), where the forge says;
   // the GitHub list doesn't, a single pull request does.
   comments?: number;
-  head_sha?: string; // the MR's last commit, which its diff shows
-  base_sha?: string; // what that diff is taken against
+  base_sha?: string; // what its diff is taken against
 };
 
 export type ProjectRef = { id: number; path_with_namespace: string; web_url: string };

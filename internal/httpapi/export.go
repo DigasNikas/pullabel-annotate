@@ -24,7 +24,7 @@ type exportRow struct {
 	ProjectID int64   `json:"project_id"`
 	MRIID     int64   `json:"mr_iid"`
 	MergeSHA  string  `json:"merge_sha"`
-	HeadSHA   *string `json:"head_sha"`
+	HeadSHA   string  `json:"head_sha"`
 	BaseSHA   *string `json:"base_sha"`
 	Rater     string  `json:"rater"`
 	Label     *string `json:"label"`
@@ -63,24 +63,21 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		out := exportRow{
 			Format:    exportFormat,
 			Dataset:   d.Name,
-			Forge:     s.cfg.Forge,
+			Forge:     s.conn.Kind,
 			ProjectID: row.ProjectID,
 			MRIID:     row.MRIID,
 			MergeSHA:  row.MergeSHA,
-			HeadSHA:   orNull(row.HeadSHA),
+			HeadSHA:   row.HeadSHA,
 			BaseSHA:   orNull(row.BaseSHA),
-			Rater:     s.cfg.Forge + ":" + strconv.FormatInt(row.RaterID, 10),
+			Rater:     s.conn.Kind + ":" + strconv.FormatInt(row.RaterID, 10),
 			Skipped:   row.Skipped,
 			SampledBy: row.SampledBy,
 		}
+		at := row.At.UTC().Format(time.RFC3339)
 		if row.Skipped {
-			if row.SkippedAt != nil {
-				at := row.SkippedAt.UTC().Format(time.RFC3339)
-				out.SkippedAt = &at
-			}
+			out.SkippedAt = &at
 		} else {
-			key, at := row.Key, row.LabeledAt.UTC().Format(time.RFC3339)
-			out.Label, out.LabeledAt = &key, &at
+			out.Label, out.LabeledAt = &row.Key, &at
 		}
 		return enc.Encode(out)
 	})

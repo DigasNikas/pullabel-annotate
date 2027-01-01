@@ -197,18 +197,21 @@ test("adding MRs only searches the projects left ticked", async () => {
   expect(vi.mocked(listMergedMRs).mock.calls[0][0]).toBe(42);
 });
 
-test("MRs without a commit SHA are left out, and the page says so", async () => {
-  const list = mrs(3);
+test("MRs without a merge or head commit are left out, and the page says so", async () => {
+  const list = mrs(4);
   list[1] = { ...list[1], merge_sha: "" };
+  list[2] = { ...list[2], head_sha: "" };
   vi.mocked(listMergedMRs).mockResolvedValue(list);
   renderAt("/datasets/d1/edit");
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/2 merged MRs found/);
-  expect(screen.getByText(/1 MR has no commit SHA/)).toBeTruthy();
+  expect(screen.getByText(/2 MRs have no commit SHA/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByText("home");
-  expect((itemCalls()[0][2] as { items: ItemRef[] }).items.map((i) => i.mr_iid)).toEqual([1, 3]);
+  const body = itemCalls()[0][2] as { items: ItemRef[]; search: { found: number; without_sha: number } };
+  expect(body.items.map((i) => i.mr_iid)).toEqual([1, 4]);
+  expect(body.search).toMatchObject({ found: 2, without_sha: 2 });
 });
 
 test("Enter in the MR search runs the search and doesn't save the dataset", async () => {

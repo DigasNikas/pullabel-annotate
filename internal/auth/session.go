@@ -1,4 +1,5 @@
-// Package auth handles sign-in with a forge token and server-side sessions.
+// Package auth handles sign-in to one forge with that forge's token, and the
+// server-side sessions that follow.
 package auth
 
 import (
@@ -38,22 +39,26 @@ func UserFrom(ctx context.Context) (User, bool) {
 }
 
 type Auth struct {
-	cfg config.Config
-	st  *store.Store
-	idp forge.IdentityProvider
-	now func() time.Time
+	cfg  config.Config
+	conn forge.Conn
+	st   *store.ForgeStore
+	idp  forge.IdentityProvider
+	now  func() time.Time
 }
 
-func NewAuth(cfg config.Config, st *store.Store, idp forge.IdentityProvider, now func() time.Time) *Auth {
-	return &Auth{cfg: cfg, st: st, idp: idp, now: now}
+// NewAuth signs people in to the forge conn connects to, whose sessions st
+// keeps. idp asks that forge who a token belongs to.
+func NewAuth(cfg config.Config, conn forge.Conn, st *store.ForgeStore, idp forge.IdentityProvider, now func() time.Time) *Auth {
+	return &Auth{cfg: cfg, conn: conn, st: st, idp: idp, now: now}
 }
 
 // Login trades a forge access token for a session. The token is used for the
 // identity calls and then dropped: it is never stored or logged.
 //
-// Personal access tokens need ALLOW_TOKEN_LOGIN and must be read-only. The
-// server asks the forge whether a token is one rather than trusting the
-// request's kind, which only picks the error a disabled setting reports.
+// Personal access tokens work only if the connection allows them, and must be
+// read-only. The server asks the forge whether a token is one rather than
+// trusting the request's kind, which only picks the error a disabled setting
+// reports.
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		AccessToken string `json:"access_token"`
@@ -69,7 +74,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadGateway, "forge_unavailable")
 		return
 	}
-	if (personal || in.Kind == "personal") && !a.cfg.AllowTokenLogin {
+	if (personal || in.Kind == "personal") && !a.conn.TokenLogin {
 		httpx.WriteError(w, http.StatusForbidden, "token_login_disabled")
 		return
 	}
@@ -118,27 +123,28 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]User{"user": userOf(sess)})
 }
 
-// isAdmin matches ADMINS: id:N against the forge user ID, anything else
-// against the username. A username can be renamed or freed and taken by
-// someone else, so a match by name is logged with the ID to use instead.
+// isAdmin matches the connection's admins: id:N against the forge user ID,
+// anything else against the username. A username can be renamed or freed and
+// taken by someone else, so a match by name is logged with the ID to use
+// instead.
 func (a *Auth) isAdmin(id forge.Identity) bool {
-	if slices.Contains(a.cfg.Admins, "id:"+strconv.FormatInt(id.ID, 10)) {
+	if slices.Contains(a.conn.Admins, "id:"+strconv.FormatInt(id.ID, 10)) {
 		return true
 	}
-	if slices.Contains(a.cfg.Admins, id.Username) {
-		slog.Warn("admin matched by username, which someone else could take after a rename; list them in ADMINS by ID instead",
-			"username", id.Username, "use", "id:"+strconv.FormatInt(id.ID, 10))
+	if slices.Contains(a.conn.Admins, id.Username) {
+		slog.Warn("admin matched by username, which someone else could take after a rename; list them by ID instead",
+			"forge", a.conn.Slug, "username", id.Username, "use", "id:"+strconv.FormatInt(id.ID, 10))
 		return true
 	}
 	return false
 }
 
 func (a *Auth) allowed(groups []string) bool {
-	if a.cfg.AllowAll {
+	if a.conn.AllowsEveryone() {
 		return true
 	}
-	for _, g := range a.cfg.AllowedGroups {
-		if GroupMatches(groups, g, a.cfg.GroupsInherit()) {
+	for _, g := range a.conn.AllowedGroups {
+		if GroupMatches(groups, g, a.conn.GroupsInherit()) {
 			return true
 		}
 	}
@@ -183,7 +189,7 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 			return
 		}
 		u := userOf(sess)
-		u.InheritGroups = a.cfg.GroupsInherit()
+		u.InheritGroups = a.conn.GroupsInherit()
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
 	})
 }

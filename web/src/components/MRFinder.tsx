@@ -13,8 +13,8 @@ const CHUNK = 10000;
 
 export type FinderProject = { id: number; label: string };
 
-// MRSelection is what the finder picked: references only (project ID, IID,
-// merge SHA), never titles, and how they were found, for the history.
+// MRSelection is what the finder picked: references only (project ID, IID and
+// commits), never titles, and how they were found, for the history.
 export type MRSelection = { refs: ItemRef[]; search: Record<string, unknown> };
 
 // addMRs sends a selection to a dataset in requests of up to CHUNK MRs.
@@ -105,7 +105,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
       const lists = await Promise.all(selected.map((p) => listMergedMRs(p.id, filter)));
       const all = lists.flat();
       // Some imported or very old MRs have no commit SHA; they can't be labeled.
-      const usable = all.filter((m) => m.merge_sha);
+      const usable = all.filter((m) => m.merge_sha && m.head_sha);
       setPicked(new Set());
       asked.current = new Set();
       generation.current++;
@@ -186,7 +186,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
         project_id: m.project_id,
         mr_iid: m.iid,
         merge_sha: m.merge_sha,
-        ...(m.head_sha && { head_sha: m.head_sha }),
+        head_sha: m.head_sha,
         ...(m.base_sha && { base_sha: m.base_sha }),
         sampled_by: sampling,
       })),

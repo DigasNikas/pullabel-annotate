@@ -90,7 +90,8 @@ func TestAddItemsRecordsHandPickedMRs(t *testing.T) {
 	_, _, login := newTestServer(t)
 	owner := login(100, "olivia", nil, false)
 	d := createDataset(t, owner)
-	item := map[string]any{"project_id": 42, "mr_iid": 1, "merge_sha": "abcdef1", "sampled_by": "manual"}
+	item := ref(1)
+	item["sampled_by"] = "manual"
 	search := map[string]any{"project_ids": []int64{42}, "sampling": "manual", "found": 4}
 	if code := owner.json("POST", "/api/datasets/"+d.ID+"/items", map[string]any{"items": []any{item}, "search": search}, nil); code != 200 {
 		t.Fatalf("add hand-picked: %d", code)

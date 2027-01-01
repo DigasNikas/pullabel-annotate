@@ -333,7 +333,7 @@ export default function Label() {
             )}
             <Suspense fallback={<p className="muted mr-loading">Loading the {t.one} viewer…</p>}>
               {(["description", "changes", "commits", "discussions"] as Part[]).some(shows) && (
-                <MRView key={refKey(current!)} mr={view.mr} headSha={current?.head_sha} hidden={hidden} />
+                <MRView key={refKey(current!)} mr={view.mr} headSha={current!.head_sha} hidden={hidden} />
               )}
             </Suspense>
           </>
