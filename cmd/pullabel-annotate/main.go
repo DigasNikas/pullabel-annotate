@@ -185,7 +185,8 @@ func run() error {
 		slog.Warn("web app not built; serving the API only")
 	}
 	var draining atomic.Bool
-	srv := newHTTPServer(cfg.ListenAddr, httpapi.AccessLog(logger, httpapi.DrainGate(&draining, httpapi.NewServer(cfg, st, identityProvider(cfg), ui))))
+	idp := forge.Conn{Kind: cfg.Forge, URL: cfg.ForgeURL}.Identity()
+	srv := newHTTPServer(cfg.ListenAddr, httpapi.AccessLog(logger, httpapi.DrainGate(&draining, httpapi.NewServer(cfg, st, idp, ui))))
 	if cfg.TLSCertFile != "" {
 		reloader, err := certs.New(cfg.TLSCertFile, cfg.TLSKeyFile)
 		if err != nil {
@@ -232,14 +233,4 @@ func newLogger(format string, w io.Writer) *slog.Logger {
 		return slog.New(slog.NewJSONHandler(w, nil))
 	}
 	return slog.New(slog.NewTextHandler(w, nil))
-}
-
-func identityProvider(cfg config.Config) forge.IdentityProvider {
-	switch cfg.Forge {
-	case "github":
-		return forge.NewGitHub(cfg.ForgeAPIURL, nil)
-	case "gitea", "forgejo":
-		return forge.NewGitea(cfg.ForgeAPIURL, cfg.Forge == "forgejo", nil)
-	}
-	return forge.NewGitLab(cfg.ForgeURL, nil)
 }
