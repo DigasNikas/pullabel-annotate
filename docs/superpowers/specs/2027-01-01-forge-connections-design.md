@@ -12,7 +12,7 @@ A **forge** in Pullabel is a *connection* to a forge: a name, an address, a sign
 
 ## Goals
 
-- An operator adds, lists, edits and removes forges. Several of the same kind are fine.
+- An install can start with no forge. A server admin signs in with a password set at install, and adds, edits and removes forges in the web app. Several of the same kind are fine.
 - Each forge has its own datasets, answers, history, admins and sessions. Nothing crosses from one to another.
 - With one forge, nothing changes: same `.env`, same addresses, same pages.
 - A Go program can import Pullabel, serve it, and manage its forges.
@@ -21,7 +21,7 @@ A **forge** in Pullabel is a *connection* to a forge: a name, an address, a sign
 ## Non-goals
 
 - Datasets that mix forges, or linking one person's accounts across forges. Someone with a GitLab and a GitHub account is two users.
-- Managing forges in the web app.
+- More than one server admin account, or managing server admins in the web app.
 - Merging the databases of two existing installs.
 - Anything about customers, plans or billing. The test for every addition: would it make sense to someone running Pullabel for their own team?
 
@@ -34,7 +34,8 @@ A **forge** in Pullabel is a *connection* to a forge: a name, an address, a sign
 ## Decided
 
 - "Forge" is the only concept: no workspaces, tenants or customers in this repository.
-- Operators set forges up; people only sign in.
+- Forges are set up as data sources are in Grafana: by an admin, in the web app. People only sign in.
+- The server admin is a login of its own, set in the configuration at install, so the first forge needs no other forge to sign in with.
 - Other programs use Pullabel as a pinned Go dependency, not a fork.
 
 The rest of this document is the builder's proposal.
@@ -43,30 +44,61 @@ The rest of this document is the builder's proposal.
 
 A `forges` table: `id` (random), `slug`, `name`, `kind`, `url`, `client_id`, `token_login`, `allowed_groups`, `admins`, `is_default`, `created_at`. No secrets: no forge needs one.
 
-The forge in `.env` is the **default** one. At startup its row is created, or updated from `.env` (client ID, groups, admins, token sign-in), so `.env` stays the place to change it. Its kind and address can't change once set: as today, the server refuses to start instead of showing one forge's datasets under another. This replaces the `instance` table and `ClaimTenant`.
+### The server admin
 
-Other forges are managed with a command:
+`ADMIN_PASSWORD` turns on `/admin`, where the server admin signs in. `init` generates a long random one, writes it to `.env` and prints it once. There is no default password: without `ADMIN_PASSWORD`, `/admin` and its API answer 404. The server refuses to start with one shorter than 16 characters.
+
+- The configuration is the only place it's kept. To change it, or if it's lost, edit the setting and restart; that also ends admin sessions.
+- Comparison takes constant time, failed attempts are logged and slowed down, and the password is never logged.
+- The admin session is separate from forge sessions: its own cookie (`pullabel_admin`, path `/`, `SameSite=Strict`), kept as a hash in an `admin_sessions` table, for 8 hours.
+- The server admin manages forges and nothing else. They aren't a user of any forge, so they see no datasets or answers. A forge's own `admins` see and manage its datasets, and can't open `/admin`.
+
+### Adding forges in the web app
 
 ```
-pullabel-annotate forge list
-pullabel-annotate forge add partners --name "GitLab (partners)" \
-    --forge gitlab --forge-url https://gitlab.com \
-    --client-id <id> --allowed-groups acme/partners [--admins id:1234] [--token-login]
-pullabel-annotate forge edit partners --allowed-groups acme/partners,acme/vendors
-pullabel-annotate forge remove partners
+Forges                                      [+ Add forge]
+  GitLab (internal)   gitlab.acme.internal   set in .env
+  GitLab (partners)   gitlab.com             Edit  Remove
+
+Add forge
+  Type            [GitLab]
+  Name            [GitLab (partners)]        address: /partners
+  Forge address   [https://gitlab.com]
+  Callback URL    https://pullabel.acme.com/callback  [Copy]
+  Application ID  [                ]
+  Who can sign in [acme/partners   ]
+  Admins          [id:1234         ]
+  [Test connection]   [Save]
 ```
 
-- Flags have the names and rules `init` uses, and the same validation as `.env`.
-- `edit` can change anything but the kind and address. For the default forge it changes only the name and slug; the rest belongs to `.env`, and the command says so.
-- `remove` deletes the forge's datasets, answers and sessions. It prints what will go and asks for the slug to be typed, or takes `--yes`. The default forge can't be removed.
+- The form says how to create the sign-in app for the chosen type, with the text `forge-app` prints, and has the same validation as `.env`.
+- **Test connection** runs what `check` runs for a forge. It says whether the forge answers and knows the app, never what it answered.
+- Everything can be edited later except the type and address: the datasets belong to that forge.
+- Removing a forge deletes its datasets, answers and sessions. The page says how many, and asks for the slug to be typed.
 - Running servers pick up changes within 10 seconds.
-- There is deliberately no HTTP route for any of this. The server connects to a forge's address at sign-in, so whoever can set one can make the server call it.
+- With no forge yet, `/` says Pullabel isn't set up and links to `/admin`.
+
+Only the server admin's session reaches these routes. The server connects to a forge's address at sign-in, so whoever can set one can make the server call it.
+
+### A forge in `.env`
+
+`FORGE` and the settings beside it become optional. When set, they work as today: an install with them needs no admin and no extra step, which keeps the one-person setup and deployments configured from files. That forge is the **default** one. Its row is created or updated from `.env` at every start, and `/admin` shows it read-only, except for its name and slug.
+
+Its kind and address can't change once set: as today, the server refuses to start instead of showing one forge's datasets under another. This replaces the `instance` table and `ClaimTenant`. Without a forge in `.env`, the first one added is the default. The default only decides where addresses without a slug go.
+
+If `FORGE` is later taken out of `.env`, the forge stays, and can then be edited in `/admin`. The server needs a forge in `.env` or an `ADMIN_PASSWORD`, and refuses to start with neither.
+
+`init` asks whether to set up a forge now or later in the web app.
+
+### From the command line
+
+`pullabel-annotate forge list|add|edit|remove` does the same as the page, with the flag names `init` uses, for scripts.
 
 `check` reports on every forge. `sign-out` covers all forges unless given `--forge <slug>`.
 
 ## Addresses
 
-A slug is 2 to 40 lowercase letters, digits and dashes, starting and ending with a letter or digit. Names the app uses itself are refused: `api`, `assets`, `home`, `callback`, `signin`, `access`, `datasets`, `healthz`, `readyz`. The default forge's slug starts as its kind (`gitlab`).
+A slug is 2 to 40 lowercase letters, digits and dashes, starting and ending with a letter or digit. Names the app uses itself are refused: `admin`, `api`, `assets`, `home`, `callback`, `signin`, `access`, `datasets`, `healthz`, `readyz`. The default forge's slug starts as its kind (`gitlab`).
 
 | | One forge | Several |
 | --- | --- | --- |
@@ -99,7 +131,7 @@ The server writes the base path into `index.html`, and the web app uses it for i
 
 Every table with data gets a `forge_id`: `datasets`, `label_keys`, `dataset_members`, `items`, `labels`, `skips`, `dataset_events`, `sessions`. The migration adds the column and fills it with the default forge's ID.
 
-**First layer, the store.** Dataset and session methods move to a store scoped to one forge, `st.Forge(id)`. The unscoped store keeps only forge management, migrations and the hourly purge. Every query in the scoped store filters by `forge_id`.
+**First layer, the store.** Dataset and session methods move to a store scoped to one forge, `st.Forge(id)`. The unscoped store keeps only forge management, admin sessions, migrations and the hourly purge. Every query in the scoped store filters by `forge_id`.
 
 **Second layer, Postgres.** Each of those tables has row-level security, enabled and forced, comparing `forge_id` with a setting made with `set_config(…, true)`. That lasts for one transaction, so it's safe with connection poolers, and means every scoped call runs in a transaction. Migrations and the purge use a value that stands for all forges.
 
@@ -127,7 +159,8 @@ user, forge, ok := app.User(r) // who is signed in on this request
 ```
 
 - Also `Forges`, `UpdateForge`, `RemoveForge` and `Close`. Everything else stays in `internal/`.
-- Without a default forge, every forge has its slug, however many there are, and `/` isn't served: the forge list is for the standalone program, and the host decides what its front page is.
+- Embedded, every forge has its slug, however many there are, and `/` isn't served: the forge list is for the standalone program, and the host decides what its front page is.
+- `/admin` is off: the host adds forges through the package, and decides which addresses are allowed.
 - It never reads the environment, and logs through a logger it's given.
 - Until 1.0 the package may change between minor versions, with a line in the release notes.
 
@@ -144,7 +177,8 @@ The built web app isn't in the repository, so a Go import alone has none. Each r
 - **Upgrade:** databases from every earlier schema version open, and their datasets, answers and sessions belong to the default forge.
 - **One forge:** the existing tests pass with the same addresses and cookie.
 - **Sign-in:** the callback returns to the forge it started from, and tokens stay with their forge.
-- **By hand:** two GitLab connections and one GitHub on one install.
+- **Admin:** every `/api/admin` route answers 404 without `ADMIN_PASSWORD`, and 401 to no session and to a forge admin's session. The admin session reads no datasets. Changing the password ends it.
+- **By hand:** an install started with only `ADMIN_PASSWORD`, then two GitLab connections and one GitHub on one install.
 
 ## Order of work
 
@@ -152,7 +186,8 @@ Each step can be released by itself.
 
 1. `forges` table, `forge_id`, the scoped store and row-level security. Nothing visible changes.
 2. Slugs, the forge list, sign-in, the `forge` command, export format 4, docs.
-3. The `annotate` package, the web app in releases, menu links.
+3. `ADMIN_PASSWORD`, `/admin`, and `init` without a forge.
+4. The `annotate` package, the web app in releases, menu links.
 
 ## Docs to change
 
