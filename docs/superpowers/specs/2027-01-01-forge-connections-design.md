@@ -6,28 +6,30 @@ One Pullabel install serves one forge today. Companies often have more: an inter
 
 The same server should also be usable from another Go program, so Pullabel can be built into a larger site without a fork.
 
+Nobody uses Pullabel yet, so this design breaks whatever it likes: there is no upgrade path, and no rule exists only to keep old behavior.
+
 ## Words
 
 A **forge** in Pullabel is a *connection* to a forge: a name, an address, a sign-in app, who may sign in, and who the admins are. Two connections can point at the same address with different allowed groups, and share nothing.
 
 ## Goals
 
-- Every install starts with no forge. A server admin signs in with a password set at install, and adds, edits and removes forges in the web app. Several of the same kind are fine.
+- Every install starts with no forge. A server admin adds, edits and removes them, in the web app or from the command line. Several of the same kind are fine.
 - Each forge has its own datasets, answers, history, admins and sessions. Nothing crosses from one to another.
-- With one forge, people who label notice nothing: same addresses, same pages.
+- One forge and ten work the same way: same addresses, same cookies, same rules.
 - A Go program can import Pullabel, serve it, and manage its forges.
 - The top menu can carry extra links.
 
 ## Non-goals
 
+- Upgrading databases, settings or links from 0.6 and earlier.
 - Datasets that mix forges, or linking one person's accounts across forges. Someone with a GitLab and a GitHub account is two users.
-- More than one server admin account, or managing server admins in the web app.
-- Merging the databases of two existing installs.
+- More than one server admin account.
 - Anything about customers, plans or billing. The test for every addition: would it make sense to someone running Pullabel for their own team?
 
 ## Approaches
 
-1. **Shared tables with a `forge_id` on each** (picked). One schema to upgrade and one connection pool, however many forges. Every query has to filter by forge, so the store makes an unfiltered call impossible to write by accident, and Postgres row-level security backs it up.
+1. **Shared tables with a `forge_id` on each** (picked). One schema to upgrade and one connection pool, however many forges. Every query has to filter by forge, so the store makes an unfiltered call hard to write by accident, and Postgres row-level security backs it up.
 2. A Postgres schema per forge: queries stay as they are, but each upgrade runs once per forge, the schema has to be picked on every connection, and SQLite has no equivalent.
 3. An instance per forge, as now: nothing to build, but each forge is another process, address and database to look after.
 
@@ -36,25 +38,34 @@ A **forge** in Pullabel is a *connection* to a forge: a name, an address, a sign
 - "Forge" is the only concept: no workspaces, tenants or customers in this repository.
 - Forges are set up as data sources are in Grafana: by an admin, in the web app. People only sign in.
 - The server admin is a login of its own, set in the configuration at install, so the first forge needs no other forge to sign in with.
-- Everything about forges lives in the database and is managed in `/admin`. The configuration has no forge settings, and `init` doesn't ask about forges.
+- Everything about forges lives in the database. The configuration has no forge settings, and `init` doesn't ask about forges.
+- Most of what the admin page does, a command does too.
 - Other programs use Pullabel as a pinned Go dependency, not a fork.
+- Breaking changes are free.
 
 The rest of this document is the builder's proposal.
 
-## Forges
+## Managing forges
 
-A `forges` table: `id` (random), `slug`, `name`, `kind`, `url`, `client_id`, `token_login`, `allowed_groups`, `admins`, `is_default`, `created_at`. No secrets: no forge needs one. The first forge added is the default, which only decides where addresses without a slug go.
+A forge has a `slug`, `name`, `kind`, `url`, `client_id`, `token_login`, `allowed_groups` and `admins`. No secrets: no forge needs one.
 
-### The server admin
+| | Admin page | Command |
+| --- | --- | --- |
+| List | Forges | `forge list` |
+| Add | + Add forge | `forge add <slug> --name … --kind … --url … --client-id … --allowed-groups …` |
+| Change | Edit | `forge edit <slug> …` |
+| Remove | Remove, then type the slug | `forge remove <slug>`, then type the slug, or `--yes` |
+| Test | Test connection | `forge test <slug>` |
+| How to make its sign-in app | On the form | `forge app --kind …` |
+| End sessions | Sign everyone out | `sign-out --forge <slug> <username>…` or `--all` |
 
-The server admin signs in at `/admin` with `ADMIN_PASSWORD`. `init` generates a long random one, writes it to `.env` and prints it once. There is no default password: the server refuses to start without one, or with one shorter than 16 characters, and says to run `init`.
+Both, and the Go package, call the same functions, so rules and messages are the same everywhere. Every command takes `--json`. The command works on the database directly and needs no password: whoever can run it already has the configuration.
 
-- The configuration is the only place it's kept. To change it, or if it's lost, edit the setting and restart; that also ends admin sessions.
-- Comparison takes constant time, failed attempts are logged and slowed down, and the password is never logged.
-- The admin session is separate from forge sessions: its own cookie (`pullabel_admin`, path `/`, `SameSite=Strict`), kept as a hash in an `admin_sessions` table, for 8 hours.
-- The server admin manages forges and nothing else. They aren't a user of any forge, so they see no datasets or answers. A forge's own `admins` see and manage its datasets, and can't open `/admin`.
-
-### Adding forges in the web app
+- **Who can sign in** has to be filled in. Anyone with an account on the forge is a choice to make (`*`), not the default.
+- The kind and address can't change later: the datasets belong to that forge.
+- Removing a forge deletes its datasets, answers and sessions. Both ways say how many first.
+- Testing says whether the forge answers and knows the app, never what it answered.
+- Running servers pick up changes within 10 seconds.
 
 ```
 Forges                                      [+ Add forge]
@@ -72,77 +83,68 @@ Add forge
   [Test connection]   [Save]
 ```
 
-- The form says how to create the sign-in app for the chosen type, with the text `forge-app` prints today, and keeps today's validation rules. Who can sign in has to be filled in; "anyone with an account on this forge" is a choice to make, not the default, except when Pullabel runs for one person on their own machine.
-- **Test connection** runs what `check` runs for a forge. It says whether the forge answers and knows the app, never what it answered.
-- Everything can be edited later except the type and address: the datasets belong to that forge.
-- Removing a forge deletes its datasets, answers and sessions. The page says how many, and asks for the slug to be typed.
-- Running servers pick up changes within 10 seconds.
-- With no forge yet, `/` says Pullabel isn't set up and links to `/admin`.
+### The server admin
 
-Only the server admin's session reaches these routes. The server connects to a forge's address at sign-in, so whoever can set one can make the server call it.
+The server admin signs in at `/admin` with `ADMIN_PASSWORD`. `init` generates a long random one, writes it to `.env` and prints it once. There is no default password: the server refuses to start without one, or with one shorter than 16 characters, and says to run `init`.
 
-### What's left in the configuration
+- The configuration is the only place it's kept. To change it, or if it's lost, edit the setting and restart; that also ends admin sessions.
+- Comparison takes constant time, failed attempts are logged and slowed down, and the password is never logged.
+- The admin session has its own cookie (`pullabel_admin`, `SameSite=Strict`), kept as a hash in the database, for 8 hours.
+- The server admin manages forges and nothing else: they see no datasets or answers. A forge's own admins see and manage its datasets, and can't open `/admin`.
 
-`FORGE`, `FORGE_URL`, `FORGE_CLIENT_ID`, `ALLOW_TOKEN_LOGIN`, `ALLOWED_GROUPS` and `ADMINS` go away. What's left is about the server: `ADMIN_PASSWORD`, `PUBLIC_URL`, `DATABASE_URL`, `PULLABEL_DATA`, `LISTEN_ADDR`, TLS, `SESSION_TTL`, `LOG_FORMAT`. If an old setting is still there, startup logs that it's no longer used and points to `/admin`.
+Only this session reaches the admin API. The server connects to a forge's address at sign-in, so whoever can set one can make the server call it.
 
-`init` asks only for the public address and, with `--compose`, about Caddy. It ends with the address of `/admin` and the password. The `forge-app` command goes, since the page does its job, and so do the forge values in the Helm chart.
+### Configuration
 
-The SQLite file becomes `pullabel.db`, without the forge in its name. If that isn't there and one older `pullabel-<forge>.db` is, that one is used. With more than one, the server refuses to start and asks for `DATABASE_URL`.
+Only the server's own settings are left: `ADMIN_PASSWORD`, `PUBLIC_URL`, `DATABASE_URL`, `PULLABEL_DATA`, `LISTEN_ADDR`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `SESSION_TTL`, `LOG_FORMAT`, `MENU_LINKS`. The SQLite file is `pullabel.db`.
 
-### Upgrading an install from before this
-
-The database already records its forge's kind and address (`instance`). The migration turns that into the first forge, keeps every dataset, and drops `instance`. The app's client ID, groups and admins were only ever in `.env`, so the admin fills them in at `/admin`. Until then nobody can sign in to that forge, and its page says it isn't finished. This is a breaking release, and the notes say so first.
-
-### From the command line
-
-`pullabel-annotate forge list|add|edit|remove` does the same as the page, for scripts and for deployments that are set up without a browser (`kubectl exec … forge add …`).
-
-`check` reports on every forge. `sign-out` covers all forges unless given `--forge <slug>`.
+`init` asks for the public address and, with `--compose`, about Caddy. It ends with the address of `/admin` and the password. `check` reports on the settings, the database and every forge.
 
 ## Addresses
 
-A slug is 2 to 40 lowercase letters, digits and dashes, starting and ending with a letter or digit. Names the app uses itself are refused: `admin`, `api`, `assets`, `home`, `callback`, `signin`, `access`, `datasets`, `healthz`, `readyz`. The form suggests one from the name.
+| Address | What it is |
+| --- | --- |
+| `/` | Choose a forge. With one, goes straight to it. With none, says so and links to `/admin` |
+| `/<slug>/…` | That forge's app |
+| `/<slug>/api/…` | That forge's API |
+| `/admin`, `/api/admin/…` | The server admin |
+| `/callback` | Where every forge's sign-in comes back |
+| `/healthz`, `/readyz` | As now |
 
-| | One forge | Several |
-| --- | --- | --- |
-| `/` | The app, as now | Choose a forge |
-| `/datasets/…` | The app, as now | Redirects to `/<default slug>/datasets/…` |
-| `/<slug>/…` | Redirects to the same page without the slug | That forge's app |
-| `/<slug>/api/…` | The same API | That forge's API |
+A forge's address always has its slug, also when it's the only one. Adding a second forge changes nothing for the people on the first.
 
-So links made before the second forge was added keep working. `GET /api/…` without a slug redirects to the default forge too; other methods answer 404.
-
-With several forges, `/` shows:
-
-```
-Sign in to
-  GitLab (internal)    gitlab.acme.internal
-  GitLab (partners)    gitlab.com
-  GitHub               github.com
-```
+A slug is 2 to 40 lowercase letters, digits and dashes, starting and ending with a letter or digit. `admin`, `api`, `assets`, `callback`, `healthz` and `readyz` are refused. The form suggests one from the name.
 
 The server writes the base path into `index.html`, and the web app uses it for its routes and API calls. Each page is served with its own forge's Content Security Policy, so a page for one forge can't connect to another.
+
+The marketing home page leaves the app. It's built only for the public website, and an install's `/` is for getting to work.
 
 ### Sign-in
 
 - **One callback.** Every forge uses `<PUBLIC_URL>/callback`, so one sign-in app can serve several connections to the same address. `/callback` reads which forge the sign-in started from (kept in `sessionStorage` beside the PKCE state) and moves to `/<slug>/callback`, which has the right security policy for the token exchange. The `redirect_uri` sent to the forge stays `<PUBLIC_URL>/callback`.
-- **A session per forge.** The cookie is `pullabel_session_<slug>` with the path `/<slug>`, so someone can be signed in to two at once. With one forge it stays `pullabel_session` at `/`. Going from one to several signs people out once.
-- **A session only works on its forge.** The lookup includes the forge, so a cookie copied to another slug is not signed in there.
+- **A session per forge.** The cookie's path is `/<slug>`, so someone can be signed in to two at once. The session lookup includes the forge, so a cookie copied to another slug isn't signed in there.
 - **Browser tokens are kept per forge**, by adding the forge's ID to the `sessionStorage` keys. One forge's token is never sent to another.
 
-## Keeping forges apart
+## Database
 
-Every table with data gets a `forge_id`: `datasets`, `label_keys`, `dataset_members`, `items`, `labels`, `skips`, `dataset_events`, `sessions`. The migration adds the column and fills it with the ID of the forge made from `instance`.
+The eight migrations are replaced by one new schema, written for this design. Migrations keep working as they do for what comes after. The server refuses a database whose schema version is newer than it knows, which also covers one made by 0.6.
 
-**First layer, the store.** Dataset and session methods move to a store scoped to one forge, `st.Forge(id)`. The unscoped store keeps only forge management, admin sessions, migrations and the hourly purge. Every query in the scoped store filters by `forge_id`.
+- Every table with data has a required `forge_id`, and it's part of every foreign key, so a label can't point at another forge's dataset. Deleting a forge deletes everything under it.
+- **`labels` and `skips` become one table, `answers`.** A rater has one answer per MR, a label or a skip, and the primary key now guarantees it.
+- Head and base commits, and skip times, are always required. They were optional only for rows from before they existed.
+- Postgres and SQLite both stay. SQLite is what makes `npx pullabel-annotate` work with nothing else installed.
 
-**Second layer, Postgres.** Each of those tables has row-level security, enabled and forced, comparing `forge_id` with a setting made with `set_config(…, true)`. That lasts for one transaction, so it's safe with connection poolers, and means every scoped call runs in a transaction. Migrations and the purge use a value that stands for all forges.
+### Keeping forges apart
 
-Superusers bypass row-level security, and the Compose file's bundled Postgres connects as one. `check` warns about it when there's more than one forge, and the docs show how to make an ordinary role. SQLite has no second layer.
+**First layer, the store.** Dataset and session methods live on a store scoped to one forge, `st.Forge(id)`, and every query in it filters by `forge_id`. The unscoped store has only forge management, admin sessions, migrations and the hourly purge.
+
+**Second layer, Postgres.** Each table has row-level security, enabled and forced, comparing `forge_id` with a setting made with `set_config(…, true)`. That lasts for one transaction, so it's safe with connection poolers, and means every scoped call runs in a transaction. Migrations and the purge use a value that stands for all forges.
+
+Superusers and roles with `BYPASSRLS` skip row-level security. The Compose setup creates an ordinary role for Pullabel instead of connecting as the superuser. For other databases, startup and `check` warn when the role skips it. SQLite has no second layer.
 
 ## Export
 
-Two GitLab connections would both export `"forge": "gitlab"`, with the same project and user numbers meaning different things. Rows gain `forge_url`, and `format` becomes 4.
+Two GitLab connections would both export `"forge": "gitlab"`, with the same project and user numbers meaning different things, so rows gain `forge_url`. Commits and times are never `null` where they apply. `format` becomes 4, so a 0.6 file can't be mistaken for a new one, and the docs describe only 4.
 
 ## Using Pullabel from Go
 
@@ -161,9 +163,8 @@ f, err := app.AddForge(ctx, annotate.Forge{Slug: "acme", Kind: "gitlab", …})
 user, forge, ok := app.User(r) // who is signed in on this request
 ```
 
-- Also `Forges`, `UpdateForge`, `RemoveForge` and `Close`. Everything else stays in `internal/`.
-- Embedded, every forge has its slug, however many there are, and `/` isn't served: the forge list is for the standalone program, and the host decides what its front page is.
-- `/admin` is off and there is no admin password: the host adds forges through the package, and decides which addresses are allowed.
+- Also `Forges`, `UpdateForge`, `RemoveForge`, `TestForge` and `Close`. Everything else stays in `internal/`.
+- The admin page and the forge list at `/` are options, off unless asked for. The standalone program turns both on. With them off, the host adds forges through the package and decides which addresses are allowed.
 - It never reads the environment, and logs through a logger it's given.
 - Until 1.0 the package may change between minor versions, with a line in the release notes.
 
@@ -173,27 +174,25 @@ The built web app isn't in the repository, so a Go import alone has none. Each r
 
 `MENU_LINKS=Handbook=https://wiki.example.com/labeling,Status=/status` adds links to the top menu, after Datasets. An address is `https://…`, `http://…` or a path on this server. Programs that embed Pullabel give a function instead, and can return different links per forge.
 
+## Also removed
+
+Left over from earlier versions, with nobody to serve: the `/datasets/:id/add` redirect, optional commits in the add-MRs request and the code that handles MRs without them, and the docs on export formats 1 to 3.
+
 ## Testing
 
 - **Isolation:** two forges with the same user IDs, project IDs and MR numbers. Every dataset endpoint, called from one with the other's dataset ID, answers 404. A new dataset route without this test fails the suite.
 - **Row-level security:** on Postgres, as an ordinary role, a query without a filter returns only the current forge's rows, and nothing at all with no forge set.
-- **Upgrade:** databases from every earlier schema version open, and their datasets and answers belong to the forge in `instance`, which is marked unfinished.
-- **One forge:** the existing tests pass with the same addresses and cookie.
+- **Admin:** every admin route answers 401 to no session and to a forge admin's session, and 404 when the admin page is off. The admin session reads no datasets. Changing the password ends it.
+- **Parity:** the page and the command accept and refuse the same forges, from one shared table of cases.
 - **Sign-in:** the callback returns to the forge it started from, and tokens stay with their forge.
-- **Admin:** every `/api/admin` route answers 404 when embedded, and 401 to no session and to a forge admin's session. The admin session reads no datasets. Changing the password ends it.
-- **By hand:** a new install from `init` on, then two GitLab connections and one GitHub on one install.
+- **By hand:** a new install from `init` on, then two GitLab connections and one GitHub.
 
 ## Order of work
 
-Each step leaves `main` working.
+Each step leaves `main` working. They go out together as 0.7.0.
 
-1. `forges` table, `forge_id`, the scoped store and row-level security. Nothing visible changes: the one forge still comes from `.env`.
-2. `ADMIN_PASSWORD`, `/admin`, the `forge` command; forge settings leave the configuration, `init`, `check` and the Helm chart. Still one forge.
-3. Slugs, the forge list, sign-in with several forges, export format 4.
-4. The `annotate` package, the web app in releases, menu links.
+1. The new schema, the scoped store, row-level security, slugs and sign-in per forge, and the `forge` commands. Forge settings leave the configuration. Forges are managed by command only.
+2. `ADMIN_PASSWORD`, `/admin`, the forge list, and the new `init`.
+3. The `annotate` package, the web app in releases, menu links.
 
-Steps 2 and 3 go out in one release, so there's only one breaking upgrade. Docs change with each step.
-
-## Docs to change
-
-`README.md` and `install.md` (first start), `concepts.md` ("One instance, one forge"), `operations.md` ("One database per forge", sign-out), `configuration.md`, `forges.md`, `export-format.md`, `agents.md`, and the dev database per forge in `CONTRIBUTING.md`.
+Docs, the Helm chart and the dev setup change with each step.
