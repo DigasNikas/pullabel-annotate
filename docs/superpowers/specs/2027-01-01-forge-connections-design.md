@@ -131,7 +131,7 @@ The eight migrations are replaced by one new schema, written for this design. Mi
 
 - Every table with data has a required `forge_id`, and it's part of every foreign key, so a label can't point at another forge's dataset. Deleting a forge deletes everything under it.
 - **`labels` and `skips` become one table, `answers`.** A rater has one answer per MR, a label or a skip, and the primary key now guarantees it.
-- Head and base commits, and skip times, are always required. They were optional only for rows from before they existed.
+- Head commits and answer times are always required. They were optional only for rows from before they existed. Base commits stay optional: GitLab's search doesn't return them, and fetching every MR to get one would slow adding MRs down.
 - Postgres and SQLite both stay. SQLite is what makes `npx pullabel-annotate` work with nothing else installed.
 
 ### Keeping forges apart
@@ -144,7 +144,7 @@ Superusers and roles with `BYPASSRLS` skip row-level security. The Compose setup
 
 ## Export
 
-Two GitLab connections would both export `"forge": "gitlab"`, with the same project and user numbers meaning different things, so rows gain `forge_url`. Commits and times are never `null` where they apply. `format` becomes 4, so a 0.6 file can't be mistaken for a new one, and the docs describe only 4.
+Two GitLab connections would both export `"forge": "gitlab"`, with the same project and user numbers meaning different things, so rows gain `forge_url`. `head_sha` and the time of an answer are never `null`; `base_sha` is when the forge's search didn't give one. `format` becomes 4, so a 0.6 file can't be mistaken for a new one, and the docs describe only 4.
 
 ## Using Pullabel from Go
 
@@ -176,7 +176,7 @@ The built web app isn't in the repository, so a Go import alone has none. Each r
 
 ## Also removed
 
-Left over from earlier versions, with nobody to serve: the `/datasets/:id/add` redirect, optional commits in the add-MRs request and the code that handles MRs without them, and the docs on export formats 1 to 3.
+Left over from earlier versions, with nobody to serve: the `/datasets/:id/add` redirect, the optional head commit in the add-MRs request and the code that handles MRs without one, and the docs on export formats 1 to 3.
 
 ## Testing
 
@@ -191,8 +191,8 @@ Left over from earlier versions, with nobody to serve: the `/datasets/:id/add` r
 
 Each step leaves `main` working. They go out together as 0.7.0.
 
-1. The new schema, the scoped store, row-level security, slugs and sign-in per forge, and the `forge` commands. Forge settings leave the configuration. Forges are managed by command only.
-2. `ADMIN_PASSWORD`, `/admin`, the forge list, and the new `init`.
+1. The new schema, the scoped store, row-level security, slugs and sign-in per forge, and the `forge` commands. Forge settings leave the configuration and `init`. `/` lists the forges. Forges are managed by command only.
+2. `ADMIN_PASSWORD` (also in `init`) and `/admin`.
 3. The `annotate` package, the web app in releases, menu links.
 
 Docs, the Helm chart and the dev setup change with each step.
