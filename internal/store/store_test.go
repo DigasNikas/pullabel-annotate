@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"os"
 	"slices"
@@ -158,35 +159,47 @@ func TestOpenNeedsToWrite(t *testing.T) {
 	}
 }
 
-// A database this version didn't make isn't touched. Those from before forge
-// connections (0.6 and earlier) had more migrations than there are now.
-func TestNewerSchemaIsRefused(t *testing.T) {
+// A database that this version can't use isn't touched, and the error says what
+// it is. Those from before forge connections counted their migrations from 1
+// too, so the number alone doesn't tell.
+func TestOtherVersionsAreRefused(t *testing.T) {
 	dsns := map[string]func(*testing.T) string{"sqlite": sqliteFileDSN}
 	if os.Getenv("PULLABEL_TEST_POSTGRES_URL") != "" {
 		dsns["postgres"] = postgresDSN
 	}
 	for name, newDSN := range dsns {
-		for what, setup := range map[string]string{
-			"from later": "INSERT INTO schema_version VALUES (99)",
-			"from 0.6":   "INSERT INTO schema_version VALUES (1), (2), (3), (4), (5), (6), (7), (8)",
+		for what, c := range map[string]struct {
+			setup string
+			want  error
+		}{
+			"from later":                   {"CREATE TABLE forges (id TEXT); INSERT INTO schema_version VALUES (1), (99)", ErrNewerSchema},
+			"from 0.6":                     {"INSERT INTO schema_version VALUES (1), (2), (3), (4), (5), (6), (7), (8)", ErrOldSchema},
+			"from before, as far as today": {"INSERT INTO schema_version VALUES (" + strconv.Itoa(len(migrations)) + ")", ErrOldSchema},
 		} {
 			t.Run(name+" "+what, func(t *testing.T) {
 				dsn := newDSN(t)
 				s, err := openAt(ctx, dsn, 0)
 				must(t, err)
-				_, err = s.db.Exec("CREATE TABLE datasets (id TEXT PRIMARY KEY); INSERT INTO datasets VALUES ('kept'); " + setup)
+				defer s.Close()
+				_, err = s.db.Exec("CREATE TABLE datasets (id TEXT PRIMARY KEY); INSERT INTO datasets VALUES ('kept'); " + c.setup)
 				must(t, err)
-				if _, err := Open(ctx, dsn); !errors.Is(err, ErrNewerSchema) {
-					t.Errorf("open: %v, want ErrNewerSchema", err)
+				before := tables(t, s)
+				for how, open := range map[string]func(context.Context, string) (*Store, error){"open": Open, "peek": Peek} {
+					opened, err := open(ctx, dsn)
+					if !errors.Is(err, c.want) {
+						t.Errorf("%s: %v, want %v", how, err, c.want)
+					}
+					if err == nil {
+						opened.Close()
+					}
 				}
-				if got := tables(t, s); !slices.Equal(got, []string{"datasets"}) {
-					t.Errorf("tables after = %v, want only the one it had", got)
+				if got := tables(t, s); !slices.Equal(got, before) {
+					t.Errorf("tables after = %v, want %v", got, before)
 				}
 				var id string
 				if err := s.db.QueryRow("SELECT id FROM datasets").Scan(&id); err != nil || id != "kept" {
 					t.Errorf("its data: %q, %v", id, err)
 				}
-				s.Close()
 			})
 		}
 	}

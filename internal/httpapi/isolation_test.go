@@ -21,8 +21,8 @@ func TestEveryDatasetRouteIsIsolated(t *testing.T) {
 		"PATCH /api/datasets/{id}":                                    map[string]any{"name": "renamed"},
 		"DELETE /api/datasets/{id}":                                   map[string]any{"name": "risk"},
 		"POST /api/datasets/{id}/keys":                                map[string]any{"key": "new"},
-		"PATCH /api/datasets/{id}/keys/{key}":                         map[string]any{"retired": true},
-		"DELETE /api/datasets/{id}/keys/{key}":                        map[string]any{},
+		"PATCH /api/datasets/{id}/keys":                               map[string]any{"retired": true},
+		"DELETE /api/datasets/{id}/keys":                              map[string]any{},
 		"GET /api/datasets/{id}/items":                                nil,
 		"POST /api/datasets/{id}/items":                               map[string]any{"items": []any{ref(2)}},
 		"GET /api/datasets/{id}/queue":                                nil,
@@ -70,7 +70,7 @@ func TestEveryDatasetRouteIsIsolated(t *testing.T) {
 				t.Fatal(err)
 			}
 			method, path, _ := strings.Cut(pattern, " ")
-			path = strings.NewReplacer("{id}", d.ID, "{key}", "high", "{project_id}", "42", "{mr_iid}", "1").Replace(path)
+			path = strings.NewReplacer("{id}", d.ID, "{project_id}", "42", "{mr_iid}", "1").Replace(path) + "?key=high" // a label, for those that take one
 			if code := onGlobex.json(method, path, body, nil); code != 404 {
 				t.Errorf("on another forge: %d, want 404", code)
 			}

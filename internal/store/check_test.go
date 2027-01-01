@@ -2,7 +2,6 @@ package store
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -127,24 +126,7 @@ func TestPeekPostgres(t *testing.T) {
 	}
 }
 
-func TestPeekRefusesANewerSchema(t *testing.T) {
-	dsns := map[string]func(*testing.T) string{"sqlite": sqliteFileDSN}
-	if os.Getenv("PULLABEL_TEST_POSTGRES_URL") != "" {
-		dsns["postgres"] = postgresDSN
-	}
-	for name, newDSN := range dsns {
-		t.Run(name, func(t *testing.T) {
-			dsn := newDSN(t)
-			s, err := Open(ctx, dsn)
-			must(t, err)
-			defer s.Close()
-			_, err = s.db.Exec("INSERT INTO schema_version VALUES (99)")
-			must(t, err)
-			if _, err := Peek(ctx, dsn); !errors.Is(err, ErrNewerSchema) {
-				t.Errorf("err = %v, want ErrNewerSchema", err)
-			}
-		})
-	}
+func TestPeekNeedsAnAnswer(t *testing.T) {
 	if _, err := Peek(ctx, "postgres://u:p@127.0.0.1:1/none?connect_timeout=2"); err == nil {
 		t.Error("a Postgres nobody answers on must fail")
 	}

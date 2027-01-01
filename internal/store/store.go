@@ -25,9 +25,11 @@ import (
 var (
 	ErrNotFound = errors.New("not found")
 	ErrConflict = errors.New("conflict")
-	// ErrNewerSchema: the database has more migrations than this version
-	// knows. That's one a later version made, or one from 0.6 or earlier.
-	ErrNewerSchema = errors.New("the database is from another version of Pullabel; start with an empty one")
+	// ErrNewerSchema: the database has more migrations than this version knows.
+	ErrNewerSchema = errors.New("the database is from a newer version of Pullabel; run that one, or start with an empty database")
+	// ErrOldSchema: the database is from before forge connections, which were
+	// in no release before 0.7. Nothing converts it.
+	ErrOldSchema = errors.New("the database is from Pullabel 0.6 or earlier, which this version can't use; start with an empty one")
 )
 
 type dialect int
@@ -89,12 +91,8 @@ func Peek(ctx context.Context, dsn string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	version, err := s.version(ctx)
-	switch {
-	case err != nil:
-	case version > len(migrations):
-		err = ErrNewerSchema
-	case version > 0:
+	version, err := s.version(ctx, s.db)
+	if err == nil && version > 0 {
 		return s, nil
 	}
 	s.Close()
@@ -133,23 +131,49 @@ func connect(dsn, fileOptions string) (*Store, error) {
 	return &Store{db: db, d: d}, nil
 }
 
-// version is how many migrations the database has had: 0 when it's empty.
-func (s *Store) version(ctx context.Context) (int, error) {
-	exists := "SELECT COUNT(*) FROM sqlite_master WHERE name = 'schema_version'"
-	if s.d == postgres {
-		exists = "SELECT COUNT(to_regclass('schema_version'))"
+// version is how many migrations the database has had, 0 when it's empty. The
+// error is ErrNewerSchema or ErrOldSchema for one that this version can't use.
+func (s *Store) version(ctx context.Context, db querier) (int, error) {
+	has := func(table string) (bool, error) {
+		query := "SELECT COUNT(*) FROM sqlite_master WHERE name = '" + table + "'"
+		if s.d == postgres {
+			query = "SELECT COUNT(to_regclass('" + table + "'))"
+		}
+		var n int
+		err := db.QueryRowContext(ctx, query).Scan(&n)
+		return n > 0, err
 	}
-	var n int
-	if err := s.db.QueryRowContext(ctx, exists).Scan(&n); err != nil || n == 0 {
+	if ok, err := has("schema_version"); err != nil || !ok {
 		return 0, err
 	}
-	err := s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_version").Scan(&n)
-	return n, err
+	var version int
+	if err := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_version").Scan(&version); err != nil || version == 0 {
+		return 0, err
+	}
+	switch ok, err := has("forges"); {
+	case err != nil:
+		return 0, err
+	case !ok:
+		return 0, ErrOldSchema
+	case version > len(migrations):
+		return 0, ErrNewerSchema
+	}
+	return version, nil
 }
 
 // _txlock=immediate makes every SQLite transaction take the write lock at
-// BEGIN, which serialises label writes the way SELECT … FOR UPDATE does on Postgres.
+// BEGIN, so what it reads still holds when it writes. On Postgres, others write
+// at the same time: see keepRow.
 const sqlitePragmas = "_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)&_txlock=immediate"
+
+// keepRow ends a SELECT for a row that a transaction relies on: nobody can
+// delete the row until the transaction ends, though others can rely on it too.
+func (s *Store) keepRow() string {
+	if s.d == postgres {
+		return " FOR KEY SHARE"
+	}
+	return ""
+}
 
 func (s *Store) Close() error                   { return s.db.Close() }
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
@@ -180,12 +204,9 @@ func (s *Store) migrateTo(ctx context.Context, upTo int) error {
 	if _, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)"); err != nil {
 		return err
 	}
-	var current int
-	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_version").Scan(&current); err != nil {
+	current, err := s.version(ctx, tx)
+	if err != nil {
 		return err
-	}
-	if current > len(migrations) {
-		return ErrNewerSchema
 	}
 	// There may be nothing to migrate. Deleting nothing says whether the server
 	// can write, which a file of another user's doesn't let it.

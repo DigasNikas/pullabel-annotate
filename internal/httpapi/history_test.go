@@ -33,9 +33,9 @@ func TestDatasetHistoryTellsTheStory(t *testing.T) {
 		t.Fatalf("patch %d", code)
 	}
 	owner.json("POST", "/api/datasets/"+d.ID+"/keys", map[string]string{"key": "unsure"}, nil)
-	owner.json("PATCH", "/api/datasets/"+d.ID+"/keys/unsure", map[string]bool{"retired": true}, nil)
-	owner.json("PATCH", "/api/datasets/"+d.ID+"/keys/unsure", map[string]bool{"retired": false}, nil)
-	owner.json("DELETE", "/api/datasets/"+d.ID+"/keys/unsure", nil, nil)
+	owner.json("PATCH", "/api/datasets/"+d.ID+"/keys?key=unsure", map[string]bool{"retired": true}, nil)
+	owner.json("PATCH", "/api/datasets/"+d.ID+"/keys?key=unsure", map[string]bool{"retired": false}, nil)
+	owner.json("DELETE", "/api/datasets/"+d.ID+"/keys?key=unsure", nil, nil)
 	search := map[string]any{
 		"project_ids": []int64{42}, "merged_after": "2026-01-01", "merged_before": "2026-04-01",
 		"target_branch": "main", "sampling": "random", "requested": 2, "found": 180, "without_sha": 1,

@@ -3,9 +3,14 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
 type datasetJSON struct {
@@ -249,7 +254,7 @@ func TestKeyLifecycle(t *testing.T) {
 	if code := owner.json("POST", base, map[string]string{"key": "\t"}, nil); code != 400 {
 		t.Fatalf("invalid add %d", code)
 	}
-	if code := owner.json("PATCH", base+"/critical", map[string]bool{"retired": true}, nil); code != 204 {
+	if code := owner.json("PATCH", base+"?key=critical", map[string]bool{"retired": true}, nil); code != 204 {
 		t.Fatalf("retire %d", code)
 	}
 	var got datasetJSON
@@ -257,7 +262,7 @@ func TestKeyLifecycle(t *testing.T) {
 	if last := got.Keys[len(got.Keys)-1]; last.Key != "critical" || !last.Retired {
 		t.Fatalf("keys = %+v", got.Keys)
 	}
-	if code := owner.json("DELETE", base+"/critical", nil, nil); code != 204 {
+	if code := owner.json("DELETE", base+"?key=critical", nil, nil); code != 204 {
 		t.Fatalf("delete unused %d", code)
 	}
 	ctx := context.Background()
@@ -268,13 +273,13 @@ func TestKeyLifecycle(t *testing.T) {
 	if err := st.SetLabel(ctx, d.ID, 42, 1, 100, "low", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if code := owner.json("DELETE", base+"/low", nil, nil); code != 409 {
+	if code := owner.json("DELETE", base+"?key=low", nil, nil); code != 409 {
 		t.Fatalf("delete used %d", code)
 	}
 	if code := login(200, "uma", nil, false).json("POST", base, map[string]string{"key": "x"}, nil); code != 403 {
 		t.Fatalf("rater add key %d", code)
 	}
-	if code := owner.json("PATCH", base+"/nope", map[string]bool{"retired": true}, nil); code != 404 {
+	if code := owner.json("PATCH", base+"?key=nope", map[string]bool{"retired": true}, nil); code != 404 {
 		t.Fatalf("retire unknown %d", code)
 	}
 }
@@ -293,19 +298,94 @@ func TestDatasetHasNoAuthorSetting(t *testing.T) {
 	}
 }
 
-func TestDatasetRejectsDotKeys(t *testing.T) {
+// A label may be any text, also what means something else in an address.
+func TestOddLabels(t *testing.T) {
 	_, _, login := newTestServer(t)
 	owner := login(100, "olivia", nil, false)
-	for _, k := range []string{".", ".."} {
-		in := validInput()
-		in["keys"] = []string{"low", k}
-		if code := owner.json("POST", "/api/datasets", in, nil); code != 400 {
-			t.Errorf("create with key %q: %d", k, code)
+	d := createDataset(t, owner)
+	keys := "/api/datasets/" + d.ID + "/keys"
+	for _, label := range []string{"a/b", "a//b", "/", "//", ".", "..", "../x", "%2F", "a b", "a+b", "?key=low&x=#1", "não é", "🙂"} {
+		one := keys + "?key=" + url.QueryEscape(label)
+		if code := owner.json("POST", keys, map[string]string{"key": label}, nil); code != 201 {
+			t.Errorf("add %q: %d, want 201", label, code)
+		}
+		if code := owner.json("PATCH", one, map[string]bool{"retired": true}, nil); code != 204 {
+			t.Errorf("retire %q: %d, want 204", label, code)
+		}
+		if code := owner.json("DELETE", one, map[string]any{}, nil); code != 204 {
+			t.Errorf("delete %q: %d, want 204", label, code)
 		}
 	}
-	d := createDataset(t, owner)
-	if code := owner.json("POST", "/api/datasets/"+d.ID+"/keys", map[string]string{"key": ".."}, nil); code != 400 {
-		t.Errorf("add key \"..\": %d", code)
+	var got datasetJSON
+	owner.json("GET", "/api/datasets/"+d.ID, nil, &got)
+	if len(got.Keys) != 3 {
+		t.Errorf("labels after = %+v, want the 3 it began with", got.Keys)
+	}
+	// Without saying which, it's none.
+	for _, method := range []string{"PATCH", "DELETE"} {
+		if code := owner.json(method, keys, map[string]bool{"retired": true}, nil); code != 404 {
+			t.Errorf("%s with no label: %d, want 404", method, code)
+		}
+	}
+}
+
+// before runs do when somebody starts reading it.
+type before struct {
+	io.Reader
+	do func()
+}
+
+func (b *before) Read(p []byte) (int, error) {
+	if b.do != nil {
+		b.do()
+		b.do = nil
+	}
+	return b.Reader.Read(p)
+}
+
+// A dataset deleted between a request's check that it's there and the change:
+// there's no such dataset, and nothing wrong with the server.
+func TestDatasetDeletedMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	ts, st, login := newTestServer(t)
+	owner := login(100, "olivia", nil, false)
+	home, _ := url.Parse(ts.URL + "/")
+	for _, c := range []struct{ method, path, body string }{
+		{"PATCH", "", `{"name": "new"}`},
+		{"DELETE", "", `{"name": "risk"}`},
+		{"POST", "/keys", `{"key": "new"}`},
+		{"PATCH", "/keys?key=low", `{"retired": true}`},
+		{"POST", "/items", `{"items": [{"project_id": 42, "mr_iid": 2, "merge_sha": "abcdef1", "head_sha": "1111111", "sampled_by": "all"}]}`},
+		{"PUT", "/items/42/1/label", `{"key": "low"}`},
+		{"POST", "/items/42/1/skip", `{}`},
+	} {
+		d, err := st.CreateDataset(ctx, store.Dataset{
+			Name: "risk", OwnerID: 100, SourceProjectIDs: []int64{42},
+			Keys: []store.Key{{Key: "low"}}, Members: []store.Member{{Kind: "user", Ref: "100"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := st.AddItems(ctx, d.ID, itemsFor(42, 1)); err != nil {
+			t.Fatal(err)
+		}
+		// Handlers look the dataset up first, and read the body then.
+		body := &before{strings.NewReader(c.body), func() {
+			if err := st.DeleteDataset(ctx, d.ID); err != nil {
+				t.Errorf("%s %s: deleting the dataset: %v", c.method, c.path, err)
+			}
+		}}
+		r := httptest.NewRequest(c.method, "/test/api/datasets/"+d.ID+c.path, body)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		for _, cookie := range owner.http.Jar.Cookies(home) {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		ts.Config.Handler.ServeHTTP(w, r)
+		if w.Code != 404 || body.do != nil {
+			t.Errorf("%s %s: %d %s, want 404", c.method, c.path, w.Code, strings.TrimSpace(w.Body.String()))
+		}
 	}
 }
 

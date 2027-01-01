@@ -211,21 +211,6 @@ func TestOddPaths(t *testing.T) {
 	}
 }
 
-// Labels may have slashes, which stay encoded in an address.
-func TestLabelWithSlashes(t *testing.T) {
-	_, _, login := newTestServer(t)
-	owner := login(100, "olivia", nil, false)
-	d := createDataset(t, owner)
-	for label, encoded := range map[string]string{"a/b": "a%2Fb", "a//b": "a%2F%2Fb", "../x": "..%2Fx"} {
-		if code := owner.json("POST", "/api/datasets/"+d.ID+"/keys", map[string]string{"key": label}, nil); code != 201 {
-			t.Fatalf("add %q: %d", label, code)
-		}
-		if code := owner.json("DELETE", "/api/datasets/"+d.ID+"/keys/"+encoded, map[string]any{}, nil); code != 204 {
-			t.Errorf("delete %q: %d, want 204", label, code)
-		}
-	}
-}
-
 func TestHealth(t *testing.T) {
 	st := openStore(t)
 	h := newRouter(st, tokenIdP{}, nil)

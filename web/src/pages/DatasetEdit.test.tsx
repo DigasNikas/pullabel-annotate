@@ -217,7 +217,7 @@ test("DatasetEdit needs at least one label, all different", async () => {
   expect(api.send).not.toHaveBeenCalled();
 });
 
-test("DatasetEdit edit mode adds a label with Enter and retires one", async () => {
+test("DatasetEdit edit mode adds a label with Enter, retires one and deletes one", async () => {
   const d: Dataset = {
     id: "d1",
     name: "risk",
@@ -225,7 +225,7 @@ test("DatasetEdit edit mode adds a label with Enter and retires one", async () =
     owner_id: 1,
     keys: [
       { key: "low", retired: false },
-      { key: "high", retired: false },
+      { key: "high/?&", retired: false },
     ],
     members: [],
     role: "owner",
@@ -241,10 +241,12 @@ test("DatasetEdit edit mode adds a label with Enter and retires one", async () =
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("New label"), "medium{Enter}");
   await user.click(screen.getByRole("button", { name: "Retire low" }));
+  await user.click(screen.getByRole("button", { name: "Delete high/?&" }));
   expect(api.send).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(api.send).toHaveBeenCalledWith("POST", "/api/datasets/d1/keys", { key: "medium" }));
-  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PATCH", "/api/datasets/d1/keys/low", { retired: true }));
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PATCH", "/api/datasets/d1/keys?key=low", { retired: true }));
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("DELETE", "/api/datasets/d1/keys?key=high%2F%3F%26"));
 });
 
 test("DatasetEdit shows the dataset's history in plain sentences", async () => {

@@ -84,7 +84,7 @@ func (s *server) addItems(w http.ResponseWriter, r *http.Request) {
 	}
 	added, skipped, err := s.st.AddItems(r.Context(), d.ID, items, s.event(u, "mrs_added", detail))
 	if err != nil {
-		internalError(w, err)
+		storeError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]int{"added": added, "skipped": skipped})

@@ -151,7 +151,7 @@ export default function DatasetEdit() {
     const keysPath = `/api/datasets/${dataset.id}/keys`;
     let left = editKeys;
     for (const k of editKeys) {
-      const path = `${keysPath}/${encodeURIComponent(k.key)}`;
+      const path = `${keysPath}?key=${encodeURIComponent(k.key)}`;
       try {
         if (!k.saved) {
           if (k.deleted) continue;
@@ -197,6 +197,14 @@ export default function DatasetEdit() {
       setBusy(false);
     }
   }
+
+  if (editing && !dataset && error)
+    return (
+      <>
+        <BackLink />
+        <p className="error">{error}</p>
+      </>
+    );
 
   const n = dataset?.progress.items ?? 0;
 

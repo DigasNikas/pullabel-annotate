@@ -199,6 +199,8 @@ func TestListDatasetsWithProgress(t *testing.T) {
 		must(t, f.SetLabel(ctx, a.ID, 42, 2, 7, "high", t0))
 		must(t, f.SetLabel(ctx, a.ID, 42, 1, 8, "low", t0))
 		must(t, f.SetLabel(ctx, b.ID, 42, 1, 8, "yes", t0))
+		must(t, f.Skip(ctx, b.ID, 42, 1, 7, t0, ""))
+		must(t, f.Skip(ctx, a.ID, 42, 3, 9, t0, ""))
 
 		all, err := f.ListDatasets(ctx)
 		must(t, err)
@@ -222,8 +224,11 @@ func TestListDatasetsWithProgress(t *testing.T) {
 				t.Errorf("%s: ProgressAll = %+v, Progress = %+v", d.Name, progress[d.ID], want)
 			}
 		}
-		if progress[a.ID] != (Progress{Items: 3, Mine: 2, Raters: 2}) {
+		if progress[a.ID] != (Progress{Items: 3, Mine: 2, Raters: 2, Left: 1}) {
 			t.Errorf("a = %+v", progress[a.ID])
+		}
+		if progress[b.ID] != (Progress{Items: 1, Mine: 0, Raters: 1, Left: 0}) {
+			t.Errorf("b = %+v", progress[b.ID])
 		}
 	})
 }

@@ -351,7 +351,7 @@ test("saving an edit sends the details first, then labels in their order, then m
   await screen.findByText("home");
   expect(vi.mocked(api.send).mock.calls.map((c) => `${c[0]} ${c[1]}`)).toEqual([
     "PATCH /api/datasets/d1",
-    "PATCH /api/datasets/d1/keys/low",
+    "PATCH /api/datasets/d1/keys?key=low",
     "POST /api/datasets/d1/keys",
     "POST /api/datasets/d1/items",
   ]);

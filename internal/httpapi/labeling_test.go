@@ -144,7 +144,7 @@ func TestLabelErrors(t *testing.T) {
 	owner := login(100, "olivia", nil, false)
 	d := createDataset(t, owner)
 	addItems(t, owner, d.ID, ref(1))
-	owner.json("PATCH", "/api/datasets/"+d.ID+"/keys/low", map[string]bool{"retired": true}, nil)
+	owner.json("PATCH", "/api/datasets/"+d.ID+"/keys?key=low", map[string]bool{"retired": true}, nil)
 	r := login(200, "uma", nil, false)
 	if code := r.json("PUT", labelPath(d.ID, 1), map[string]string{"key": "low"}, nil); code != 409 {
 		t.Errorf("retired key %d", code)

@@ -64,6 +64,7 @@ func postgresDSN(t *testing.T) string {
 	u.User = url.UserPassword(role, role)
 	q := u.Query()
 	q.Set("search_path", schema)
+	q.Set("application_name", schema) // tells this test's connections from others
 	u.RawQuery = q.Encode()
 	return u.String()
 }

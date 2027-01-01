@@ -73,6 +73,8 @@ Install the new version and restart. Pullabel brings the database schema up to d
 
 Migrations only go forward. Back up before upgrading: to return to an older version, restore that backup.
 
+0.7 is different: it can't read a database from 0.6 or earlier, and nothing converts one. Export your datasets with the version you have, then start 0.7 with an empty database and [add your forge](forges.md).
+
 ## Health checks and shutdown
 
 | Endpoint | Answers |
@@ -183,7 +185,8 @@ Pullabel logs to standard error: startup (version, listen address, database), on
 | Symptom | Cause |
 | --- | --- |
 | `/` says no forge is set up yet, after `forge add` | A running server takes up to 10 seconds to see it. If it still doesn't, the command used another database: `pullabel-annotate check`, run the same way, says which. |
-| `the database is from another version of Pullabel` | A newer version made it, or one before 0.7. Run that version, or start with an empty database. |
+| `the database is from Pullabel 0.6 or earlier` | This version can't read it: see [Upgrades](#upgrades). |
+| `the database is from a newer version of Pullabel` | Run that version, or start with an empty database. |
 | `the database role is a superuser or has BYPASSRLS` | Pullabel works, without Postgres's check that forges are kept apart. Connect as an [ordinary role](#how-forges-are-kept-apart). |
 | `pg_dump` stops with `query would be affected by row-level security policy` | Dump as a superuser: see [Backups](#backups). |
 | Can't reach the server from another machine or from outside a container | `PUBLIC_URL` isn't set, so Pullabel listens on `127.0.0.1` only. |

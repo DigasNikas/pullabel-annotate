@@ -48,10 +48,12 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if ok, err := s.canExport(r.Context(), u, d); err != nil {
+	p, err := s.st.Progress(r.Context(), d.ID, u.ID)
+	if err != nil {
 		internalError(w, err)
 		return
-	} else if !ok {
+	}
+	if !canExport(u, d, p) {
 		httpx.WriteError(w, http.StatusForbidden, "finish_labeling_first")
 		return
 	}
@@ -60,7 +62,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	buf := bufio.NewWriter(w)
 	enc := json.NewEncoder(buf)
-	err := s.st.ExportRows(r.Context(), d.ID, func(row store.ExportRow) error {
+	err = s.st.ExportRows(r.Context(), d.ID, func(row store.ExportRow) error {
 		out := exportRow{
 			Format:    exportFormat,
 			Dataset:   d.Name,

@@ -196,10 +196,19 @@ func TestProgress(t *testing.T) {
 		// Skips aren't labels, and rater 3 has only skipped.
 		must(t, f.Skip(ctx, d.ID, 42, 3, 1, t0, ""))
 		must(t, f.Skip(ctx, d.ID, 42, 3, 3, t0, ""))
-		p, err := f.Progress(ctx, d.ID, 1)
-		must(t, err)
-		if p != (Progress{Items: 3, Mine: 2, Raters: 2}) {
-			t.Fatalf("progress = %+v", p)
+		for rater, want := range map[int64]Progress{
+			1: {Items: 3, Mine: 2, Raters: 2, Left: 0},
+			3: {Items: 3, Mine: 0, Raters: 2, Left: 2},
+			9: {Items: 3, Mine: 0, Raters: 2, Left: 3},
+		} {
+			p, err := f.Progress(ctx, d.ID, rater)
+			must(t, err)
+			if p != want {
+				t.Errorf("rater %d: %+v, want %+v", rater, p, want)
+			}
+			if queue, err := f.Queue(ctx, d.ID, rater, 10); err != nil || len(queue) != p.Left {
+				t.Errorf("rater %d: %d MRs in the queue (%v), %d left", rater, len(queue), err, p.Left)
+			}
 		}
 	})
 }

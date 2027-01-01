@@ -124,7 +124,7 @@ func TestCheckAnotherVersionsDatabase(t *testing.T) {
 	if want := map[string]string{"settings": "ok", "database": "fail", "forges": "skip"}; err == nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("check = %v, %v; want %v\n%s", got, err, want, out)
 	}
-	has(t, out, "another version of Pullabel")
+	has(t, out, "a newer version of Pullabel")
 }
 
 func TestCheckWarns(t *testing.T) {

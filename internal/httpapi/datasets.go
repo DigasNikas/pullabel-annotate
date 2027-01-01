@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -24,8 +23,9 @@ func (s *server) datasetRoutes(mux *routeMux, req func(http.Handler) http.Handle
 	mux.Handle("PATCH /api/datasets/{id}", h(s.patchDataset))
 	mux.Handle("DELETE /api/datasets/{id}", h(s.deleteDataset))
 	mux.Handle("POST /api/datasets/{id}/keys", h(s.addKey))
-	mux.Handle("PATCH /api/datasets/{id}/keys/{key}", h(s.retireKey))
-	mux.Handle("DELETE /api/datasets/{id}/keys/{key}", h(s.deleteKey))
+	// Which label is in the query, ?key=…: a path can't have every text in it.
+	mux.Handle("PATCH /api/datasets/{id}/keys", h(s.retireKey))
+	mux.Handle("DELETE /api/datasets/{id}/keys", h(s.deleteKey))
 }
 
 // roleFor returns owner, rater, admin or "" (no access). Owner wins over rater, rater over admin.
@@ -60,16 +60,9 @@ func canManage(u auth.User, d store.Dataset) bool { return d.OwnerID == u.ID || 
 
 // canExport: managers, except that one who also rates waits until they've
 // labeled or skipped every MR. The export shows everyone's labels, and seeing
-// them first would end blind labeling for that manager.
-func (s *server) canExport(ctx context.Context, u auth.User, d store.Dataset) (bool, error) {
-	if !canManage(u, d) {
-		return false, nil
-	}
-	if !canRate(u, d) {
-		return true, nil
-	}
-	left, err := s.st.Queue(ctx, d.ID, u.ID, 1)
-	return len(left) == 0, err
+// them first would end blind labeling for that manager. p is their progress.
+func canExport(u auth.User, d store.Dataset, p store.Progress) bool {
+	return canManage(u, d) && (!canRate(u, d) || p.Left == 0)
 }
 
 type datasetResponse struct {
@@ -93,11 +86,6 @@ func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status i
 		internalError(w, err)
 		return
 	}
-	export, err := s.canExport(r.Context(), u, d)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
 	keys, members := d.Keys, d.Members
 	if keys == nil {
 		keys = []store.Key{}
@@ -108,7 +96,7 @@ func (s *server) respondDataset(w http.ResponseWriter, r *http.Request, status i
 	httpx.WriteJSON(w, status, datasetResponse{
 		ID: d.ID, Name: d.Name,
 		SourceProjectIDs: d.SourceProjectIDs, OwnerID: d.OwnerID, Keys: keys, Members: members,
-		Role: roleFor(u, d), CanManage: canManage(u, d), CanRate: canRate(u, d), CanExport: export, Hidden: d.HiddenParts, Progress: p,
+		Role: roleFor(u, d), CanManage: canManage(u, d), CanRate: canRate(u, d), CanExport: canExport(u, d, p), Hidden: d.HiddenParts, Progress: p,
 	})
 }
 
@@ -160,12 +148,8 @@ func (s *server) listDatasets(w http.ResponseWriter, r *http.Request) {
 		if role == "" {
 			continue
 		}
-		export, err := s.canExport(r.Context(), u, d)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), canRate(u, d), export, progress[d.ID]})
+		p := progress[d.ID]
+		out = append(out, entry{d.ID, d.Name, role, canManage(u, d), canRate(u, d), canExport(u, d, p), p})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -278,7 +262,7 @@ func (s *server) patchDataset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.UpdateDataset(r.Context(), d, s.changeEvents(u, before, d)...); err != nil {
-		internalError(w, err)
+		storeError(w, err)
 		return
 	}
 	s.respondDataset(w, r, http.StatusOK, u, d)
@@ -342,7 +326,7 @@ func applyInput(d *store.Dataset, in datasetInput) bool {
 func cleanKey(k string) (string, bool) {
 	k = strings.TrimSpace(k)
 	n := utf8.RuneCountInString(k)
-	if n < 1 || n > 64 || !utf8.ValidString(k) || k == "." || k == ".." {
+	if n < 1 || n > 64 || !utf8.ValidString(k) {
 		return "", false
 	}
 	for _, r := range k {
@@ -396,7 +380,7 @@ func (s *server) retireKey(w http.ResponseWriter, r *http.Request) {
 	if *in.Retired {
 		kind = "label_retired"
 	}
-	key := r.PathValue("key")
+	key := r.URL.Query().Get("key")
 	writeStoreResult(w, s.st.SetKeyRetired(r.Context(), d.ID, key, *in.Retired, s.event(u, kind, map[string]any{"key": key})), http.StatusNoContent)
 }
 
@@ -420,7 +404,7 @@ func (s *server) deleteDataset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.DeleteDataset(r.Context(), d.ID); err != nil {
-		writeStoreResult(w, err, http.StatusNoContent)
+		storeError(w, err)
 		return
 	}
 	slog.Info("dataset deleted", "dataset", d.ID, "name", d.Name, "by", u.Username, "user_id", u.ID)
@@ -436,6 +420,6 @@ func (s *server) deleteKey(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	key := r.PathValue("key")
+	key := r.URL.Query().Get("key")
 	writeStoreResult(w, s.st.DeleteKey(r.Context(), d.ID, key, s.event(u, "label_deleted", map[string]any{"key": key})), http.StatusNoContent)
 }

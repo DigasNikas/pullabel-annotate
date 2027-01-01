@@ -32,20 +32,19 @@ type ExportRow struct {
 	At        time.Time
 }
 
+// Progress is how far a dataset is, for one rater.
 type Progress struct {
 	Items  int `json:"items"`
-	Mine   int `json:"mine"`
+	Mine   int `json:"mine"`   // MRs they've labeled
 	Raters int `json:"raters"` // people who've labeled at least one MR
+	Left   int `json:"-"`      // MRs they've neither labeled nor skipped
 }
 
 // AddItems inserts items that aren't in the dataset yet and counts the rest as skipped.
 // Each event in evs is recorded with the counts filled in as "added" and
 // "already_in_dataset".
 func (f *ForgeStore) AddItems(ctx context.Context, datasetID string, items []Item, evs ...Event) (added, skipped int, err error) {
-	err = f.write(ctx, func(tx *sql.Tx) error {
-		if err := f.datasetExists(ctx, tx, datasetID); err != nil {
-			return err
-		}
+	err = f.change(ctx, datasetID, func(tx *sql.Tx) error {
 		var seq int64
 		if err := tx.QueryRowContext(ctx, f.q("SELECT COALESCE(MAX(seq), 0) FROM items WHERE forge_id = ? AND dataset_id = ?"), f.id, datasetID).Scan(&seq); err != nil {
 			return err
@@ -158,12 +157,12 @@ func (f *ForgeStore) Queue(ctx context.Context, datasetID string, raterID int64,
 // item once; there's no cap on how many raters label an item.
 // ErrNotFound: no such item. ErrConflict: key unknown or retired.
 func (f *ForgeStore) SetLabel(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, key string, now time.Time) error {
-	return f.write(ctx, func(tx *sql.Tx) error {
+	return f.change(ctx, datasetID, func(tx *sql.Tx) error {
 		if err := f.itemExists(ctx, tx, datasetID, projectID, mrIID); err != nil {
 			return err
 		}
 		var retired int
-		err := tx.QueryRowContext(ctx, f.q("SELECT retired FROM label_keys WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key).Scan(&retired)
+		err := tx.QueryRowContext(ctx, f.q("SELECT retired FROM label_keys WHERE forge_id = ? AND dataset_id = ? AND key = ?"+f.s.keepRow()), f.id, datasetID, key).Scan(&retired)
 		if errors.Is(err, sql.ErrNoRows) || retired == 1 {
 			return ErrConflict
 		}
@@ -182,7 +181,7 @@ func (f *ForgeStore) SetLabel(ctx context.Context, datasetID string, projectID, 
 // Skip hides an item from one rater's queue and records when, and why if
 // reason isn't empty (see SkipNoAccess). Skipping twice keeps the first time.
 func (f *ForgeStore) Skip(ctx context.Context, datasetID string, projectID, mrIID, raterID int64, now time.Time, reason string) error {
-	return f.write(ctx, func(tx *sql.Tx) error {
+	return f.change(ctx, datasetID, func(tx *sql.Tx) error {
 		if err := f.itemExists(ctx, tx, datasetID, projectID, mrIID); err != nil {
 			return err
 		}
@@ -199,8 +198,8 @@ func (f *ForgeStore) Skip(ctx context.Context, datasetID string, projectID, mrII
 	})
 }
 
-// itemExists returns ErrNotFound when this forge has no such dataset, or the
-// dataset no such MR.
+// itemExists returns ErrNotFound when the dataset has no such MR. One that's
+// there stays as long as the dataset does.
 func (f *ForgeStore) itemExists(ctx context.Context, tx *sql.Tx, datasetID string, projectID, mrIID int64) error {
 	var n int
 	if err := tx.QueryRowContext(ctx, f.q("SELECT COUNT(*) FROM items WHERE forge_id = ? AND dataset_id = ? AND project_id = ? AND mr_iid = ?"),
@@ -216,58 +215,43 @@ func (f *ForgeStore) itemExists(ctx context.Context, tx *sql.Tx, datasetID strin
 func (f *ForgeStore) Progress(ctx context.Context, datasetID string, raterID int64) (Progress, error) {
 	var p Progress
 	err := f.read(ctx, func(db querier) error {
-		return db.QueryRowContext(ctx, f.q(`SELECT
-			(SELECT COUNT(*) FROM items WHERE forge_id = ? AND dataset_id = ?),
-			(SELECT COUNT(key) FROM answers WHERE forge_id = ? AND dataset_id = ? AND rater_id = ?),
-			(SELECT COUNT(DISTINCT rater_id) FROM answers WHERE forge_id = ? AND dataset_id = ? AND key IS NOT NULL)`),
-			f.id, datasetID, f.id, datasetID, raterID, f.id, datasetID).Scan(&p.Items, &p.Mine, &p.Raters)
+		return db.QueryRowContext(ctx, f.q(`SELECT i.n, a.mine, a.raters, i.n - a.done FROM
+			(SELECT COUNT(*) AS n FROM items WHERE forge_id = ? AND dataset_id = ?) i,
+			(SELECT `+progressColumns+` FROM answers WHERE forge_id = ? AND dataset_id = ?) a`),
+			f.id, datasetID, raterID, raterID, f.id, datasetID).Scan(&p.Items, &p.Mine, &p.Raters, &p.Left)
 	})
 	return p, err
 }
 
-// ProgressAll is Progress for every dataset at once, keyed by dataset ID, in
-// two queries. Datasets with no items are missing; their progress is zero.
+// progressColumns count answers for Progress. Both placeholders are the rater.
+const progressColumns = `COUNT(CASE WHEN rater_id = ? THEN key END) AS mine,
+	COUNT(CASE WHEN rater_id = ? THEN 1 END) AS done,
+	COUNT(DISTINCT CASE WHEN key IS NOT NULL THEN rater_id END) AS raters`
+
+// ProgressAll is Progress for every dataset at once, keyed by dataset ID.
+// Datasets with no items are missing; their progress is zero.
 func (f *ForgeStore) ProgressAll(ctx context.Context, raterID int64) (map[string]Progress, error) {
 	out := map[string]Progress{}
 	err := f.read(ctx, func(db querier) error {
-		items, err := db.QueryContext(ctx, f.q("SELECT dataset_id, COUNT(*) FROM items WHERE forge_id = ? GROUP BY dataset_id"), f.id)
+		rows, err := db.QueryContext(ctx, f.q(`SELECT i.dataset_id, i.n, COALESCE(a.mine, 0), COALESCE(a.raters, 0), i.n - COALESCE(a.done, 0) FROM
+			(SELECT dataset_id, COUNT(*) AS n FROM items WHERE forge_id = ? GROUP BY dataset_id) i LEFT JOIN
+			(SELECT dataset_id, `+progressColumns+` FROM answers WHERE forge_id = ? GROUP BY dataset_id) a
+			ON a.dataset_id = i.dataset_id`), f.id, raterID, raterID, f.id)
 		if err != nil {
 			return err
 		}
-		defer items.Close()
-		for items.Next() {
+		defer rows.Close()
+		for rows.Next() {
 			var (
 				id string
 				p  Progress
 			)
-			if err := items.Scan(&id, &p.Items); err != nil {
+			if err := rows.Scan(&id, &p.Items, &p.Mine, &p.Raters, &p.Left); err != nil {
 				return err
 			}
 			out[id] = p
 		}
-		if err := items.Err(); err != nil {
-			return err
-		}
-		items.Close()
-		labels, err := db.QueryContext(ctx, f.q(`SELECT dataset_id, COUNT(CASE WHEN rater_id = ? THEN 1 END), COUNT(DISTINCT rater_id)
-			FROM answers WHERE forge_id = ? AND key IS NOT NULL GROUP BY dataset_id`), raterID, f.id)
-		if err != nil {
-			return err
-		}
-		defer labels.Close()
-		for labels.Next() {
-			var (
-				id           string
-				mine, raters int
-			)
-			if err := labels.Scan(&id, &mine, &raters); err != nil {
-				return err
-			}
-			p := out[id]
-			p.Mine, p.Raters = mine, raters
-			out[id] = p
-		}
-		return labels.Err()
+		return rows.Err()
 	})
 	if err != nil {
 		return nil, err

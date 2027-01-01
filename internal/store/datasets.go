@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -217,21 +218,17 @@ func (f *ForgeStore) UpdateDataset(ctx context.Context, d Dataset, evs ...Event)
 	})
 }
 
+// AddKey adds a label after the others. ErrConflict: it's there already.
 func (f *ForgeStore) AddKey(ctx context.Context, datasetID, key string, evs ...Event) error {
-	return f.write(ctx, func(tx *sql.Tx) error {
-		if err := f.datasetExists(ctx, tx, datasetID); err != nil {
-			return err
-		}
-		var exists int
-		if err := tx.QueryRowContext(ctx, f.q("SELECT COUNT(*) FROM label_keys WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key).Scan(&exists); err != nil {
-			return err
-		}
-		if exists > 0 {
+	return f.change(ctx, datasetID, func(tx *sql.Tx) error {
+		err := changeOne(tx.ExecContext(ctx, f.q(`INSERT INTO label_keys (forge_id, dataset_id, key, retired, position)
+			SELECT ?, ?, ?, 0, COALESCE(MAX(position), -1) + 1 FROM label_keys WHERE forge_id = ? AND dataset_id = ?
+			ON CONFLICT (forge_id, dataset_id, key) DO NOTHING`),
+			f.id, datasetID, key, f.id, datasetID))
+		if errors.Is(err, ErrNotFound) {
 			return ErrConflict
 		}
-		if _, err := tx.ExecContext(ctx, f.q(`INSERT INTO label_keys (forge_id, dataset_id, key, retired, position)
-			SELECT ?, ?, ?, 0, COALESCE(MAX(position), -1) + 1 FROM label_keys WHERE forge_id = ? AND dataset_id = ?`),
-			f.id, datasetID, key, f.id, datasetID); err != nil {
+		if err != nil {
 			return err
 		}
 		return f.recordEvents(ctx, tx, datasetID, evs)
@@ -239,7 +236,7 @@ func (f *ForgeStore) AddKey(ctx context.Context, datasetID, key string, evs ...E
 }
 
 func (f *ForgeStore) SetKeyRetired(ctx context.Context, datasetID, key string, retired bool, evs ...Event) error {
-	return f.write(ctx, func(tx *sql.Tx) error {
+	return f.change(ctx, datasetID, func(tx *sql.Tx) error {
 		if err := changeOne(tx.ExecContext(ctx, f.q("UPDATE label_keys SET retired = ? WHERE forge_id = ? AND dataset_id = ? AND key = ?"),
 			boolInt(retired), f.id, datasetID, key)); err != nil {
 			return err
@@ -250,16 +247,18 @@ func (f *ForgeStore) SetKeyRetired(ctx context.Context, datasetID, key string, r
 
 // DeleteKey removes an unused key. A key that any label uses returns ErrConflict.
 func (f *ForgeStore) DeleteKey(ctx context.Context, datasetID, key string, evs ...Event) error {
-	return f.write(ctx, func(tx *sql.Tx) error {
+	return f.change(ctx, datasetID, func(tx *sql.Tx) error {
+		// Deleting comes first: it waits for answers with this key that are
+		// being saved, which the count then finds.
+		if err := changeOne(tx.ExecContext(ctx, f.q("DELETE FROM label_keys WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key)); err != nil {
+			return err
+		}
 		var used int
 		if err := tx.QueryRowContext(ctx, f.q("SELECT COUNT(*) FROM answers WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key).Scan(&used); err != nil {
 			return err
 		}
 		if used > 0 {
 			return ErrConflict
-		}
-		if err := changeOne(tx.ExecContext(ctx, f.q("DELETE FROM label_keys WHERE forge_id = ? AND dataset_id = ? AND key = ?"), f.id, datasetID, key)); err != nil {
-			return err
 		}
 		return f.recordEvents(ctx, tx, datasetID, evs)
 	})
@@ -273,16 +272,20 @@ func (f *ForgeStore) DeleteDataset(ctx context.Context, datasetID string) error 
 	})
 }
 
-// datasetExists returns ErrNotFound when this forge has no such dataset.
-func (f *ForgeStore) datasetExists(ctx context.Context, tx *sql.Tx, id string) error {
-	var n int
-	if err := tx.QueryRowContext(ctx, f.q("SELECT COUNT(*) FROM datasets WHERE forge_id = ? AND id = ?"), f.id, id).Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+// change is write for a change inside one dataset, which can't be deleted
+// until it's saved. ErrNotFound: this forge has no such dataset.
+func (f *ForgeStore) change(ctx context.Context, datasetID string, fn func(*sql.Tx) error) error {
+	return f.write(ctx, func(tx *sql.Tx) error {
+		// Before any other lock: deleting a dataset takes them in this order too.
+		err := tx.QueryRowContext(ctx, f.q("SELECT id FROM datasets WHERE forge_id = ? AND id = ?"+f.s.keepRow()), f.id, datasetID).Scan(&datasetID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return fn(tx)
+	})
 }
 
 // changeOne takes the result of a statement that names one row, and returns
