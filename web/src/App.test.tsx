@@ -191,6 +191,22 @@ test("the header manages without the list of forges", async () => {
   await screen.findByText("page");
 });
 
+test("an address with no page says so, and leads back", async () => {
+  answer({ "/acme/api/me": alice, "/api/forges": [] });
+  show("/datasets/abc", <App />);
+  await screen.findByRole("heading", { name: "There's no page here" });
+  expect(screen.getByRole("link", { name: "← Datasets" }).getAttribute("href")).toBe("/");
+});
+
+test.each(["edit", "label", "mine", "progress"])("the %s page of a dataset that's gone, or isn't yours, says so", async (page) => {
+  answer({ "/acme/api/me": alice, "/api/forges": [] }, () => json({ error: "not_found" }, 404));
+  show(`/datasets/gone/${page}`, <App />);
+  await screen.findByText(/There's no such dataset, or you don't have access to it\./);
+  expect(screen.queryByText(/404|not_found/)).toBeNull();
+  // And no form for a dataset there isn't.
+  expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+});
+
 // At the root, the page is no forge's.
 
 test("the root lists the forges, each with its host and a link to its address", async () => {

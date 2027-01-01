@@ -1,6 +1,7 @@
-// Syntax colouring for diffs. highlight.js is loaded on first use, as its own
-// chunk, so pages without a diff don't pay for it. Its output is escaped HTML
-// made of <span class="hljs-…"> only, which is what makes it safe to insert.
+// Syntax colouring for diffs. highlight.js (languages.ts) is loaded on first
+// use, as its own chunk, so pages without a diff don't pay for it. Its output
+// is escaped HTML made of <span class="hljs-…"> only, which is what makes it
+// safe to insert.
 
 const byExtension: Record<string, string> = {
   go: "go",
@@ -79,7 +80,7 @@ const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
 
 type HLJS = typeof import("highlight.js").default;
 let loading: Promise<HLJS> | null = null;
-const load = () => (loading ??= import("highlight.js/lib/common").then((m) => m.default));
+const load = () => (loading ??= import("./languages").then((m) => m.default));
 
 // highlightLines colours consecutive lines of one file together, so
 // constructs that span lines (comments, strings) come out right, and returns

@@ -1,7 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { listMyGroups, listMyProjects } from "../forge";
+import type { Config } from "../config";
 import { SessionContext } from "../session";
 import { testConfig } from "../test-helpers";
 import Access from "./Access";
@@ -23,12 +24,12 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function show(admin = false) {
+function show(admin = false, forge: Partial<Config> = {}) {
   render(
     <SessionContext.Provider
       value={{
         user: { id: 1, username: "alice", admin },
-        cfg: testConfig(),
+        cfg: testConfig(forge),
       }}
     >
       <MemoryRouter>
@@ -50,4 +51,17 @@ test("Access shows the forge, the account, its groups and projects", async () =>
 test("Access says when you're a Pullabel admin", async () => {
   show(true);
   expect(await screen.findByText(/instance admin/i)).toBeTruthy();
+});
+
+// Only GitLab's groups have subgroups, whose members a group's are.
+test.each([
+  ["gitlab", "Groups", "Datasets that list one of these groups (or a parent or subgroup of it) include you as a rater."],
+  ["github", "Organizations and teams", "Datasets that list one of these organizations or teams include you as a rater."],
+  ["gitea", "Organizations and teams", "Datasets that list one of these organizations or teams include you as a rater."],
+  ["forgejo", "Organizations and teams", "Datasets that list one of these organizations or teams include you as a rater."],
+] as const)("Access calls groups what %s does", async (forge, title, text) => {
+  show(false, { forge });
+  await screen.findByRole("link", { name: "acme/eng" });
+  const section = screen.getByRole("heading", { name: title }).closest("section") as HTMLElement;
+  expect(within(section).getByText(text)).toBeTruthy();
 });

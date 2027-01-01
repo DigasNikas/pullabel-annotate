@@ -27,3 +27,20 @@ test("highlightLines colours code and escapes it", async () => {
 test("highlightLines without a language still escapes", async () => {
   expect(await highlightLines(["<script>"], undefined)).toEqual(["&lt;script&gt;"]);
 });
+
+// A file whose language isn't loaded would stay plain, without a word.
+test.each([
+  ["Dockerfile", "FROM alpine:3"],
+  ["Build.scala", "object Build"],
+  ["main.dart", "class Main {}"],
+  ["app.ex", "defmodule App do"],
+  ["app.erl", "-module(app)."],
+  ["Main.hs", "module Main where"],
+  ["api.proto", 'syntax = "proto3";'],
+  ["main.tf", 'name = "x"'],
+  ["run.zsh", "echo 'x'"],
+  ["a.graphql", "type A { id: ID }"],
+])("%s is coloured", async (path, line) => {
+  const [out] = await highlightLines([line], languageFor(path));
+  expect(out).toContain('<span class="hljs-');
+});

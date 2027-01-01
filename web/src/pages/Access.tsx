@@ -5,7 +5,7 @@ import { useSession } from "../session";
 import { useTerms } from "../terms";
 
 // Access shows who you're signed in as, on which forge, and the groups and
-// projects GitLab says you belong to. All of it comes from GitLab in the
+// projects the forge says you belong to. All of it comes from the forge in the
 // browser; the Pullabel server doesn't keep it.
 export default function Access() {
   const t = useTerms();
@@ -16,6 +16,7 @@ export default function Access() {
   const groups = groupList.data ?? null;
   const projects = projectList.data ?? null;
   const error = groupList.error ?? projectList.error;
+  const nested = cfg.forge === "gitlab"; // groups there have subgroups
 
   return (
     <>
@@ -32,11 +33,11 @@ export default function Access() {
       {error && <p className="error">{error}</p>}
 
       <section className="card">
-        <h2>{t.name === "GitHub" ? "Organizations and teams" : "Groups"}</h2>
+        <h2>{nested ? "Groups" : "Organizations and teams"}</h2>
         <p className="muted">
-          {t.name === "GitHub"
-            ? "Datasets that list one of these organizations or teams include you as a rater."
-            : "Datasets that list one of these groups (or a parent or subgroup of it) include you as a rater."}
+          {nested
+            ? "Datasets that list one of these groups (or a parent or subgroup of it) include you as a rater."
+            : "Datasets that list one of these organizations or teams include you as a rater."}
         </p>
         <RefList
           items={groups?.map((g) => ({ key: g.id, label: g.full_path, href: g.web_url }))}

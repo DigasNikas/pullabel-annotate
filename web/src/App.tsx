@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, listForges, setUnauthenticatedHandler, Unauthenticated, type User } from "./api";
 import { base } from "./base";
+import { BackLink } from "./components/BackLink";
 import { getConfig } from "./config";
 import { setUnauthorizedHandler } from "./forge";
 import { clearForgeToken, forgeToken, forgetForgeToken, startLogin } from "./oauth";
@@ -47,7 +48,18 @@ function Pages() {
       <Route path="/datasets/:id/label" element={<Label />} />
       <Route path="/datasets/:id/mine" element={<Mine />} />
       <Route path="/datasets/:id/progress" element={<Progress />} />
+      <Route path="*" element={<NoPage />} />
     </Routes>
+  );
+}
+
+function NoPage() {
+  return (
+    <>
+      <BackLink />
+      <h1>There's no page here</h1>
+      <p className="muted">The link may be old, or have a typo in it.</p>
+    </>
   );
 }
 

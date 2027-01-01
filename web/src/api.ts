@@ -7,12 +7,18 @@ export class Unauthenticated extends Error {
   }
 }
 
+// What pages say for errors people can do something about.
+const sentences: Record<string, string> = {
+  forge_changed: "There's another forge at this address now. Reload the page to sign in to it.",
+  not_found: "There's no such dataset, or you don't have access to it.",
+};
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
   ) {
-    super(code === "forge_changed" ? "There's another forge at this address now. Reload the page to sign in to it." : `${status} ${code}`);
+    super(sentences[code] ?? `${status} ${code}`);
   }
 }
 
