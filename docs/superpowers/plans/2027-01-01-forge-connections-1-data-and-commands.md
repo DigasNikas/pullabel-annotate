@@ -181,7 +181,7 @@ type RouterOptions struct {
 }
 ```
 
-- `/healthz`, `/readyz` and built files are served at the root.
+- `/healthz`, `/readyz` and built files are served at the root. A forge comes before a file: `web/public/home/` puts a folder `home` among them, and `home` is an allowed slug.
 - `/`: with one forge, 302 to `/<slug>/`; otherwise the web app with an empty base. `/callback`: the web app with an empty base. Both with `connect-src 'self'` only.
 - `GET /api/forges`: `[{"slug","name","kind","host"}]`, nothing else about them.
 - `/<slug>` redirects to `/<slug>/`. `/<slug>/…` goes to that forge's handler with the slug stripped. Unknown slugs and everything else: 404.
@@ -197,6 +197,7 @@ type RouterOptions struct {
   - `TestBaseAndPolicyPerForge`: the page at `/acme/datasets/x` has base `/acme` and a policy that names only Acme's forge.
   - `TestCookieStaysOnItsForge`, with slugs `acme` and `acme-eu`: signing in on one gives 401 on the other, also with the cookie's value copied by hand.
   - `TestOddPaths`: `//evil.example`, `/%2e%2e/api/config`, `/acme%2Fapi/config`, `/ACME/` are 404 with no `Location`.
+  - `TestForgeComesBeforeFiles`: with a folder `home` in the built files and a forge with the slug `home`, `/home` and `/home/` are the forge's.
   - `TestForgeChangesArePickedUp`, with a fake clock: an added forge is 404 at 0 seconds and served at 10; an edited one refuses a user outside its new groups at sign-in, while a session opened before still works; a removed one is 404.
   - `TestRefreshUnderLoad` (`make go-test` runs with `-race`): 50 requests at once just after the 10 seconds are up cause one reread, and all see the new list.
   - `TestEveryDatasetRouteIsIsolated`: keep route patterns in a slice as they're registered. For each pattern with `{id}`, an admin of forge B calls it with A's dataset ID and a valid body, and gets 404. The test fails for a pattern that has no body listed.
@@ -207,11 +208,12 @@ type RouterOptions struct {
 
 ### Task 5: The web app under a forge
 
-**Files:** Create `web/src/base.ts`, `web/src/pages/Forges.tsx`, and tests. Modify `index.html`, `main.tsx`, `App.tsx`, `api.ts`, `config.ts`, `oauth.ts`, `pages/Callback.tsx`, `pages/Home.tsx`, `.github/workflows/pages.yml`, and tests.
+**Files:** Create `web/src/base.ts`, `web/src/pages/Forges.tsx`, and tests. Modify `index.html`, `main.tsx`, `App.tsx`, `api.ts`, `config.ts`, `oauth.ts`, `pages/Callback.tsx`, `pages/Home.tsx`, `pages/Datasets.tsx`, `pages/DatasetEdit.tsx`, `.github/workflows/pages.yml`, and tests.
 
 **Interfaces, consumes:** the meta tag, `/api/forges` and the config fields of Task 4. **Produces:** `base(): string` (`""` or `/acme`); `Config` gains `id`, `slug`, `name`.
 
 - The router's `basename` is `base()`. `api.ts` puts it before every path, and so do the full-page moves in `oauth.ts` and `Callback.tsx`.
+- Plain links need it too, since neither the router nor `api.ts` touches them: Export in `Datasets.tsx` and `DatasetEdit.tsx`, and Try again in `Callback.tsx`.
 - With an empty base: `/callback` reads `pullabel.signin_base` from `sessionStorage` and replaces the address with `<base>/callback` and the same query, only if it matches the slug pattern; any other path shows `Forges`.
 - `redirect_uri` stays `<origin>/callback`.
 - `TOKEN`, `REFRESH` and `SIGNED_IN` keys end in `.<config id>`. Sign-in state keys don't need to.
@@ -219,7 +221,7 @@ type RouterOptions struct {
 - `Forges` with none: `No forge is set up yet. Whoever runs this server can add one with: pullabel-annotate forge add`.
 - A signed-out visitor at `/<slug>/` gets sign-in, not the marketing page. `Home` loses `onSignIn` and is rendered only when `import.meta.env.VITE_WEBSITE` is set, which `pages.yml` does.
 
-- [ ] **Step 1: Write failing tests.** `api` and OAuth calls carry the base. `/callback` goes to `/acme/callback?code=1&state=2`, and to `/` when the stored base is missing or `//evil.example`. `forgeToken()` is null after the config ID changes under the same slug. `Forges` lists two with their hosts, and shows the text above for none. With `VITE_WEBSITE`, `Home` renders and nothing is fetched.
+- [ ] **Step 1: Write failing tests.** `api` and OAuth calls carry the base. Under `/acme`, both Export links go to `/acme/api/datasets/<id>/export`, and Try again to `/acme/`. `/callback` goes to `/acme/callback?code=1&state=2`, and to `/` when the stored base is missing or `//evil.example`. `forgeToken()` is null after the config ID changes under the same slug. `Forges` lists two with their hosts, and shows the text above for none. With `VITE_WEBSITE`, `Home` renders and nothing is fetched.
 - [ ] **Step 2:** `make web-test`. Expected: the new tests fail.
 - [ ] **Step 3: Implement.** Add the `?choose` case to `TestRoot` in Task 4's file.
 - [ ] **Step 4:** `make web-test && make web-lint && make web-build && make go-test`. Expected: pass.
