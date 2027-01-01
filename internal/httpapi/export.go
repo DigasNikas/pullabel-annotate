@@ -12,15 +12,16 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
-// exportFormat 2 added skip rows: every row has label, labeled_at, skipped and
-// skipped_at, with nulls where they don't apply. 3 added head_sha and base_sha.
-const exportFormat = 3
+// exportFormat goes up when rows change. docs/export-format.md describes it.
+const exportFormat = 4
 
-// exportRow is one line of the export. Field order is part of the format.
+// exportRow is one line of the export. Field order is part of the format, and
+// what doesn't apply is null.
 type exportRow struct {
 	Format    int     `json:"format"`
 	Dataset   string  `json:"dataset"`
 	Forge     string  `json:"forge"`
+	ForgeURL  string  `json:"forge_url"`
 	ProjectID int64   `json:"project_id"`
 	MRIID     int64   `json:"mr_iid"`
 	MergeSHA  string  `json:"merge_sha"`
@@ -64,6 +65,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			Format:    exportFormat,
 			Dataset:   d.Name,
 			Forge:     s.conn.Kind,
+			ForgeURL:  s.conn.URL,
 			ProjectID: row.ProjectID,
 			MRIID:     row.MRIID,
 			MergeSHA:  row.MergeSHA,

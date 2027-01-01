@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset, type ItemRef } from "../api";
 import { getProject, getUser, listMembers, getMR, listMergedMRs, listMyGroups, listMyProjects, type MergedMR } from "../forge";
@@ -77,11 +77,6 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function OldAddRoute() {
-  const { id } = useParams();
-  return <Navigate to={`/datasets/${id}/edit`} replace />;
-}
-
 function renderAt(path: string) {
   render(
     <SessionContext.Provider
@@ -94,7 +89,6 @@ function renderAt(path: string) {
         <Routes>
           <Route path="/datasets/new" element={<DatasetEdit />} />
           <Route path="/datasets/:id/edit" element={<DatasetEdit />} />
-          <Route path="/datasets/:id/add" element={<OldAddRoute />} />
           <Route path="/" element={<p>home</p>} />
         </Routes>
       </MemoryRouter>
@@ -339,12 +333,6 @@ test("the edit page says when the name, projects or raters have unsaved changes"
   await user.clear(screen.getByLabelText("Name"));
   await user.type(screen.getByLabelText("Name"), "risk");
   expect(state().textContent).toMatch(/Everything is saved/);
-});
-
-test("the old Add MRs address opens the dataset's edit page", async () => {
-  renderAt("/datasets/d1/add");
-  expect(await screen.findByRole("button", { name: "Find merged MRs" })).toBeTruthy();
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/Edit risk/));
 });
 
 test("saving an edit sends the details first, then labels in their order, then merge requests", async () => {

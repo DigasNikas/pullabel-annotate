@@ -51,7 +51,7 @@ func TestExportRows(t *testing.T) {
 	if len(lines) != 4 {
 		t.Fatalf("lines = %d: %q", len(lines), lines)
 	}
-	want := `{"format":3,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","head_sha":"1111111","base_sha":"2222222","rater":"gitlab:1","label":"low","labeled_at":"2026-11-30T14:02:11Z","skipped":false,"skipped_at":null,"sampled_by":"random"}`
+	want := `{"format":4,"dataset":"risk","forge":"gitlab","forge_url":"https://gitlab.example.com","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","head_sha":"1111111","base_sha":"2222222","rater":"gitlab:1","label":"low","labeled_at":"2026-11-30T14:02:11Z","skipped":false,"skipped_at":null,"sampled_by":"random"}`
 	if lines[0] != want {
 		t.Fatalf("line 0 =\n%s\nwant\n%s", lines[0], want)
 	}
@@ -88,7 +88,7 @@ func TestExportSkipRows(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("lines = %q", lines)
 	}
-	want := `{"format":3,"dataset":"risk","forge":"gitlab","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","head_sha":"1111111","base_sha":null,"rater":"gitlab:200","label":null,"labeled_at":null,"skipped":true,"skipped_at":"`
+	want := `{"format":4,"dataset":"risk","forge":"gitlab","forge_url":"https://gitlab.example.com","project_id":42,"mr_iid":7,"merge_sha":"abcdef1","head_sha":"1111111","base_sha":null,"rater":"gitlab:200","label":null,"labeled_at":null,"skipped":true,"skipped_at":"`
 	if !strings.HasPrefix(lines[0], want) || !strings.HasSuffix(lines[0], `Z","sampled_by":"all"}`) {
 		t.Fatalf("skip row =\n%s\nwant prefix\n%s", lines[0], want)
 	}
