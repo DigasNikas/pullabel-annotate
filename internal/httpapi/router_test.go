@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/auth"
@@ -145,6 +146,16 @@ func TestFiles(t *testing.T) {
 	}
 	if res := get(h, "/favicon.svg"); res.Code != 200 {
 		t.Errorf("/favicon.svg: %d", res.Code)
+	}
+	// A built file has a hash of what's in it in its name, so browsers can keep
+	// it. The page, which says which files those are, they ask for each time.
+	for path, want := range map[string]string{
+		"/assets/app.js": "public, max-age=31536000, immutable", "/assets/missing.js": "", "/favicon.svg": "",
+		"/acme/": "no-cache", "/acme/datasets/x": "no-cache", "/callback": "no-cache", "/?choose": "no-cache",
+	} {
+		if got := get(h, path).Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control = %q, want %q", path, got, want)
+		}
 	}
 	// Files are at the root only, and folders aren't listed.
 	for _, path := range []string{
@@ -475,6 +486,54 @@ func TestReadingTheForgesFails(t *testing.T) {
 	status("/globex/", 404)
 	clock.advance(1)
 	status("/globex/", 200)
+}
+
+// While the database doesn't answer, what can do without it does. The first
+// read is another matter: without it there's nothing to go by.
+func TestDatabaseThatDoesntAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := NewRouter(config.Config{PublicURL: origin}, nil, builtUI, RouterOptions{}).(*router)
+		acme := forge.Conn{ID: "1", Slug: "acme", Kind: "gitlab", URL: "https://gitlab.example.com"}
+		globex := forge.Conn{ID: "2", Slug: "globex", Kind: "gitlab", URL: "https://gitlab.example.com"}
+		answersIn := func(d time.Duration, conns ...forge.Conn) {
+			h.read = func(ctx context.Context) ([]forge.Conn, error) {
+				select {
+				case <-time.After(d):
+					return conns, nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+		}
+		ask := func(path string, want int, after time.Duration) {
+			t.Helper()
+			began := time.Now()
+			res := get(h, path)
+			if took := time.Since(began); res.Code != want || took != after {
+				t.Errorf("%s: %d after %v, want %d after %v", path, res.Code, took, want, after)
+			}
+		}
+
+		answersIn(time.Hour)
+		ask("/acme/", 503, 5*time.Second)
+		ask("/acme/", 503, 0)
+		time.Sleep(5 * time.Second) // 10 since that read began
+		answersIn(2*time.Second, acme)
+		ask("/acme/", 200, 2*time.Second)
+
+		// Later it stops answering.
+		time.Sleep(8 * time.Second)
+		answersIn(time.Hour)
+		ask("/acme/", 200, time.Second)
+		ask("/acme/", 200, 0) // one wait for everyone
+		time.Sleep(8 * time.Second)
+		ask("/acme/", 200, 0) // it gave up, and the next try isn't due
+
+		// It's back, with a change.
+		time.Sleep(time.Second)
+		answersIn(500*time.Millisecond, acme, globex)
+		ask("/globex/", 200, 500*time.Millisecond)
+	})
 }
 
 // Whoever starts a read may hang up. The others still get its result.

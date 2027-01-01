@@ -24,8 +24,10 @@ const (
 	// rereadAfter is how old the list of forges may get, so how long a change
 	// to one takes to reach a running server.
 	rereadAfter = 10 * time.Second
-	// rereadTimeout is how long reading it may take.
+	// rereadTimeout is how long reading it may take, and rereadWait how long
+	// requests wait for that when there's an older list to go on with.
 	rereadTimeout = 5 * time.Second
+	rereadWait    = time.Second
 )
 
 type RouterOptions struct {
@@ -48,8 +50,11 @@ type router struct {
 
 	read   func(context.Context) ([]forge.Conn, error) // st.Forges
 	forges atomic.Pointer[forgeList]
-	// rereading is held by the one request that reads the forges again.
-	rereading sync.Mutex
+
+	mu sync.Mutex
+	// rereading is there while the forges are being read, and closes when
+	// requests should go on with the list there is.
+	rereading <-chan struct{}
 }
 
 // forgeList is the forges as they were read, and a handler for each. It's
@@ -159,6 +164,10 @@ func (rt *router) forgeOrFile(w http.ResponseWriter, r *http.Request, l *forgeLi
 	if rt.ui != nil {
 		name := r.URL.Path[1:]
 		if info, err := fs.Stat(rt.ui, name); err == nil && !info.IsDir() {
+			if strings.HasPrefix(name, "assets/") {
+				// The build puts a hash of what's in these files in their names.
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
 			http.ServeFileFS(w, r, rt.ui, name)
 			return
 		}
@@ -170,7 +179,7 @@ func (rt *router) forgeOrFile(w http.ResponseWriter, r *http.Request, l *forgeLi
 // database doesn't answer, nobody knows which there are: 503.
 func (rt *router) withForges(fn func(http.ResponseWriter, *http.Request, *forgeList)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		l := rt.current(r.Context())
+		l := rt.current()
 		if l.handlers == nil {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 			return
@@ -180,39 +189,57 @@ func (rt *router) withForges(fn func(http.ResponseWriter, *http.Request, *forgeL
 }
 
 // current returns the forges, read at most rereadAfter ago. The first request
-// to find them older reads them again, and the others wait for it. If that
-// fails, the last list stays in use until the next try, rereadAfter later.
-func (rt *router) current(ctx context.Context) *forgeList {
+// to find them older has them read again, and the others wait with it.
+func (rt *router) current() *forgeList {
 	fresh := func(l *forgeList) bool { return rt.opts.Now().Sub(l.at) < rereadAfter }
 	if l := rt.forges.Load(); fresh(l) {
 		return l
 	}
-	rt.rereading.Lock()
-	defer rt.rereading.Unlock()
-	last := rt.forges.Load()
-	if fresh(last) {
-		return last // another request read them while this one waited
+	rt.mu.Lock()
+	if last := rt.forges.Load(); rt.rereading == nil && !fresh(last) {
+		rt.reread(last)
 	}
-	next := &forgeList{at: rt.opts.Now()}
-	// The result is for every request, so it doesn't end with this one.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rereadTimeout)
-	defer cancel()
-	conns, err := rt.read(ctx)
-	if err != nil {
-		slog.Error("reading the forges failed; the last list stays in use", "err", err)
-		next.conns, next.handlers = last.conns, last.handlers
-	} else {
-		next.conns, next.handlers = conns, make(map[string]forgeHandler, len(conns))
-		for _, c := range conns {
-			h, ok := last.handlers[c.Slug]
-			if !ok || !reflect.DeepEqual(h.conn, c) {
-				h = forgeHandler{c, rt.newForge(c)}
+	wait := rt.rereading
+	rt.mu.Unlock()
+	if wait != nil {
+		<-wait
+	}
+	return rt.forges.Load()
+}
+
+// reread starts reading the forges, for current. If that fails, the last list
+// stays in use until the next try, rereadAfter later.
+func (rt *router) reread(last *forgeList) {
+	wait := rereadTimeout
+	if last.handlers != nil {
+		wait = rereadWait
+	}
+	waiting, goOn := context.WithTimeout(context.Background(), wait)
+	rt.rereading = waiting.Done()
+	next, read := &forgeList{at: rt.opts.Now()}, rt.read
+	go func() {
+		defer goOn()
+		ctx, cancel := context.WithTimeout(context.Background(), rereadTimeout)
+		defer cancel()
+		conns, err := read(ctx)
+		if err != nil {
+			slog.Error("reading the forges failed; the last list stays in use", "err", err)
+			next.conns, next.handlers = last.conns, last.handlers
+		} else {
+			next.conns, next.handlers = conns, make(map[string]forgeHandler, len(conns))
+			for _, c := range conns {
+				h, ok := last.handlers[c.Slug]
+				if !ok || !reflect.DeepEqual(h.conn, c) {
+					h = forgeHandler{c, rt.newForge(c)}
+				}
+				next.handlers[c.Slug] = h
 			}
-			next.handlers[c.Slug] = h
 		}
-	}
-	rt.forges.Store(next)
-	return next
+		rt.forges.Store(next)
+		rt.mu.Lock()
+		rt.rereading = nil
+		rt.mu.Unlock()
+	}()
 }
 
 // newForge returns the handler for everything under a forge's slug.
@@ -227,7 +254,8 @@ const emptyBase = `name="pullabel-base" content=""`
 
 // page serves the web app at base, "/acme" or "", for every address there: the
 // app shows what belongs at each. An address with an extension is a file that
-// isn't there.
+// isn't there. Browsers ask for the page each time: after an upgrade it names
+// other files.
 func page(ui fs.FS, base string) http.Handler {
 	if ui == nil {
 		return http.NotFoundHandler()
@@ -242,6 +270,7 @@ func page(ui fs.FS, base string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(html))
 	})
 }
