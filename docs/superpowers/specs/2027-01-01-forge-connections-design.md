@@ -63,6 +63,7 @@ Both, and the Go package, call the same functions, so rules and messages are the
 
 - **Who can sign in** has to be filled in. Anyone with an account on the forge is a choice to make (`*`), not the default.
 - The kind and address can't change later: the datasets belong to that forge.
+- The slug can change, but it's the forge's address: old links stop working and everyone on it signs in again. Both ways say so first.
 - Removing a forge deletes its datasets, answers and sessions. Both ways say how many first.
 - Testing says whether the forge answers and knows the app, never what it answered.
 - Running servers pick up changes within 10 seconds.
