@@ -139,10 +139,24 @@ jobs:
             done
             return 1
           }
-          # Platform packages first, so the wrapper never points at missing ones.
+          # npm takes a package at once, and can serve it minutes later.
+          served() {
+            name=$(node -p "require('$1/package.json').name")
+            for try in $(seq 80); do
+              npm view "$name@$version" version --prefer-online >/dev/null 2>&1 && return 0
+              sleep 15
+            done
+            echo "npm took $name@$version, but doesn't serve it yet: rerun this job later"
+            return 1
+          }
+          # Platform packages first, so the wrapper never points at missing ones:
+          # npx would install it without its binary, and keep it that way.
           # The ./ matters: npm reads "npm-out/name" as a GitHub repository.
           for dir in ./npm-out/pullabel-annotate-*; do
             publish "$dir"
+          done
+          for dir in ./npm-out/pullabel-annotate-*; do
+            served "$dir"
           done
           publish ./npm-out/pullabel-annotate
 
