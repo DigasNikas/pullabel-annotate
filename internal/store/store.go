@@ -64,6 +64,48 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 // openAt opens dsn and migrates it to schema version upTo (tests use it to
 // build databases as earlier releases left them).
 func openAt(ctx context.Context, dsn string, upTo int) (*Store, error) {
+	s, err := connect(dsn, "&_pragma=journal_mode(WAL)")
+	if err != nil {
+		return nil, err
+	}
+	if err := s.migrateTo(ctx, upTo); err != nil {
+		s.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return s, nil
+}
+
+// Peek opens a database to read the forges in it. Unlike Open, it doesn't make
+// or migrate one: where there's none yet, the store it returns is empty.
+func Peek(ctx context.Context, dsn string) (*Store, error) {
+	if path, ok := strings.CutPrefix(dsn, "sqlite://"); ok {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			return Open(ctx, "sqlite::memory:")
+		}
+	}
+	// SQLite makes files beside a database to read it, and deletes them only
+	// if it may write: hence rw, which doesn't make the database itself.
+	s, err := connect(dsn, "&mode=rw&_pragma=query_only(1)")
+	if err != nil {
+		return nil, err
+	}
+	version, err := s.version(ctx)
+	switch {
+	case err != nil:
+	case version > len(migrations):
+		err = ErrNewerSchema
+	case version > 0:
+		return s, nil
+	}
+	s.Close()
+	if err != nil {
+		return nil, err
+	}
+	return Open(ctx, "sqlite::memory:")
+}
+
+// connect opens dsn as it is. fileOptions are for a SQLite file only.
+func connect(dsn, fileOptions string) (*Store, error) {
 	var (
 		db  *sql.DB
 		d   dialect
@@ -81,19 +123,28 @@ func openAt(ctx context.Context, dsn string, upTo int) (*Store, error) {
 		}
 	case strings.HasPrefix(dsn, "sqlite://"):
 		d = sqlite
-		db, err = sql.Open("sqlite", "file:"+strings.TrimPrefix(dsn, "sqlite://")+"?"+sqlitePragmas+"&_pragma=journal_mode(WAL)")
+		db, err = sql.Open("sqlite", "file:"+strings.TrimPrefix(dsn, "sqlite://")+"?"+sqlitePragmas+fileOptions)
 	default:
 		return nil, fmt.Errorf("unsupported DATABASE_URL (want postgres://, sqlite:///path or sqlite::memory:)")
 	}
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, d: d}
-	if err := s.migrateTo(ctx, upTo); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
+	return &Store{db: db, d: d}, nil
+}
+
+// version is how many migrations the database has had: 0 when it's empty.
+func (s *Store) version(ctx context.Context) (int, error) {
+	exists := "SELECT COUNT(*) FROM sqlite_master WHERE name = 'schema_version'"
+	if s.d == postgres {
+		exists = "SELECT COUNT(to_regclass('schema_version'))"
 	}
-	return s, nil
+	var n int
+	if err := s.db.QueryRowContext(ctx, exists).Scan(&n); err != nil || n == 0 {
+		return 0, err
+	}
+	err := s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_version").Scan(&n)
+	return n, err
 }
 
 // _txlock=immediate makes every SQLite transaction take the write lock at
@@ -135,6 +186,11 @@ func (s *Store) migrateTo(ctx context.Context, upTo int) error {
 	}
 	if current > len(migrations) {
 		return ErrNewerSchema
+	}
+	// There may be nothing to migrate. Deleting nothing says whether the server
+	// can write, which a file of another user's doesn't let it.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM schema_version WHERE version < 0"); err != nil {
+		return err
 	}
 	if err := s.setForge(ctx, tx, "*"); err != nil {
 		return err

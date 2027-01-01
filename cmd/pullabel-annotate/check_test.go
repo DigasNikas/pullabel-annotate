@@ -1,13 +1,18 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+	"net/url"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A fake GitLab: its API answers, and its token endpoint refuses a made-up
@@ -30,138 +35,236 @@ func fakeGitLab(t *testing.T, clientID string) *httptest.Server {
 	return srv
 }
 
-func checkWith(t *testing.T, env map[string]string, args ...string) (string, bool) {
+// addGitLab adds a forge at url whose app is app-1, with token sign-in too.
+func addGitLab(t *testing.T, slug, url string, more ...string) {
 	t.Helper()
-	var out bytes.Buffer
-	ok := runCheck(func(k string) string { return env[k] }, args, &out)
-	return out.String(), ok
+	does(t, append([]string{"forge", "add", slug, "--name=" + slug, "--kind=gitlab", "--url=" + url, "--client-id=app-1", "--allowed-groups=*"}, more...)...)
 }
 
-func status(t *testing.T, out, name string) string {
+// check runs check and returns its lines as {name: status}, and all it prints.
+func check(t *testing.T) (map[string]string, string, error) {
 	t.Helper()
-	for _, line := range strings.Split(out, "\n") {
-		if f := strings.Fields(line); len(f) > 1 && strings.TrimSuffix(f[1], ":") == name {
-			return f[0]
-		}
+	out, _, err := pullabel("", "check")
+	if err != nil && !errors.Is(err, errReported) {
+		t.Fatalf("check: %v", err)
 	}
-	t.Fatalf("no %q line in:\n%s", name, out)
-	return ""
+	lines := map[string]string{}
+	for line := range strings.Lines(out) {
+		status, rest, _ := strings.Cut(line, " ")
+		name, _, _ := strings.Cut(strings.TrimLeft(rest, " "), ": ")
+		lines[name] = status
+	}
+	return lines, out, err
 }
 
-func goodEnv(t *testing.T, forgeURL string) map[string]string {
-	return map[string]string{
-		"FORGE": "gitlab", "FORGE_URL": forgeURL, "FORGE_CLIENT_ID": "app-1",
-		"PUBLIC_URL": "https://pullabel.example.com", "ALLOWED_GROUPS": "acme",
-		"DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "p.db"),
+func files(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	must(t, err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
 	}
+	return names
 }
 
 func TestCheckAGoodSetup(t *testing.T) {
-	srv := fakeGitLab(t, "app-1")
-	out, ok := checkWith(t, goodEnv(t, srv.URL))
-	if !ok {
-		t.Fatalf("a good setup failed:\n%s", out)
+	settings(t)
+	addGitLab(t, "acme", fakeGitLab(t, "app-1").URL)
+	does(t, "forge", "add", "zeta", "--name=Zeta", "--kind=gitlab", "--url="+fakeGitLab(t, "").URL, "--token-login", "--allowed-groups=*")
+	got, out, err := check(t)
+	want := map[string]string{"settings": "ok", "database": "ok", "forge acme": "ok", "app acme": "ok", "forge zeta": "ok", "app zeta": "skip"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("check = %v, %v; want %v\n%s", got, err, want, out)
 	}
-	for _, name := range []string{"settings", "database", "forge", "app"} {
-		if s := status(t, out, name); s != "ok" {
-			t.Errorf("%s = %s\n%s", name, s, out)
-		}
-	}
+	has(t, out, "https://pullabel.example.com")
 }
 
 func TestCheckFindsProblems(t *testing.T) {
-	srv := fakeGitLab(t, "app-1")
-
-	env := goodEnv(t, srv.URL)
-	env["FORGE_CLIENT_ID"] = "nobody"
-	if out, ok := checkWith(t, env); ok || status(t, out, "app") != "fail" {
-		t.Errorf("an unknown client ID must fail:\n%s", out)
+	settings(t)
+	good := fakeGitLab(t, "app-1").URL
+	addGitLab(t, "acme", good)
+	addGitLab(t, "gone", "http://127.0.0.1:1")
+	does(t, "forge", "add", "wrong", "--name=Wrong", "--kind=gitlab", "--url="+good, "--client-id=nobody", "--allowed-groups=*")
+	got, out, err := check(t)
+	want := map[string]string{
+		"settings": "ok", "database": "ok", "forge acme": "ok", "app acme": "ok",
+		"forge gone": "fail", "app gone": "skip", "forge wrong": "ok", "app wrong": "fail",
+	}
+	if err == nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("check = %v, %v; want %v\n%s", got, err, want, out)
 	}
 
-	env = goodEnv(t, srv.URL)
-	env["ALLOWED_GROUPS"] = ""
-	out, ok := checkWith(t, env)
-	if ok || status(t, out, "settings") != "fail" || !strings.Contains(out, "ALLOWED_GROUPS") || status(t, out, "database") != "skip" {
-		t.Errorf("bad settings must fail and skip the rest:\n%s", out)
+	t.Setenv("DATABASE_URL", "sqlite:///no/such/dir/p.db")
+	got, out, err = check(t)
+	if want := map[string]string{"settings": "ok", "database": "fail", "forges": "skip"}; err == nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("a database that can't be made: %v, %v; want %v\n%s", got, err, want, out)
 	}
 
-	env = goodEnv(t, "http://127.0.0.1:1")
-	if out, ok := checkWith(t, env); ok || status(t, out, "forge") != "fail" {
-		t.Errorf("an unreachable forge must fail:\n%s", out)
+	t.Setenv("PUBLIC_URL", "pullabel.example.com")
+	got, out, err = check(t)
+	if want := map[string]string{"settings": "fail", "database": "skip", "forges": "skip"}; err == nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("settings that don't load: %v, %v; want %v\n%s", got, err, want, out)
 	}
+	has(t, out, "PUBLIC_URL")
+	fails(t, `unknown option "--jsn"`, "check", "--jsn")
+	fails(t, `unexpected "acme"`, "check", "acme")
+}
 
-	env = goodEnv(t, srv.URL)
-	env["DATABASE_URL"] = "sqlite:///no/such/dir/p.db"
-	if out, ok := checkWith(t, env); ok || status(t, out, "database") != "fail" {
-		t.Errorf("a database that can't be made must fail:\n%s", out)
+// The server refuses a database that another version made, so check does.
+func TestCheckAnotherVersionsDatabase(t *testing.T) {
+	dsn := settings(t)
+	openDB(t, dsn).Close()
+	db, err := sql.Open("sqlite", "file:"+strings.TrimPrefix(dsn, "sqlite://"))
+	must(t, err)
+	defer db.Close()
+	_, err = db.Exec("INSERT INTO schema_version VALUES (99)")
+	must(t, err)
+	got, out, err := check(t)
+	if want := map[string]string{"settings": "ok", "database": "fail", "forges": "skip"}; err == nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("check = %v, %v; want %v\n%s", got, err, want, out)
 	}
+	has(t, out, "another version of Pullabel")
 }
 
 func TestCheckWarns(t *testing.T) {
-	srv := fakeGitLab(t, "app-1")
-	env := goodEnv(t, srv.URL)
-	env["PUBLIC_URL"] = "http://pullabel.lan:8080"
-	env["ADMINS"] = "alice"
-	out, ok := checkWith(t, env)
-	if !ok {
-		t.Fatalf("warnings alone must not fail:\n%s", out)
+	settings(t)
+	got, out, err := check(t)
+	if want := map[string]string{"settings": "ok", "database": "ok", "forges": "warn"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("before the first forge: %v, %v; want %v\n%s", got, err, want, out)
 	}
-	if !strings.Contains(out, "warn") || !strings.Contains(out, "plain HTTP") || !strings.Contains(out, "alice") {
-		t.Errorf("want warnings about plain HTTP and admins by username:\n%s", out)
+	has(t, out, "no forges yet", "forge add")
+
+	t.Setenv("PUBLIC_URL", "http://pullabel.lan:8080")
+	addGitLab(t, "acme", fakeGitLab(t, "app-1").URL, "--admins=alice,id:7,bo")
+	got, out, err = check(t)
+	want := map[string]string{"settings": "ok", "public-url": "warn", "database": "ok", "forge acme": "ok", "app acme": "ok", "admins acme": "warn"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("warnings alone don't fail: %v, %v; want %v\n%s", got, err, want, out)
+	}
+	has(t, out, "plain HTTP", "(alice, bo)")
+}
+
+// Check looks. It doesn't make a database, nor change one.
+func TestCheckChangesNothing(t *testing.T) {
+	settings(t)
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("PULLABEL_DATA", "data")
+	if got, out, err := check(t); err != nil || got["database"] != "ok" || got["forges"] != "warn" {
+		t.Errorf("check = %v, %v\n%s", got, err, out)
+	}
+	if got := files(t, "."); len(got) != 0 {
+		t.Errorf("files after = %v, want none", got)
+	}
+	addGitLab(t, "acme", fakeGitLab(t, "app-1").URL)
+	before, err := os.ReadFile("data/pullabel.db")
+	must(t, err)
+	if got, out, err := check(t); err != nil || got["forge acme"] != "ok" {
+		t.Errorf("check = %v, %v\n%s", got, err, out)
+	}
+	if got := files(t, "data"); !reflect.DeepEqual(got, []string{"pullabel.db"}) {
+		t.Errorf("files after = %v, want only the database", got)
+	}
+	if after, _ := os.ReadFile("data/pullabel.db"); !reflect.DeepEqual(before, after) {
+		t.Error("check changed the database")
 	}
 }
 
-func TestCheckWithoutAnApp(t *testing.T) {
-	env := goodEnv(t, fakeGitLab(t, "x").URL)
-	env["FORGE_CLIENT_ID"] = ""
-	env["ALLOW_TOKEN_LOGIN"] = "true"
-	out, ok := checkWith(t, env)
-	if !ok || status(t, out, "app") != "skip" {
-		t.Errorf("token sign-in only: app is skipped, not failed:\n%s", out)
+// Every forge is asked at the same time: one that doesn't answer takes 5
+// seconds to give up on.
+func TestCheckAsksForgesTogether(t *testing.T) {
+	settings(t)
+	arrived := make(chan bool, 2)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Nobody is answered until both are asked.
+		arrived <- true
+		for len(arrived) < 2 && r.Context().Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+	}))
+	t.Cleanup(slow.Close)
+	for _, slug := range []string{"acme", "zeta"} {
+		does(t, "forge", "add", slug, "--name=x", "--kind=gitlab", "--url="+slow.URL, "--token-login", "--allowed-groups=*")
+	}
+	if got, out, err := check(t); err != nil || got["forge acme"] != "ok" || got["forge zeta"] != "ok" {
+		t.Errorf("check = %v, %v\n%s", got, err, out)
 	}
 }
 
 func TestCheckJSON(t *testing.T) {
-	env := goodEnv(t, fakeGitLab(t, "app-1").URL)
-	env["ALLOWED_GROUPS"] = ""
-	out, ok := checkWith(t, env, "--json")
-	var got struct {
-		OK     bool `json:"ok"`
-		Checks []struct {
-			Name, Status, Detail string
-		} `json:"checks"`
+	settings(t)
+	url := fakeGitLab(t, "app-1").URL
+	addGitLab(t, "acme", url)
+	got, err := data(t, "", "check")
+	checks, _ := got["checks"].([]any)
+	if err != nil || got["ok"] != true || len(checks) != 4 ||
+		!reflect.DeepEqual(checks[2], map[string]any{"name": "forge acme", "status": "ok", "detail": url + "/api/v4 answers"}) {
+		t.Errorf("check = %v, %v", got, err)
 	}
-	if err := json.Unmarshal([]byte(out), &got); err != nil {
-		t.Fatalf("not JSON: %v\n%s", err, out)
-	}
-	if ok || got.OK || len(got.Checks) == 0 || got.Checks[0].Name != "settings" || got.Checks[0].Status != "fail" {
-		t.Errorf("json = %+v", got)
+	t.Setenv("SESSION_TTL", "soon")
+	got, err = data(t, "", "check")
+	checks, _ = got["checks"].([]any)
+	if !errors.Is(err, errReported) || got["ok"] != false || len(checks) != 3 || checks[0].(map[string]any)["status"] != "fail" {
+		t.Errorf("settings that don't load: %v, %v", got, err)
 	}
 }
 
-// On GitHub the app is checked by starting a device sign-in, which needs
-// Enable Device Flow ticked.
-func TestCheckGitHubApp(t *testing.T) {
-	disabled := false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/login/device/code" {
-			if disabled {
-				w.Write([]byte(`{"error":"device_flow_disabled","error_description":"Device Flow must be explicitly enabled for this App"}`))
-				return
-			}
-			w.Write([]byte(`{"device_code":"d","user_code":"U-1","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}`))
-			return
-		}
-		w.WriteHeader(http.StatusUnauthorized)
-	}))
-	t.Cleanup(srv.Close)
-	env := goodEnv(t, srv.URL)
-	env["FORGE"] = "github"
-	if out, ok := checkWith(t, env); !ok || status(t, out, "app") != "ok" {
-		t.Errorf("device flow on:\n%s", out)
+// postgres makes an empty schema for an ordinary role and returns its address,
+// for that role or for the superuser. It skips the test without a Postgres.
+func postgres(t *testing.T, superuser bool) string {
+	t.Helper()
+	base := os.Getenv("PULLABEL_TEST_POSTGRES_URL")
+	if base == "" {
+		t.Skip("PULLABEL_TEST_POSTGRES_URL not set")
 	}
-	disabled = true
-	if out, ok := checkWith(t, env); ok || status(t, out, "app") != "fail" || !strings.Contains(out, "Enable Device Flow") {
-		t.Errorf("device flow off:\n%s", out)
+	db, err := sql.Open("pgx", base)
+	must(t, err)
+	t.Cleanup(func() { db.Close() })
+	const role = "pullabel_app"
+	db.Exec("CREATE ROLE " + role + " LOGIN PASSWORD '" + role + "'") // or it's there already
+	b := make([]byte, 6)
+	rand.Read(b)
+	schema := "t_" + hex.EncodeToString(b)
+	_, err = db.Exec("CREATE SCHEMA " + schema + " AUTHORIZATION " + role)
+	must(t, err)
+	t.Cleanup(func() { db.Exec("DROP SCHEMA " + schema + " CASCADE") })
+	u, err := url.Parse(base)
+	must(t, err)
+	if !superuser {
+		u.User = url.UserPassword(role, role)
+	}
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// Postgres only checks that forges are kept apart for an ordinary role, which
+// matters once there are two.
+func TestCheckRowSecurity(t *testing.T) {
+	for who, superuser := range map[string]bool{"superuser": true, "ordinary role": false} {
+		t.Run(who, func(t *testing.T) {
+			dsn := postgres(t, superuser)
+			settings(t)
+			t.Setenv("DATABASE_URL", dsn)
+			url := fakeGitLab(t, "app-1").URL
+			if got, out, err := check(t); err != nil || got["database"] != "ok" || got["forges"] != "warn" {
+				t.Errorf("an empty database: %v, %v\n%s", got, err, out)
+			}
+			addGitLab(t, "acme", url)
+			if got, out, err := check(t); err != nil || got["forge acme"] != "ok" || got["row-level security"] != "" {
+				t.Errorf("one forge: %v, %v\n%s", got, err, out)
+			}
+			addGitLab(t, "zeta", url)
+			got, out, err := check(t)
+			want := ""
+			if superuser {
+				want = "warn"
+				has(t, out, "ordinary role", "docs/operations.md#how-forges-are-kept-apart")
+			}
+			if err != nil || got["forge zeta"] != "ok" || got["row-level security"] != want {
+				t.Errorf("two forges: %v, %v; want row-level security %q\n%s", got, err, want, out)
+			}
+		})
 	}
 }

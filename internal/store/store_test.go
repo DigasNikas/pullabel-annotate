@@ -134,6 +134,30 @@ INSERT INTO semi DEFAULT VALUES;`)
 	}
 }
 
+// A database that can't be written to fails when it's opened, not when the first
+// person signs in. That's how one looks that root made for a server with a user
+// of its own.
+func TestOpenNeedsToWrite(t *testing.T) {
+	dsn := sqliteFileDSN(t)
+	s, err := Open(ctx, dsn)
+	must(t, err)
+	must(t, s.Close())
+	// Tests run as root, which may write to any file. SQLite doesn't write to one
+	// with a write format, its 19th byte, that it doesn't know.
+	f, err := os.OpenFile(strings.TrimPrefix(dsn, "sqlite://"), os.O_RDWR, 0)
+	must(t, err)
+	_, err = f.WriteAt([]byte{3}, 18)
+	must(t, err)
+	must(t, f.Close())
+	if s, err := Open(ctx, dsn); err == nil {
+		s.Close()
+		t.Error("opened a database that can't be written to")
+	}
+	if _, err := Peek(ctx, dsn); err != nil {
+		t.Errorf("looking at it: %v", err)
+	}
+}
+
 // A database this version didn't make isn't touched. Those from before forge
 // connections (0.6 and earlier) had more migrations than there are now.
 func TestNewerSchemaIsRefused(t *testing.T) {

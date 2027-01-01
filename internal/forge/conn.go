@@ -59,8 +59,30 @@ func (c Conn) Normalize() Conn {
 	return c
 }
 
+// CheckKind says whether Pullabel can connect to this kind of forge.
+func CheckKind(kind string) error {
+	switch kind {
+	case "gitlab", "github", "gitea", "forgejo":
+		return nil
+	}
+	return fmt.Errorf("--kind must be gitlab, github, gitea or forgejo, got %q", kind)
+}
+
+// CheckURL says whether this can be a forge's address. It never repeats it: it
+// may have a password or token in it.
+func CheckURL(address string) error {
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return errors.New("--url must be the forge's http:// or https:// address, such as https://gitlab.example.com")
+	}
+	if u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return errors.New("--url must be the forge's address alone, without a username, password, query or fragment")
+	}
+	return nil
+}
+
 // Validate says what's wrong with a normalized connection, naming the field by
-// its flag. It never repeats the URL, which may have a password or token in it.
+// its flag.
 func (c Conn) Validate() error {
 	if !slugPattern.MatchString(c.Slug) {
 		return fmt.Errorf("slug must be 2 to 40 lowercase letters, digits and dashes, starting and ending with a letter or digit, got %q", c.Slug)
@@ -71,17 +93,11 @@ func (c Conn) Validate() error {
 	if c.Name == "" {
 		return errors.New("--name is required")
 	}
-	switch c.Kind {
-	case "gitlab", "github", "gitea", "forgejo":
-	default:
-		return fmt.Errorf("--kind must be gitlab, github, gitea or forgejo, got %q", c.Kind)
+	if err := CheckKind(c.Kind); err != nil {
+		return err
 	}
-	u, err := url.Parse(c.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return errors.New("--url must be the forge's http:// or https:// address, such as https://gitlab.example.com")
-	}
-	if u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return errors.New("--url must be the forge's address alone, without a username, password, query or fragment")
+	if err := CheckURL(c.URL); err != nil {
+		return err
 	}
 	// Forgejo's OAuth tokens can do anything the account can, so Pullabel
 	// takes only read-only personal access tokens there.

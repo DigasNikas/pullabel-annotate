@@ -11,9 +11,6 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
@@ -25,187 +22,86 @@ import (
 //go:embed compose.yml
 var composeTemplate string
 
-type initOptions struct {
-	dir        string            // where .env (and docker-compose.yml) go
-	compose    bool              // also write docker-compose.yml, with its own Postgres
-	force      bool              // replace an existing .env
-	version    string            // this release, to pin the compose image to
-	command    string            // how the user runs Pullabel, for the closing hint
-	answers    map[string]string // given as flags, by flag name: these aren't asked
-	noInput    bool              // ask nothing: defaults or flags, or stop naming what's missing
-	tokenLogin bool              // allow token sign-in even with an app
-}
+// composeCommand is how Pullabel's commands are run where Docker Compose runs
+// the server. The Compose file says so to Pullabel, for the ones it suggests.
+const composeCommand = "docker compose run --rm pullabel"
 
-// initValueFlags are init's questions, by the flag that answers each.
-var initValueFlags = []string{"forge", "forge-url", "public-url", "client-id", "allowed-groups", "admins", "caddy"}
-
-// parseInitArgs reads init's options: --flag value or --flag=value for each
-// question, and the switches --compose, --force, --no-input, --token-login.
-func parseInitArgs(args []string) (initOptions, error) {
-	o := initOptions{answers: map[string]string{}}
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch a {
-		case "--compose":
-			o.compose = true
-			continue
-		case "--force":
-			o.force = true
-			continue
-		case "--no-input":
-			o.noInput = true
-			continue
-		case "--token-login":
-			o.tokenLogin = true
-			continue
-		}
-		name, value, hasValue := strings.Cut(strings.TrimPrefix(a, "--"), "=")
-		if !strings.HasPrefix(a, "--") || !slices.Contains(initValueFlags, name) {
-			return o, fmt.Errorf("init: unknown option %q", a)
-		}
-		if !hasValue {
-			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
-				return o, fmt.Errorf("init: --%s needs a value", name)
-			}
-			i++
-			value = args[i]
-		}
-		o.answers[name] = strings.TrimSpace(value)
+// runInit asks where people will open Pullabel and writes a .env here that it,
+// or with --compose Docker Compose, reads. The forge people sign in with comes
+// after that, so init ends by showing the commands for it.
+func runInit(in io.Reader, out io.Writer, args []string) error {
+	opts, words, err := parseArgs(args, []string{"public-url", "caddy"}, []string{"compose", "force", "no-input"})
+	if err == nil && len(words) > 0 {
+		err = fmt.Errorf("unexpected %q", words[0])
 	}
-	return o, nil
-}
-
-var forges = []struct {
-	name, title, url, urlQuestion string
-}{
-	{"gitlab", "GitLab", "https://gitlab.com", "Your GitLab"},
-	{"github", "GitHub", "", "Your GitHub Enterprise Server (empty for github.com)"},
-	{"gitea", "Gitea", "https://gitea.com", "Your Gitea"},
-	{"forgejo", "Forgejo", "https://codeberg.org", "Your Forgejo"},
-}
-
-// runInit asks a few questions and writes a .env that Pullabel (or, with
-// compose, docker compose) reads.
-func runInit(in io.Reader, out io.Writer, o initOptions) error {
-	envPath := filepath.Join(o.dir, ".env")
-	if _, err := os.Stat(envPath); err == nil && !o.force {
-		return fmt.Errorf("%s already exists; run init --force to replace it", envPath)
+	if err != nil {
+		return fmt.Errorf("init: %w", err)
 	}
-	q := &asker{in: bufio.NewScanner(in), out: out, given: o.answers, noInput: o.noInput}
+	compose := opts["compose"] == "true"
+	if _, err := os.Stat(".env"); err == nil && opts["force"] != "true" {
+		return errors.New("there's a .env here already; run init --force to replace it")
+	}
+	q := &asker{in: bufio.NewScanner(in), out: out, given: opts, noInput: opts["no-input"] == "true"}
 	env := map[string]string{}
 
-	fmt.Fprintln(out, "Pullabel Annotate setup. Press Enter to take the answer in [brackets].")
-	fmt.Fprintln(out)
-	var choices []string
-	for i, f := range forges {
-		choices = append(choices, fmt.Sprintf("%d %s", i+1, f.name))
+	fmt.Fprint(out, "Pullabel Annotate setup. Press Enter to take the answer in [brackets].\n\n")
+	question, def := "Where people will open Pullabel (empty to run it for yourself, on this machine only)", ""
+	if compose {
+		question, def = "Where people will open Pullabel", "http://localhost:8080"
 	}
-	fi := -1
-	if err := q.ask("forge", "Forge ("+strings.Join(choices, ", ")+")", "gitlab", func(a string) error {
-		for i, f := range forges {
-			if strings.EqualFold(a, f.name) || a == strconv.Itoa(i+1) {
-				fi = i
-				return nil
-			}
-		}
-		return errors.New("pick gitlab, github, gitea or forgejo")
-	}); err != nil {
-		return err
-	}
-	f := forges[fi]
-	env["FORGE"] = f.name
-
-	forgeURL, err := q.answer("forge-url", f.urlQuestion, f.url, func(a string) error {
-		if a == "" && f.name == "github" {
-			return nil
-		}
-		return checkHTTPURL(a)
-	})
-	if err != nil {
-		return err
-	}
-	forgeURL = strings.TrimRight(forgeURL, "/")
-	env["FORGE_URL"] = forgeURL
-	if forgeURL == "" {
-		forgeURL = "https://github.com"
-	}
-
-	publicQuestion, publicDefault := "Where people will open Pullabel (empty to run it for yourself, on this machine only)", ""
-	if o.compose {
-		publicQuestion, publicDefault = "Where people will open Pullabel", "http://localhost:8080"
-	}
-	publicURL, err := q.answer("public-url", publicQuestion, publicDefault, func(a string) error {
-		if a == "" {
-			return nil
-		}
-		if err := checkHTTPURL(a); err != nil {
-			return err
-		}
-		if u, _ := url.Parse(a); strings.Trim(u.Path, "/") != "" {
-			return errors.New("give it without a path, like https://pullabel.example.com")
-		}
-		return nil
-	})
+	publicURL, err := q.answer("public-url", question, def, checkPublicURL)
 	if err != nil {
 		return err
 	}
 	publicURL = strings.TrimRight(publicURL, "/")
 	env["PUBLIC_URL"] = publicURL
-	local := publicURL == ""
-	shown := publicURL
-	if local {
-		shown = "http://localhost:8080"
-	}
 
-	app := forgeApp(f.name, forgeURL, publicURL)
-	fmt.Fprintln(out)
-	if app.NoApp {
-		fmt.Fprint(out, app.text())
-		env["ALLOW_TOKEN_LOGIN"] = "true"
-	} else {
-		fmt.Fprint(out, app.text())
-		fmt.Fprintln(out, "Or leave the client ID empty to sign in with read-only personal access tokens.")
-		id, err := q.answer("client-id", "Client ID", "", nil)
-		if err != nil {
+	if compose {
+		if err := composeSettings(q, env, publicURL); err != nil {
 			return err
 		}
-		env["FORGE_CLIENT_ID"] = id
-		if id == "" {
-			env["ALLOW_TOKEN_LOGIN"] = "true"
-		}
 	}
 
-	groupsHint := "org or org/team"
-	if f.name == "gitlab" {
-		groupsHint = "group paths"
-	}
-	fmt.Fprintln(out)
-	groupsQuestion := fmt.Sprintf("Who is allowed to sign in: comma-separated %s, or * for anyone on the forge", groupsHint)
-	if local {
-		groupsQuestion += " (empty: anyone, since only this machine can reach it)"
-	}
-	groups, err := q.answer("allowed-groups", groupsQuestion, "", func(a string) error {
-		if a == "" && !local {
-			return errors.New("name at least one, or * for anyone")
+	// The same checks the server makes when it starts.
+	cfg, err := config.Load(func(k string) string {
+		if k == "HOME" {
+			return os.TempDir()
 		}
-		return nil
+		return env[k]
 	})
 	if err != nil {
+		return fmt.Errorf("these settings won't start Pullabel: %w", err)
+	}
+	if err := os.WriteFile(".env", []byte(envFile(env)), 0o600); err != nil {
 		return err
 	}
-	env["ALLOWED_GROUPS"] = groups
+	fmt.Fprint(out, "\nWrote .env.\n")
+	if compose {
+		template := composeTemplate
+		if version != "dev" {
+			template = strings.Replace(template, "pullabel-annotate:latest}", "pullabel-annotate:"+version+"}", 1)
+		}
+		if err := os.WriteFile("docker-compose.yml", []byte(template), 0o644); err != nil {
+			return err
+		}
+		fmt.Fprint(out, "Wrote docker-compose.yml.\n")
+	}
+	fmt.Fprint(out, nextSteps(compose, cfg))
+	return nil
+}
 
-	admins, err := q.answer("admins", "Admins, who see and manage every dataset: comma-separated usernames, or id:<user ID>", "", nil)
+// composeSettings are the settings only Docker Compose reads: who Pullabel's
+// port is open to, whether Caddy runs in front of it, and the password for its
+// Postgres.
+func composeSettings(q *asker, env map[string]string, publicURL string) error {
+	u, err := url.Parse(publicURL)
 	if err != nil {
 		return err
 	}
-	env["ADMINS"] = admins
-
-	if o.compose && offersCaddy(publicURL) {
-		host, _ := url.Parse(publicURL)
-		fmt.Fprintf(out, "\nCaddy can run in front of Pullabel and get an HTTPS certificate for %s\n", host.Hostname())
-		fmt.Fprintln(out, "from Let's Encrypt. That needs the name to point at this machine, and ports")
-		fmt.Fprintln(out, "80 and 443 open to the internet. Say no if you have your own proxy.")
+	if offersCaddy(u) {
+		fmt.Fprintf(q.out, "\nCaddy can run in front of Pullabel and get an HTTPS certificate for %s\n", u.Hostname())
+		fmt.Fprintln(q.out, "from Let's Encrypt. That needs the name to point at this machine, and ports")
+		fmt.Fprintln(q.out, "80 and 443 open to the internet. Say no if you have your own proxy.")
 		yes, err := q.answer("caddy", "Run Caddy for HTTPS (y/n)", "y", func(a string) error {
 			if a = strings.ToLower(a); a != "y" && a != "yes" && a != "n" && a != "no" {
 				return errors.New("y or n")
@@ -222,71 +118,57 @@ func runInit(in io.Reader, out io.Writer, o initOptions) error {
 			env["PULLABEL_PORT"] = "127.0.0.1:8080"
 		}
 	}
-
-	if o.compose {
-		// The compose file publishes to this machine only (127.0.0.1:8080).
-		// Another local port stays local; plain HTTP opened from elsewhere
-		// has to face the network, on the port people open.
-		if u, _ := url.Parse(publicURL); u != nil && u.Scheme == "http" {
-			port := u.Port()
-			switch {
-			case u.Hostname() == "localhost" && port != "" && port != "8080":
-				env["PULLABEL_PORT"] = "127.0.0.1:" + port
-			case u.Hostname() != "localhost" && port == "":
-				env["PULLABEL_PORT"] = "80"
-			case u.Hostname() != "localhost":
-				env["PULLABEL_PORT"] = port
-			}
+	// The compose file publishes to this machine only (127.0.0.1:8080).
+	// Another local port stays local; plain HTTP opened from elsewhere
+	// has to face the network, on the port people open.
+	if u.Scheme == "http" {
+		port := u.Port()
+		switch {
+		case u.Hostname() == "localhost" && port != "" && port != "8080":
+			env["PULLABEL_PORT"] = "127.0.0.1:" + port
+		case u.Hostname() != "localhost" && port == "":
+			env["PULLABEL_PORT"] = "80"
+		case u.Hostname() != "localhost":
+			env["PULLABEL_PORT"] = port
 		}
-		b := make([]byte, 24)
-		rand.Read(b)
-		env["POSTGRES_PASSWORD"] = hex.EncodeToString(b)
 	}
-
-	if o.tokenLogin {
-		env["ALLOW_TOKEN_LOGIN"] = "true"
-	}
-	if len(q.missing) > 0 {
-		return fmt.Errorf("without input, init needs these too:\n  %s", strings.Join(q.missing, "\n  "))
-	}
-
-	// The same checks the server makes when it starts.
-	check := map[string]string{"HOME": os.TempDir()}
-	for k, v := range env {
-		check[k] = v
-	}
-	if _, err := config.Load(func(k string) string { return check[k] }); err != nil {
-		return fmt.Errorf("these settings won't start Pullabel: %w", err)
-	}
-
-	if err := os.WriteFile(envPath, []byte(envFile(env)), 0o600); err != nil {
-		return err
-	}
-	fmt.Fprintf(out, "\nWrote %s.\n", envPath)
-	if o.compose {
-		compose := composeTemplate
-		if o.version != "" && o.version != "dev" {
-			compose = strings.Replace(compose, "pullabel-annotate:latest}", "pullabel-annotate:"+o.version+"}", 1)
-		}
-		path := filepath.Join(o.dir, "docker-compose.yml")
-		if err := os.WriteFile(path, []byte(compose), 0o644); err != nil {
-			return err
-		}
-		fmt.Fprintf(out, "Wrote %s.\n\nThen run: docker compose up -d\nand open %s\n", path, shown)
-		return nil
-	}
-	fmt.Fprintf(out, "\nThen run: %s\nin this directory, and open %s\n", o.command, shown)
+	b := make([]byte, 24)
+	rand.Read(b)
+	env["POSTGRES_PASSWORD"] = hex.EncodeToString(b)
 	return nil
 }
 
-var envOrder = []string{"FORGE", "FORGE_URL", "FORGE_CLIENT_ID", "ALLOW_TOKEN_LOGIN", "PUBLIC_URL", "ALLOWED_GROUPS", "ADMINS", "POSTGRES_PASSWORD", "PULLABEL_PORT", "COMPOSE_PROFILES"}
+// nextSteps says how to start Pullabel and add the forge people sign in with.
+func nextSteps(compose bool, cfg config.Config) string {
+	command, start := commandName(), "Start Pullabel, and leave it running:\n  "+commandName()
+	if compose {
+		command, start = composeCommand, "Start Pullabel:\n  docker compose up -d"
+	}
+	groups, who := "acme", "the groups whose members may sign in ('*' for anyone with an account there)"
+	if cfg.Local {
+		groups, who = "'*'", "who may sign in ('*' is anyone with an account there; only this machine reaches it)"
+	}
+	return fmt.Sprintf(`
+%[2]s
+
+Then connect the GitLab, GitHub, Gitea or Forgejo that people sign in with. This
+says how to create the app that lets them, on gitlab.com for example:
+  %[1]s forge app --kind gitlab --url https://gitlab.com
+
+And this adds it, with that app's client ID and
+%[4]s:
+  %[1]s forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com --client-id ID --allowed-groups %[3]s
+
+Without an app, give --token-login instead of --client-id: people then paste a
+read-only personal access token to sign in. Pullabel is at %[5]s
+`, command, start, groups, who, cfg.PublicURL)
+}
 
 // offersCaddy reports whether init can put Caddy in front of the compose
 // setup: an https address on the default port, with a name Let's Encrypt
 // can issue a certificate for.
-func offersCaddy(publicURL string) bool {
-	u, err := url.Parse(publicURL)
-	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Port() != "" {
+func offersCaddy(u *url.URL) bool {
+	if !strings.EqualFold(u.Scheme, "https") || u.Port() != "" {
 		return false
 	}
 	switch h := strings.ToLower(u.Hostname()); {
@@ -299,7 +181,7 @@ func offersCaddy(publicURL string) bool {
 func envFile(env map[string]string) string {
 	var b strings.Builder
 	b.WriteString("# Written by pullabel-annotate init. Every setting is described in docs/configuration.md.\n")
-	for _, k := range envOrder {
+	for _, k := range []string{"PUBLIC_URL", "POSTGRES_PASSWORD", "PULLABEL_PORT", "COMPOSE_PROFILES"} {
 		if v := env[k]; v != "" {
 			fmt.Fprintf(&b, "%s=%s\n", k, v)
 		}
@@ -307,10 +189,17 @@ func envFile(env map[string]string) string {
 	return b.String()
 }
 
-func checkHTTPURL(a string) error {
+// checkPublicURL is what the server will say about the address, sooner.
+func checkPublicURL(a string) error {
+	if a == "" {
+		return nil
+	}
 	u, err := url.Parse(a)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errors.New("give a full address, like https://example.com")
+		return errors.New("give a full address, like https://pullabel.example.com")
+	}
+	if strings.Trim(u.Path, "/") != "" {
+		return errors.New("give it without a path, like https://pullabel.example.com")
 	}
 	return nil
 }
@@ -320,26 +209,19 @@ type asker struct {
 	out     io.Writer
 	given   map[string]string // answers given as flags, by flag name
 	noInput bool
-	missing []string // under noInput, flags a question needed and didn't get
 }
 
 // answer asks until valid accepts the answer (or the default, for an empty
-// answer). A flag answers without asking; under noInput the default does,
-// and a question it can't answer is noted as a missing flag.
+// answer). A flag answers without asking; under noInput the default does.
 func (q *asker) answer(flag, question, def string, valid func(string) error) (string, error) {
 	if a, ok := q.given[flag]; ok {
 		fmt.Fprintf(q.out, "%s: %s\n", question, a)
-		if valid != nil {
-			if err := valid(a); err != nil {
-				return "", fmt.Errorf("--%s %q: %v", flag, a, err)
-			}
+		if err := valid(a); err != nil {
+			return "", fmt.Errorf("--%s %q: %v", flag, a, err)
 		}
 		return a, nil
 	}
 	if q.noInput {
-		if valid != nil && valid(def) != nil {
-			q.missing = append(q.missing, fmt.Sprintf("--%s (%s)", flag, question))
-		}
 		return def, nil
 	}
 	for {
@@ -359,26 +241,10 @@ func (q *asker) answer(flag, question, def string, valid func(string) error) (st
 		if a == "" {
 			a = def
 		}
-		if valid == nil {
-			return a, nil
-		}
 		err := valid(a)
 		if err == nil {
 			return a, nil
 		}
 		fmt.Fprintf(q.out, "  %v\n", err)
 	}
-}
-
-func (q *asker) ask(flag, question, def string, valid func(string) error) error {
-	_, err := q.answer(flag, question, def, valid)
-	return err
-}
-
-// initDir is where init writes: the working directory.
-func initDir() string {
-	if d, err := os.Getwd(); err == nil {
-		return d
-	}
-	return "."
 }

@@ -222,3 +222,25 @@ func TestConnIdentityTellsForgejoFromGitea(t *testing.T) {
 		}
 	}
 }
+
+// What a person is told before there's a whole connection to check.
+func TestCheckKindAndURL(t *testing.T) {
+	for _, kind := range []string{"gitlab", "github", "gitea", "forgejo"} {
+		if err := CheckKind(kind); err != nil {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+	for _, kind := range []string{"", "bitbucket", "GitLab"} {
+		if err := CheckKind(kind); err == nil || !strings.Contains(err.Error(), "--kind") {
+			t.Errorf("%q: err = %v, want one about --kind", kind, err)
+		}
+	}
+	if err := CheckURL("https://example.com/gitlab"); err != nil {
+		t.Error(err)
+	}
+	for _, url := range []string{"", "gitlab.example.com", "https://x?y"} {
+		if err := CheckURL(url); err == nil || !strings.Contains(err.Error(), "--url") {
+			t.Errorf("%q: err = %v, want one about --url", url, err)
+		}
+	}
+}

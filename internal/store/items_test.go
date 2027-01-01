@@ -402,7 +402,7 @@ func TestLabelDuringExport(t *testing.T) {
 			select {
 			case err := <-done:
 				return err
-			case <-time.After(time.Second):
+			case <-time.After(5 * time.Second): // SQLite waits 10 s for the lock
 				return errors.New("labeling waited for the export")
 			}
 		}))

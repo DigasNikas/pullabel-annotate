@@ -133,25 +133,45 @@ GitHub also keeps build provenance for each release file: `gh attestation verify
 ```
 pullabel-annotate         start the server (reads settings from the
                           environment, then from .env in this directory)
-pullabel-annotate init [--compose] [--force] [--no-input] [answers]
-                          answer a few questions and write .env; with
-                          --compose, also a docker-compose.yml with Postgres.
-                          Each question has a flag: --forge, --forge-url,
-                          --public-url, --client-id, --allowed-groups,
-                          --admins, --caddy y|n, and --token-login. With
-                          --no-input nothing is asked, and init stops naming
-                          any answer it still needs
-pullabel-annotate forge-app [--forge F] [--forge-url URL] [--public-url URL] [--json]
+pullabel-annotate init [--public-url URL] [--compose] [--caddy y|n]
+                       [--force] [--no-input]
+                          ask where people will open Pullabel and write
+                          .env; with --compose, also a docker-compose.yml
+                          with Postgres. What's given isn't asked, and with
+                          --no-input nothing is
+pullabel-annotate forge app --kind K [--url U]
                           say how to create the app people sign in with, on
-                          the forge (settings from .env unless given)
-pullabel-annotate check [--json]
-                          say whether the settings will work: the database,
-                          the forge and its app (changes nothing; exits 1 on
-                          a problem)
-pullabel-annotate sign-out <username>... | --all
+                          their forge. K is gitlab, github, gitea or forgejo
+pullabel-annotate forge add <slug> --name N --kind K [--url U]
+                       [--client-id ID] [--token-login]
+                       --allowed-groups G [--admins A]
+                          let people sign in with a forge, at /<slug>. G is
+                          who may: groups, or '*' for anyone with an account.
+                          A is who sees and manages every dataset there.
+                          Both are lists with commas
+pullabel-annotate forge list
+                          show the forges and their settings
+pullabel-annotate forge edit <slug> [--slug S] [--name N] [--client-id ID]
+                       [--token-login=true|false] [--allowed-groups G]
+                       [--admins A] [--yes]
+                          change what's given and leave the rest. A new slug
+                          is asked first: old links stop working
+pullabel-annotate forge remove <slug> [--yes]
+                          delete a forge with its datasets, answers and
+                          sessions, after asking for the slug
+pullabel-annotate forge test <slug>
+                          say whether the forge answers and knows the app
+pullabel-annotate sign-out [--forge <slug>] <username>... | --all
                           end those users' sessions (or everyone's), so
                           they sign in again and their groups are reread
+pullabel-annotate check
+                          say whether the settings, the database and every
+                          forge will work (changes nothing; exits 1 on a
+                          problem)
 pullabel-annotate healthcheck
                           exit 0 if the server running here is up
 pullabel-annotate version print the version
+
+The forge commands, sign-out and check print data with --json, or
+{"error": "..."} if they fail.
 ```

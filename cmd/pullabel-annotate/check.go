@@ -2,181 +2,123 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
+	"github.com/DigasNikas/pullabel-annotate/internal/manage"
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
-// checkResult is one line of check's report.
-type checkResult struct {
-	Name   string `json:"name"`
-	Status string `json:"status"` // ok, warn, fail or skip
-	Detail string `json:"detail"`
+// databaseTimeout bounds the questions to the database, so check never hangs.
+const databaseTimeout = 5 * time.Second
+
+// runCheck says whether Pullabel will work, before anyone signs in: it reads
+// the settings as the server does, and asks the database and every forge. It
+// changes nothing.
+func runCheck(ctx context.Context, getenv func(string) string, args []string) (answer, error) {
+	_, words, err := parseArgs(args, nil, []string{"json"})
+	if err == nil && len(words) > 0 {
+		err = fmt.Errorf("unexpected %q", words[0])
+	}
+	if err != nil {
+		return answer{}, fmt.Errorf("check: %w", err)
+	}
+	return report(checks(ctx, getenv)), nil
 }
 
-// checkTimeout bounds each network check, so check never hangs.
-const checkTimeout = 5 * time.Second
-
-// runCheck says whether the settings will work, before anyone signs in: it
-// reads them as the server does and asks the database and the forge, but
-// changes nothing. It reports one line per check (--json: as data) and
-// returns false if any failed.
-func runCheck(getenv func(string) string, args []string, out io.Writer) bool {
-	asJSON := false
-	for _, a := range args {
-		if a == "--json" {
-			asJSON = true
-		}
-	}
-	results := checks(getenv)
-	ok := true
-	for _, r := range results {
-		if r.Status == "fail" {
-			ok = false
-		}
-	}
-	if asJSON {
-		enc := json.NewEncoder(out)
-		enc.SetIndent("", "  ")
-		enc.Encode(struct {
-			OK     bool          `json:"ok"`
-			Checks []checkResult `json:"checks"`
-		}{ok, results})
-		return ok
-	}
-	for _, r := range results {
-		fmt.Fprintf(out, "%-4s %s: %s\n", r.Status, r.Name, r.Detail)
-	}
-	return ok
+func found(name, status, detail string) manage.Result {
+	return manage.Result{Name: name, Status: status, Detail: detail}
 }
 
-func checks(getenv func(string) string) []checkResult {
+func checks(ctx context.Context, getenv func(string) string) []manage.Result {
 	cfg, err := config.Load(getenv)
 	if err != nil {
-		return []checkResult{
-			{"settings", "fail", err.Error()},
-			{"database", "skip", "the settings don't load"},
-			{"forge", "skip", "the settings don't load"},
-			{"app", "skip", "the settings don't load"},
+		const skipped = "the settings don't load"
+		return []manage.Result{found("settings", "fail", err.Error()), found("database", "skip", skipped), found("forges", "skip", skipped)}
+	}
+	where := "for a team at " + cfg.PublicURL
+	if cfg.Local {
+		where = "on this machine only, at " + cfg.PublicURL
+	}
+	results := []manage.Result{found("settings", "ok", where)}
+	if cfg.PlainHTTPAcrossNetwork() {
+		results = append(results, found("public-url", "warn",
+			"plain HTTP to "+cfg.PublicURL+": sign-in tokens and session cookies cross the network unencrypted; serve it over HTTPS"))
+	}
+
+	detail, st, err := lookAtDatabase(ctx, cfg)
+	if err != nil {
+		return append(results, found("database", "fail", err.Error()), found("forges", "skip", "the database can't be used"))
+	}
+	defer st.Close()
+	results = append(results, found("database", "ok", detail))
+
+	m := manage.New(st, cfg.PublicURL)
+	forges, err := m.List(ctx)
+	if err != nil {
+		return append(results, found("forges", "fail", err.Error()))
+	}
+	if len(forges) == 0 {
+		return append(results, found("forges", "warn", "no forges yet, so nobody can sign in: add one with "+commandName()+" forge add"))
+	}
+	if len(forges) > 1 {
+		if bypasses, err := st.BypassesRowSecurity(ctx); err != nil {
+			results = append(results, found("row-level security", "fail", err.Error()))
+		} else if bypasses {
+			results = append(results, found("row-level security", "warn", bypassesRowSecurity))
 		}
 	}
-	mode := "for a team at " + cfg.PublicURL
-	if cfg.Local {
-		mode = "on this machine only, at " + cfg.PublicURL
+	// All at once: one that doesn't answer takes a while to give up on.
+	answers := make([][]manage.Result, len(forges))
+	var wg sync.WaitGroup
+	for i, c := range forges {
+		wg.Go(func() { answers[i] = checkForge(ctx, m, c) })
 	}
-	results := []checkResult{{"settings", "ok", cfg.Forge + " at " + cfg.ForgeURL + ", " + mode}}
+	wg.Wait()
+	for _, a := range answers {
+		results = append(results, a...)
+	}
+	return results
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
+// lookAtDatabase says what the database is and opens it to read, as it is.
+func lookAtDatabase(ctx context.Context, cfg config.Config) (string, *store.Store, error) {
+	ctx, cancel := context.WithTimeout(ctx, databaseTimeout)
 	defer cancel()
-	switch detail, err := store.Check(ctx, cfg.DatabaseURL); {
-	case err != nil && cfg.DataDir != "" && strings.Contains(err.Error(), "directory"):
+	detail, err := store.Check(ctx, cfg.DatabaseURL)
+	if err != nil && cfg.DataDir != "" && strings.Contains(err.Error(), "directory") {
 		// The default SQLite directory is made at first start.
-		results = append(results, checkResult{"database", "ok", "SQLite in " + cfg.DataDir + " (created at first start)"})
-	case err != nil:
-		results = append(results, checkResult{"database", "fail", err.Error()})
-	default:
-		results = append(results, checkResult{"database", "ok", detail})
+		detail, err = "SQLite in "+cfg.DataDir+" (created at first start)", nil
 	}
-
-	client := &http.Client{
-		Timeout: checkTimeout,
-		// Look at the forge's answer itself, not where it sends us.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	if err != nil {
+		return "", nil, err
 	}
-	results = append(results, checkForge(client, cfg))
-	results = append(results, checkApp(client, cfg))
+	st, err := peekStore(ctx, cfg)
+	return detail, st, err
+}
 
-	if cfg.PlainHTTPAcrossNetwork() {
-		results = append(results, checkResult{"public-url", "warn",
-			"plain HTTP to " + cfg.PublicURL + ": sign-in tokens and session cookies cross the network unencrypted; serve it over HTTPS"})
+// checkForge tests one connection, and looks at its admins.
+func checkForge(ctx context.Context, m *manage.Manager, c forge.Conn) []manage.Result {
+	results, err := m.Test(ctx, c.Slug)
+	if err != nil {
+		results = []manage.Result{found("forge", "fail", err.Error())}
 	}
 	var byName []string
-	for _, a := range cfg.Admins {
+	for _, a := range c.Admins {
 		if !strings.HasPrefix(a, "id:") {
 			byName = append(byName, a)
 		}
 	}
 	if len(byName) > 0 {
-		results = append(results, checkResult{"admins", "warn",
-			"matched by username (" + strings.Join(byName, ", ") + "), which someone else could take after a rename; prefer id:<forge user ID>"})
+		results = append(results, found("admins", "warn",
+			"matched by username ("+strings.Join(byName, ", ")+"), which someone else could take after a rename; prefer id:<forge user ID>"))
+	}
+	for i := range results {
+		results[i].Name += " " + c.Slug
 	}
 	return results
-}
-
-// checkForge asks whether the forge's API answers at all.
-func checkForge(client *http.Client, cfg config.Config) checkResult {
-	res, err := client.Get(cfg.ForgeAPIURL)
-	if err != nil {
-		return checkResult{"forge", "fail", fmt.Sprintf("%s doesn't answer: %v", cfg.ForgeAPIURL, err)}
-	}
-	res.Body.Close()
-	if res.StatusCode >= 500 {
-		return checkResult{"forge", "fail", fmt.Sprintf("%s answered %s", cfg.ForgeAPIURL, res.Status)}
-	}
-	return checkResult{"forge", "ok", cfg.ForgeAPIURL + " answers"}
-}
-
-// checkApp asks the forge, without signing in, whether it knows the app.
-func checkApp(client *http.Client, cfg config.Config) checkResult {
-	if cfg.ForgeClientID == "" {
-		return checkResult{"app", "skip", "no app: people sign in with personal access tokens"}
-	}
-	callback := cfg.PublicURL + "/callback"
-	switch cfg.Forge {
-	case "github":
-		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
-		defer cancel()
-		_, err := forge.NewGitHubDevice(cfg.ForgeURL, cfg.ForgeClientID, client).Start(ctx)
-		var refused forge.ErrOAuth
-		switch {
-		case err == nil:
-			return checkResult{"app", "ok", "the GitHub App " + cfg.ForgeClientID + " signs people in with device flow"}
-		case errors.As(err, &refused) && refused.Code == "device_flow_disabled":
-			return checkResult{"app", "fail", "the GitHub App " + cfg.ForgeClientID + " needs Enable Device Flow ticked"}
-		case err != nil && strings.Contains(err.Error(), "status 404"):
-			return checkResult{"app", "fail", "GitHub doesn't know client ID " + cfg.ForgeClientID + ": copy the Client ID from the GitHub App's page"}
-		default:
-			return checkResult{"app", "fail", fmt.Sprintf("GitHub refused client ID %s: %v", cfg.ForgeClientID, err)}
-		}
-	case "gitlab", "gitea", "forgejo":
-		// The authorize page sends everyone to sign in first, known app or
-		// not. The token endpoint answers without signing in: a made-up code
-		// is refused as invalid_grant for an app it knows, invalid_client
-		// for one it doesn't (or one made confidential).
-		path := "/oauth/token"
-		if cfg.Forge != "gitlab" {
-			path = "/login/oauth/access_token"
-		}
-		form := url.Values{
-			"client_id": {cfg.ForgeClientID}, "grant_type": {"authorization_code"}, "code": {"pullabel-check"},
-			"redirect_uri": {callback}, "code_verifier": {"pullabel-check-pullabel-check-pullabel-check-pullabel-check"},
-		}
-		res, err := client.PostForm(cfg.ForgeURL+path, form)
-		if err != nil {
-			return checkResult{"app", "fail", fmt.Sprintf("couldn't ask the forge about the app: %v", err)}
-		}
-		defer res.Body.Close()
-		var answer struct {
-			Error string `json:"error"`
-		}
-		json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&answer)
-		switch {
-		case answer.Error == "invalid_client":
-			return checkResult{"app", "fail", "the forge doesn't accept client ID " + cfg.ForgeClientID +
-				": check it's the application's ID, and that the application isn't confidential"}
-		case res.StatusCode >= 400 && res.StatusCode < 500 && answer.Error != "":
-			return checkResult{"app", "ok", "the forge knows client ID " + cfg.ForgeClientID}
-		}
-		return checkResult{"app", "skip", fmt.Sprintf("couldn't tell whether the forge knows client ID %s (it answered %s)", cfg.ForgeClientID, res.Status)}
-	}
-	return checkResult{"app", "skip", "not checked"}
 }

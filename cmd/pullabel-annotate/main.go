@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -30,27 +31,47 @@ const usage = `Pullabel Annotate: blind, multi-rater labeling of merged MRs and 
 Usage:
   pullabel-annotate         start the server (reads settings from the
                             environment, then from .env in this directory)
-  pullabel-annotate init [--compose] [--force] [--no-input] [answers]
-                            answer a few questions and write .env; with
-                            --compose, also a docker-compose.yml with Postgres.
-                            Each question has a flag: --forge, --forge-url,
-                            --public-url, --client-id, --allowed-groups,
-                            --admins, --caddy y|n, and --token-login. With
-                            --no-input nothing is asked, and init stops naming
-                            any answer it still needs
-  pullabel-annotate forge-app [--forge F] [--forge-url URL] [--public-url URL] [--json]
+  pullabel-annotate init [--public-url URL] [--compose] [--caddy y|n]
+                         [--force] [--no-input]
+                            ask where people will open Pullabel and write
+                            .env; with --compose, also a docker-compose.yml
+                            with Postgres. What's given isn't asked, and with
+                            --no-input nothing is
+  pullabel-annotate forge app --kind K [--url U]
                             say how to create the app people sign in with, on
-                            the forge (settings from .env unless given)
-  pullabel-annotate check [--json]
-                            say whether the settings will work: the database,
-                            the forge and its app (changes nothing; exits 1 on
-                            a problem)
-  pullabel-annotate sign-out <username>... | --all
+                            their forge. K is gitlab, github, gitea or forgejo
+  pullabel-annotate forge add <slug> --name N --kind K [--url U]
+                         [--client-id ID] [--token-login]
+                         --allowed-groups G [--admins A]
+                            let people sign in with a forge, at /<slug>. G is
+                            who may: groups, or '*' for anyone with an account.
+                            A is who sees and manages every dataset there.
+                            Both are lists with commas
+  pullabel-annotate forge list
+                            show the forges and their settings
+  pullabel-annotate forge edit <slug> [--slug S] [--name N] [--client-id ID]
+                         [--token-login=true|false] [--allowed-groups G]
+                         [--admins A] [--yes]
+                            change what's given and leave the rest. A new slug
+                            is asked first: old links stop working
+  pullabel-annotate forge remove <slug> [--yes]
+                            delete a forge with its datasets, answers and
+                            sessions, after asking for the slug
+  pullabel-annotate forge test <slug>
+                            say whether the forge answers and knows the app
+  pullabel-annotate sign-out [--forge <slug>] <username>... | --all
                             end those users' sessions (or everyone's), so
                             they sign in again and their groups are reread
+  pullabel-annotate check
+                            say whether the settings, the database and every
+                            forge will work (changes nothing; exits 1 on a
+                            problem)
   pullabel-annotate healthcheck
                             exit 0 if the server running here is up
   pullabel-annotate version print the version
+
+The forge commands, sign-out and check print data with --json, or
+{"error": "..."} if they fail.
 
 Settings are described at
 https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/configuration.md
@@ -59,44 +80,49 @@ https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/agents.md
 `
 
 func main() {
-	if err := dispatch(os.Args[1:]); err != nil {
+	err := dispatch(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	if err != nil && !errors.Is(err, errReported) {
 		fmt.Fprintln(os.Stderr, "pullabel-annotate:", err)
+	}
+	if err != nil {
 		os.Exit(1)
 	}
 }
 
-func dispatch(args []string) error {
+// commandName is how the person runs Pullabel, for the commands it suggests.
+func commandName() string {
+	if c := os.Getenv("PULLABEL_COMMAND"); c != "" {
+		return c // set by the npm wrapper (npx pullabel-annotate) and the Compose file
+	}
+	return "pullabel-annotate"
+}
+
+// dispatch runs a command, or the server. What the command prints goes to out;
+// questions go to ask, so that they don't end up among it.
+func dispatch(args []string, in io.Reader, out, ask io.Writer) error {
+	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
+		args = []string{"help"}
+	}
 	if len(args) == 0 || args[0] == "serve" {
 		return run()
 	}
-	switch args[0] {
+	command, rest := args[0], args[1:]
+	switch command {
 	case "init":
-		o, err := parseInitArgs(args[1:])
-		if err != nil {
-			return fmt.Errorf("%w\n\n%s", err, usage)
-		}
-		o.dir, o.version, o.command = initDir(), version, "pullabel-annotate"
-		if c := os.Getenv("PULLABEL_COMMAND"); c != "" {
-			o.command = c // set by the npm wrapper: npx pullabel-annotate
-		}
-		return runInit(os.Stdin, os.Stdout, o)
-	case "check":
+		return runInit(in, out, rest)
+	case "forge", "sign-out", "check":
+		var a answer
 		getenv, err := config.WithEnvFile(".env", os.Getenv)
-		if err != nil {
-			return err
+		switch {
+		case err != nil:
+		case command == "forge":
+			a, err = runForge(context.Background(), getenv, rest, in, ask)
+		case command == "sign-out":
+			a, err = runSignOut(context.Background(), getenv, rest)
+		default:
+			a, err = runCheck(context.Background(), getenv, rest)
 		}
-		if !runCheck(getenv, args[1:], os.Stdout) {
-			os.Exit(1)
-		}
-		return nil
-	case "forge-app":
-		return runForgeApp(".env", os.Getenv, args[1:], os.Stdout)
-	case "sign-out":
-		getenv, err := config.WithEnvFile(".env", os.Getenv)
-		if err != nil {
-			return err
-		}
-		return runSignOut(context.Background(), getenv, args[1:], os.Stdout)
+		return reply(out, rest, a, err)
 	case "healthcheck":
 		getenv, err := config.WithEnvFile(".env", os.Getenv)
 		if err != nil {
@@ -104,13 +130,13 @@ func dispatch(args []string) error {
 		}
 		return runHealthcheck(getenv)
 	case "version", "--version", "-v":
-		fmt.Println(version)
+		fmt.Fprintln(out, version)
 		return nil
-	case "help", "--help", "-h":
-		fmt.Print(usage)
+	case "help":
+		fmt.Fprint(out, usage)
 		return nil
 	}
-	return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
+	return fmt.Errorf("unknown command %q\n\n%s", command, usage)
 }
 
 // drainDelay is how long readiness fails before the listener closes.
@@ -146,6 +172,23 @@ func purgeSessions(ctx context.Context, st *store.Store) {
 	}
 }
 
+// openStore opens the database in the settings, and makes it if it isn't there.
+func openStore(ctx context.Context, cfg config.Config) (*store.Store, error) {
+	if cfg.DataDir != "" {
+		if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	return store.Open(ctx, cfg.DatabaseURL)
+}
+
+// peekStore opens it to look, as it is.
+func peekStore(ctx context.Context, cfg config.Config) (*store.Store, error) {
+	return store.Peek(ctx, cfg.DatabaseURL)
+}
+
+const bypassesRowSecurity = "the database role is a superuser or has BYPASSRLS, so Postgres doesn't check that forges are kept apart. Connect as an ordinary role: see docs/operations.md#how-forges-are-kept-apart"
+
 func run() error {
 	getenv, err := config.WithEnvFile(".env", os.Getenv)
 	if err != nil {
@@ -158,9 +201,6 @@ func run() error {
 	logger := newLogger(cfg.LogFormat, os.Stderr)
 	slog.SetDefault(logger)
 	if cfg.DataDir != "" {
-		if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
-			return fmt.Errorf("data directory: %w", err)
-		}
 		slog.Info("no DATABASE_URL: keeping data in SQLite", "path", strings.TrimPrefix(cfg.DatabaseURL, "sqlite://"))
 	}
 	if cfg.PlainHTTPAcrossNetwork() {
@@ -170,7 +210,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	st, err := openStore(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
@@ -178,10 +218,7 @@ func run() error {
 	if bypasses, err := st.BypassesRowSecurity(ctx); err != nil {
 		return fmt.Errorf("database: %w", err)
 	} else if bypasses {
-		slog.Warn("the database role is a superuser or has BYPASSRLS, so Postgres doesn't check that forges are kept apart. Connect as an ordinary role: see docs/operations.md#how-forges-are-kept-apart")
-	}
-	if _, err := configuredForge(ctx, cfg, st); err != nil {
-		return fmt.Errorf("database: %w", err)
+		slog.Warn(bypassesRowSecurity)
 	}
 
 	ui := webui.FS()

@@ -1,6 +1,7 @@
-# Run Pullabel Annotate with its own Postgres:
+# Run Pullabel Annotate with its own Postgres (Docker Compose 2.23.1 or later):
 #   cp .env.example .env   # then fill it in
 #   docker compose up -d
+#   docker compose run --rm pullabel forge add …   # the forge people sign in with
 # To use your existing database instead, remove the postgres service and set DATABASE_URL in .env.
 # Pullabel is published to this machine only (127.0.0.1:8080). For HTTPS with a
 # Let's Encrypt certificate, set COMPOSE_PROFILES=https in .env: Caddy then
@@ -13,6 +14,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgres://pullabel:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/pullabel?sslmode=disable}
+      # How you run its commands here, for the ones it suggests.
+      PULLABEL_COMMAND: docker compose run --rm pullabel
     ports:
       - "${PULLABEL_PORT:-127.0.0.1:8080}:8080"
     read_only: true
@@ -40,17 +43,28 @@ services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_USER: pullabel
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: pullabel
+    configs:
+      - source: pullabel-role
+        target: /docker-entrypoint-initdb.d/pullabel.sql
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pullabel -d pullabel"]
+      # Over TCP, which Postgres only listens on once it's set up.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pullabel -d pullabel"]
       interval: 5s
       timeout: 3s
       retries: 20
     restart: unless-stopped
+
+configs:
+  # Postgres runs this when it makes its data. Pullabel gets an ordinary role:
+  # a superuser, like Postgres's own, would pass by the row-level security that
+  # keeps forges apart.
+  pullabel-role:
+    content: |
+      CREATE ROLE pullabel LOGIN PASSWORD '${POSTGRES_PASSWORD}';
+      CREATE DATABASE pullabel OWNER pullabel;
 
 volumes:
   pgdata:

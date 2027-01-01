@@ -1,66 +1,93 @@
 package main
 
 import (
-	"bytes"
-	"context"
-	"path/filepath"
-	"strings"
+	"reflect"
 	"testing"
-	"time"
 
-	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
+// twoForges adds acme and zeta, and signs alice and bo in to both.
+func twoForges(t *testing.T) *store.Store {
+	t.Helper()
+	st := openDB(t, settings(t))
+	for _, slug := range []string{"acme", "zeta"} {
+		does(t, "forge", "add", slug, "--name="+slug, "--kind=gitlab", "--url=https://gitlab.com", "--client-id=a", "--allowed-groups=*")
+		signIn(t, st, slug, "alice", "bo")
+	}
+	return st
+}
+
+// sessionsLeft counts the sessions on acme and zeta.
+func sessionsLeft(t *testing.T, st *store.Store) (left [2]int) {
+	t.Helper()
+	for i, slug := range []string{"acme", "zeta"} {
+		c, err := st.ForgeBySlug(ctx, slug)
+		must(t, err)
+		n, err := st.ForgeCounts(ctx, c.ID)
+		must(t, err)
+		left[i] = n.Sessions
+	}
+	return left
+}
+
 func TestSignOut(t *testing.T) {
-	ctx := context.Background()
-	dsn := "sqlite://" + filepath.Join(t.TempDir(), "p.db")
-	env := map[string]string{"FORGE_URL": "https://gitlab.example.com", "FORGE_CLIENT_ID": "c", "DATABASE_URL": dsn}
-	getenv := func(k string) string { return env[k] }
+	st := twoForges(t)
+	if got, want := does(t, "sign-out", "Alice", "nobody"), "Alice: signed out of 1 session on acme\nAlice: signed out of 1 session on zeta\nnobody: no sessions\n"; got != want {
+		t.Errorf("printed\n%s\nwant\n%s", got, want)
+	}
+	if left := sessionsLeft(t, st); left != [2]int{1, 1} {
+		t.Errorf("sessions left = %v, want bo's", left)
+	}
+	signIn(t, st, "zeta", "cy")
+	if got, want := does(t, "sign-out", "--all"), "everyone: signed out of 1 session on acme\neveryone: signed out of 2 sessions on zeta\n"; got != want {
+		t.Errorf("printed\n%s\nwant\n%s", got, want)
+	}
+	if left := sessionsLeft(t, st); left != [2]int{} {
+		t.Errorf("sessions left after --all = %v", left)
+	}
+	if got := does(t, "sign-out", "--all"); got != "everyone: no sessions\n" {
+		t.Errorf("printed %q", got)
+	}
+}
 
-	st, err := store.Open(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
+// The same username on another forge may be someone else.
+func TestSignOutOneForge(t *testing.T) {
+	st := twoForges(t)
+	if got := does(t, "sign-out", "--forge", "zeta", "alice"); got != "alice: signed out of 1 session on zeta\n" {
+		t.Errorf("printed %q", got)
 	}
-	conn, err := st.AddForge(ctx, forge.Conn{Slug: "gitlab", Name: "GitLab", Kind: "gitlab", URL: "https://gitlab.example.com", ClientID: "c"})
-	if err != nil {
-		t.Fatal(err)
+	if left := sessionsLeft(t, st); left != [2]int{2, 1} {
+		t.Errorf("sessions left = %v, want all of acme's", left)
 	}
-	later := time.Now().Add(time.Hour)
-	for _, s := range []store.Session{
-		{ID: "a", UserID: 1, Username: "alice", ExpiresAt: later},
-		{ID: "b", UserID: 2, Username: "bo", ExpiresAt: later},
-		{ID: "c", UserID: 3, Username: "cy", ExpiresAt: later},
+	got, err := data(t, "", "sign-out", "--forge=acme", "alice", "nobody")
+	if want := map[string]any{"signed_out": []any{map[string]any{"forge": "acme", "username": "alice", "sessions": 1.0}}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("as data: %v, %v; want %v", got, err, want)
+	}
+	got, err = data(t, "", "sign-out", "--all", "--forge=acme")
+	if want := map[string]any{"signed_out": []any{map[string]any{"forge": "acme", "sessions": 1.0}}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("everyone, as data: %v, %v; want %v", got, err, want)
+	}
+	if left := sessionsLeft(t, st); left != [2]int{0, 1} {
+		t.Errorf("sessions left = %v, want bo's on zeta", left)
+	}
+}
+
+func TestSignOutArguments(t *testing.T) {
+	st := twoForges(t)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "name the users to sign out, or --all"},
+		{[]string{"--all", "alice"}, "name the users to sign out, or --all"},
+		{[]string{"--all=false"}, "name the users to sign out, or --all"},
+		{[]string{"--everyone"}, `unknown option "--everyone"`},
+		{[]string{"--forge", "nobody", "--all"}, `there's no forge "nobody"`},
 	} {
-		if err := st.Forge(conn.ID).CreateSession(ctx, s); err != nil {
-			t.Fatal(err)
-		}
+		fails(t, tc.want, append([]string{"sign-out"}, tc.args...)...)
 	}
-	st.Close()
-
-	var out bytes.Buffer
-	if err := runSignOut(ctx, getenv, []string{"alice", "nobody"}, &out); err != nil {
-		t.Fatal(err)
-	}
-	if got := out.String(); !strings.Contains(got, "alice: signed out of 1 session") || !strings.Contains(got, "nobody: no sessions") {
-		t.Errorf("output = %q", got)
-	}
-	out.Reset()
-	if err := runSignOut(ctx, getenv, []string{"--all"}, &out); err != nil {
-		t.Fatal(err)
-	}
-	if got := out.String(); !strings.Contains(got, "signed out of 2 sessions") {
-		t.Errorf("output = %q", got)
-	}
-
-	for _, args := range [][]string{nil, {"--all", "alice"}, {"--everyone"}} {
-		if err := runSignOut(ctx, getenv, args, &out); err == nil {
-			t.Errorf("sign-out %q: no error", args)
-		}
-	}
-	// Another GitLab's database is refused, like the server does.
-	env["FORGE_URL"] = "https://gitlab.com"
-	if err := runSignOut(ctx, getenv, []string{"--all"}, &out); err == nil {
-		t.Error("sign-out against another forge's database: no error")
+	if left := sessionsLeft(t, st); left != [2]int{2, 2} {
+		t.Errorf("sessions left = %v, want all", left)
 	}
 }

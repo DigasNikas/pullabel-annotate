@@ -2,72 +2,84 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
-	"github.com/DigasNikas/pullabel-annotate/internal/store"
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
+	"github.com/DigasNikas/pullabel-annotate/internal/manage"
 )
 
-// runSignOut ends sessions in the database the server uses: a user's, by
-// forge username, or everyone's with --all. Pullabel reads groups and admin
-// rights at sign-in, so this is how a removal from a group takes effect at
-// once instead of when the session expires.
-func runSignOut(ctx context.Context, getenv func(string) string, args []string, out io.Writer) error {
-	all := len(args) == 1 && args[0] == "--all"
-	if len(args) == 0 || (!all && hasOption(args)) {
-		return fmt.Errorf("sign-out: name the users to sign out, or --all\n\n%s", usage)
+// signedOut is how many sessions ended on one forge: a user's, or everyone's.
+type signedOut struct {
+	Forge    string `json:"forge"`
+	Username string `json:"username,omitempty"`
+	Sessions int    `json:"sessions"`
+}
+
+// runSignOut ends sessions in the database the server uses: some users', by
+// their username on the forge, or everyone's with --all. That's on every forge,
+// or the one --forge names. Pullabel reads groups and admin rights at sign-in,
+// so this is how a removal from a group takes effect at once instead of when
+// the session expires.
+func runSignOut(ctx context.Context, getenv func(string) string, args []string) (answer, error) {
+	opts, users, err := parseArgs(args, []string{"forge"}, []string{"all", "json"})
+	if everyone := opts["all"] == "true"; err == nil && everyone == (len(users) > 0) {
+		err = errors.New("name the users to sign out, or --all")
+	}
+	if err != nil {
+		return answer{}, fmt.Errorf("sign-out: %w", err)
 	}
 	cfg, err := config.Load(getenv)
 	if err != nil {
-		return err
+		return answer{}, err
 	}
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	st, err := openStore(ctx, cfg)
 	if err != nil {
-		return fmt.Errorf("database: %w", err)
+		return answer{}, fmt.Errorf("database: %w", err)
 	}
 	defer st.Close()
-	conn, err := configuredForge(ctx, cfg, st)
-	if err != nil {
-		return fmt.Errorf("database: %w", err)
-	}
-	f := st.Forge(conn.ID)
-	if all {
-		n, err := f.DeleteAllSessions(ctx)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(out, "signed out of %s\n", sessions(n))
-		return nil
-	}
-	for _, u := range args {
-		n, err := f.DeleteUserSessions(ctx, u)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			fmt.Fprintf(out, "%s: no sessions\n", u)
-		} else {
-			fmt.Fprintf(out, "%s: signed out of %s\n", u, sessions(n))
-		}
-	}
-	return nil
-}
 
-func sessions(n int64) string {
-	if n == 1 {
-		return "1 session"
+	m := manage.New(st, cfg.PublicURL)
+	var forges []forge.Conn
+	if slug, one := opts["forge"]; one {
+		c, err := m.Find(ctx, slug)
+		if err != nil {
+			return answer{}, err
+		}
+		forges = []forge.Conn{c}
+	} else if forges, err = m.List(ctx); err != nil {
+		return answer{}, err
 	}
-	return fmt.Sprintf("%d sessions", n)
-}
 
-// hasOption: usernames never start with a dash, so anything that
-// does is an option this command doesn't have.
-func hasOption(args []string) bool {
-	for _, a := range args {
-		if len(a) > 0 && a[0] == '-' {
-			return true
+	if len(users) == 0 {
+		users = []string{""} // everyone
+	}
+	ended, text := []signedOut{}, ""
+	for _, user := range users {
+		who, before := user, len(ended)
+		if user == "" {
+			who = "everyone"
+		}
+		for _, c := range forges {
+			f := st.Forge(c.ID)
+			n, err := int64(0), error(nil)
+			if user == "" {
+				n, err = f.DeleteAllSessions(ctx)
+			} else {
+				n, err = f.DeleteUserSessions(ctx, user)
+			}
+			if err != nil {
+				return answer{}, err
+			}
+			if n > 0 {
+				ended = append(ended, signedOut{c.Slug, user, int(n)})
+				text += fmt.Sprintf("%s: signed out of %s on %s\n", who, count(int(n), "session"), c.Slug)
+			}
+		}
+		if len(ended) == before {
+			text += who + ": no sessions\n"
 		}
 	}
-	return false
+	return answer{text: text, data: map[string]any{"signed_out": ended}}, nil
 }
