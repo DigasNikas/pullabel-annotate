@@ -11,8 +11,10 @@ async (page) => {
   // Relative to the Playwright server's working directory.
   const OUT = "web/public/home";
 
+  // The picture is the whole window: the labels are at the bottom of it.
+  // Home.tsx gives the same width and height.
   const context = await page.context().browser().newContext({
-    viewport: { width: 1000, height: 760 },
+    viewport: { width: 1000, height: 560 },
     deviceScaleFactor: 2,
   });
   try {
@@ -25,14 +27,13 @@ async (page) => {
   return "ok";
 
   async function capture(p) {
-    const clip = { x: 0, y: 0, width: 1000, height: 430 };
     for (const scheme of ["light", "dark"]) {
       await p.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
 
       await p.goto(`${APP}/datasets/d1/label`);
       await p.getByRole("heading", { name: /Retry settlement webhooks/ }).waitFor();
       await p.getByText("Settlement webhooks from the acquirer").waitFor();
-      await p.screenshot({ path: `${OUT}/label-${scheme}.png`, clip });
+      await p.screenshot({ path: `${OUT}/label-${scheme}.png` });
     }
   }
 

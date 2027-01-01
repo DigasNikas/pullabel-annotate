@@ -126,9 +126,9 @@ export default function Home() {
               <img
                 src="/home/label-light.png"
                 width={1000}
-                height={430}
+                height={560}
                 loading="lazy"
-                alt="The labeling page: one merged MR at a time, with its title, author and a link to GitLab, and the labels low, medium and high to choose from."
+                alt="The labeling page: one merged MR at a time, with its title, author, description and a link to GitLab, and the labels low, medium and high to choose from."
               />
             </picture>
           </figure>
