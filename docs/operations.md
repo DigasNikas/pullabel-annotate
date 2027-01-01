@@ -73,7 +73,7 @@ Install the new version and restart. Pullabel brings the database schema up to d
 
 Migrations only go forward. Back up before upgrading: to return to an older version, restore that backup.
 
-0.7 is different: it can't read a database from 0.6 or earlier, and nothing converts one. Export your datasets with the version you have, then start 0.7 with an empty database and [add your forge](forges.md).
+0.7 is different: it can't read a database from 0.6 or earlier, and nothing converts one. Export your datasets with the version you have, then start 0.7 with an empty database and [add your forge](forges.md). Without `DATABASE_URL`, that's a new file, `pullabel.db`. The old one stays beside it, named after the forge: `pullabel-gitlab.db`, for example.
 
 ## Health checks and shutdown
 
