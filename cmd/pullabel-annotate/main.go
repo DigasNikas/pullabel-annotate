@@ -96,7 +96,7 @@ func main() {
 // commandName is how the person runs Pullabel, for the commands it suggests.
 func commandName() string {
 	if c := os.Getenv("PULLABEL_COMMAND"); c != "" {
-		return c // set by the npm wrapper (npx pullabel-annotate) and the Compose file
+		return c // the npm wrapper, the Compose file, the Helm chart and the systemd service set it
 	}
 	return "pullabel-annotate"
 }

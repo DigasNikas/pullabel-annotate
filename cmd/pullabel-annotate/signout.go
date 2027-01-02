@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
@@ -27,7 +28,7 @@ type signedOut struct {
 // links to it.
 func runSignOut(ctx context.Context, getenv func(string) string, args []string) (answer, error) {
 	opts, users, err := parseArgs(args, []string{"forge"}, []string{"all", "json"})
-	if everyone := opts["all"] == "true"; err == nil && everyone == (len(users) > 0) {
+	if everyone := opts["all"] == "true"; err == nil && (everyone == (len(users) > 0) || slices.Contains(users, "")) {
 		err = errors.New("name the users to sign out, or --all")
 	}
 	if err != nil {

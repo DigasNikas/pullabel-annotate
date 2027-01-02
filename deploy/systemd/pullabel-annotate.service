@@ -10,6 +10,9 @@ Wants=network-online.target
 [Service]
 ExecStart=/usr/bin/pullabel-annotate
 EnvironmentFile=/etc/pullabel-annotate/pullabel-annotate.env
+# How you run its commands here, for the ones it suggests: as root, and where
+# they find the settings above.
+Environment="PULLABEL_COMMAND=cd /etc/pullabel-annotate && sudo pullabel-annotate"
 # PULLABEL_DATA in that file points here.
 StateDirectory=pullabel-annotate
 WorkingDirectory=/var/lib/pullabel-annotate

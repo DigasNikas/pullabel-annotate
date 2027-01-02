@@ -215,6 +215,8 @@ test("Forgejo takes no app, and always tokens", async () => {
   await user.type(await screen.findByLabelText("Application ID"), "typed-before");
   await user.selectOptions(screen.getByLabelText("Type"), "Forgejo");
   await screen.findByText("Forgejo needs no app.");
+  expect(screen.getByText("With tokens people make on the forge. Pullabel can only read.")).toBeTruthy();
+  expect(screen.queryByText(/an app on the forge|No app is needed/)).toBeNull();
   expect(screen.queryByLabelText(/(Application|Client) ID/)).toBeNull();
   const tick = screen.getByRole<HTMLInputElement>("checkbox", { name: new RegExp(tokens) });
   expect([tick.checked, tick.disabled]).toEqual([true, true]);
@@ -265,6 +267,10 @@ test("a session that ends while the form is filled in costs nothing that was typ
   expect([field("Name").value, field("Who can sign in").value]).toEqual(["GitLab", "acme"]);
 
   s.signedIn = true; // in another tab
+  await user.click(button("Try again")); // for what to enter on the forge
+  await screen.findByText("read_api");
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect([field("Name").value, field("Who can sign in").value]).toEqual(["GitLab", "acme"]);
   await user.click(button("Add forge"));
   await screen.findByText("https://pullabel.example.com/gitlab/");
 });
@@ -443,6 +449,7 @@ test("removing says what goes at that moment, waits for the address, and leads t
   Object.assign(s.forges[0], { datasets: 4, answers: 1 }); // since the page loaded
   await user.click(first);
   await screen.findByText("This deletes 4 datasets, 1 answer and 5 sessions. There's no way back.");
+  expect(document.activeElement).toBe(field("Type acme to confirm"));
   const remove = button("Remove acme for good");
   await user.type(field("Type acme to confirm"), "Acme");
   expect(remove.disabled).toBe(true);

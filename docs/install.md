@@ -57,11 +57,11 @@ Each release also attaches `docker-compose.yml` and `pullabel-annotate.env.examp
 
 ```sh
 docker run -d --name pullabel -p 8080:8080 -v pullabel:/data -e PUBLIC_URL=https://pullabel.example.com \
-  ghcr.io/digasnikas/pullabel-annotate
+  -e PULLABEL_COMMAND="docker exec pullabel /pullabel-annotate" ghcr.io/digasnikas/pullabel-annotate
 docker exec pullabel /pullabel-annotate admin
 ```
 
-With no `DATABASE_URL` the container keeps SQLite in `/data`, so mount a volume there. Always set `PUBLIC_URL` in a container: without it Pullabel listens on `127.0.0.1` inside the container, where nothing outside can reach it.
+With no `DATABASE_URL` the container keeps SQLite in `/data`, so mount a volume there. Always set `PUBLIC_URL` in a container: without it Pullabel listens on `127.0.0.1` inside the container, where nothing outside can reach it. `PULLABEL_COMMAND` is how you run its commands here, for the ones it suggests.
 
 The image is distroless, runs as user 65532, works with a read-only root filesystem, and is built for `linux/amd64` and `linux/arm64`. It's signed with cosign and comes with an SBOM.
 

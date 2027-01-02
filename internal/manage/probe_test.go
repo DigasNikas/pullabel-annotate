@@ -1,9 +1,16 @@
 package manage
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"io"
 	"log"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -125,7 +132,7 @@ func TestProbeWithoutAnApp(t *testing.T) {
 			t.Errorf("asked for %s", r.URL.Path)
 		}
 		noToken(w)
-	}), "ok", "", "skip", "personal access tokens")
+	}), "ok", "", "skip", "only sign in with personal access tokens")
 }
 
 // On GitHub the app is checked by starting a device sign-in, which needs
@@ -250,6 +257,48 @@ func TestProbeDoesntFollowRedirects(t *testing.T) {
 		})
 		if got[1].Status != "skip" {
 			t.Errorf("a redirect from %s: %+v, want no verdict on the app", from, got)
+		}
+	}
+}
+
+// A certificate is an answer too, and the names in it are its owner's. What's
+// wrong with it can be said without them.
+func TestProbeSaysWhatsWrongWithACertificate(t *testing.T) {
+	const secret = "s3cret.internal"
+	for _, tc := range []struct {
+		what  string
+		ends  time.Time
+		names []string
+		says  string
+	}{
+		{"for another name", time.Now().Add(time.Hour), []string{secret}, "its certificate is for another name"},
+		{"expired", time.Now().Add(-time.Hour), nil, "its certificate has expired, or isn't valid yet"},
+		{"from nobody known", time.Now().Add(time.Hour), nil, "its certificate isn't from an authority this machine trusts"},
+	} {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		must(t, err)
+		who := &x509.Certificate{
+			SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: secret, Organization: []string{secret}},
+			NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: tc.ends, DNSNames: tc.names,
+		}
+		if tc.names == nil {
+			who.IPAddresses = []net.IP{net.IPv4(127, 0, 0, 1)} // where it is
+		}
+		der, err := x509.CreateCertificate(rand.Reader, who, who, key.Public(), key)
+		must(t, err)
+		srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+		srv.Config.ErrorLog = log.New(io.Discard, "", 0) // it's told that it isn't trusted
+		srv.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+		srv.StartTLS()
+		at := srv.URL
+		if tc.names != nil {
+			at = strings.Replace(at, "127.0.0.1", "localhost", 1) // Go's error then lists the names it's for
+		}
+		got := probeURL(t, newManager(t), "gitlab", at)
+		srv.Close()
+		want(t, got, "fail", tc.says, "skip", "forge")
+		if strings.Contains(got[0].Detail, "s3cret") {
+			t.Errorf("%s: %+v repeats what's in the certificate", tc.what, got[0])
 		}
 	}
 }

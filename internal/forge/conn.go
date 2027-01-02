@@ -140,7 +140,7 @@ func (c Conn) Validate() error {
 func checkQuotes(flag string, list []string) error {
 	for _, s := range list {
 		if strings.ContainsAny(s, `'"`) {
-			return fmt.Errorf("%s can't have quotes in it, got %s (in the Windows command prompt, use double ones or none)", flag, s)
+			return fmt.Errorf("%s can't have quotes in it, got %s", flag, s)
 		}
 	}
 	return nil

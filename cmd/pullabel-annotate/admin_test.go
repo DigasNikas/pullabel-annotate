@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -12,6 +13,15 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
+
+// With the deb and rpm, commands need root and the directory with the service's
+// settings. Anywhere else they'd use another database, and make links that lead
+// nowhere. So what the service tells people to run has both.
+func TestServiceSaysHowToRunItsCommands(t *testing.T) {
+	unit, err := os.ReadFile("../../deploy/systemd/pullabel-annotate.service")
+	must(t, err)
+	has(t, string(unit), "\nEnvironment=\"PULLABEL_COMMAND=cd /etc/pullabel-annotate && sudo pullabel-annotate\"\n")
+}
 
 // openAdminLink does what the admin page does with the token in a link. The
 // session it gets is "admin " and the token.

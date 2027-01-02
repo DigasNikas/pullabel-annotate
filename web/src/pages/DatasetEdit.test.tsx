@@ -346,6 +346,7 @@ test("DatasetEdit deletes a dataset once its name is typed back", async () => {
   expect(screen.getByRole("link", { name: "Export the labels" }).getAttribute("href")).toBe("/acme/api/datasets/d1/export");
   const confirm = screen.getByRole("button", { name: "Delete risk for good" }) as HTMLButtonElement;
   const field = screen.getByLabelText(/Type risk to confirm/);
+  expect(document.activeElement).toBe(field);
   await user.type(field, "Risk");
   expect(confirm.disabled).toBe(true);
   await user.clear(field);

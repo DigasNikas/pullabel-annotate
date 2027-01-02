@@ -17,7 +17,7 @@ The forges people sign in with, and who may sign in, aren't settings. They're in
 | `LOG_FORMAT` | `text` | `text` (`key=value` lines) or `json` (one object per line, for log collectors). See [Logs](operations.md#logs). |
 | `SESSION_TTL` | `12h` | How long a sign-in lasts, from `5m` to `720h`. Groups and admin rights are read at sign-in, so this is also the longest a removal from a group takes to count. See [Sessions and access](operations.md#sessions-and-access). |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | none | A certificate (full chain) and its key, in PEM, to serve HTTPS without a proxy. Set both or neither. `PUBLIC_URL` must then start with `https://`. Pullabel reads the files again when they change, so renewals need no restart. See [HTTPS](operations.md#https). |
-| `PULLABEL_COMMAND` | `pullabel-annotate` | How you run Pullabel's commands, for the ones its messages suggest. The npm package, the Compose file and the Helm chart set it. |
+| `PULLABEL_COMMAND` | `pullabel-annotate` | How you run Pullabel's commands, for the ones its messages suggest. The npm package, the Compose file, the Helm chart and the deb and rpm set it. With `docker run`, set it yourself, as [Install](install.md#docker) does. |
 
 These are used by the generated `docker-compose.yml`, not by the server:
 

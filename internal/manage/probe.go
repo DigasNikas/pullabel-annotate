@@ -3,6 +3,7 @@ package manage
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,7 +102,7 @@ var refusals = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusT
 // testApp asks the forge, without signing in, whether it knows the app.
 func (m *Manager) testApp(ctx context.Context, client *http.Client, c forge.Conn) Result {
 	if c.ClientID == "" {
-		return Result{"app", "skip", "there's none: people sign in with personal access tokens"}
+		return Result{"app", "skip", "there's none, so people can only sign in with personal access tokens"}
 	}
 	unclear := Result{"app", "skip", "couldn't tell whether the forge knows client ID " + c.ClientID}
 	if c.Kind == "github" {
@@ -168,9 +169,28 @@ func (m *Manager) whyNot(err error) string {
 	case os.IsTimeout(err):
 		return fmt.Sprintf("no answer within %v", m.timeout)
 	case errors.As(err, &certificate):
-		return "its certificate isn't trusted here: " + certificate.Err.Error()
+		return "its certificate " + whyUntrusted(certificate.Err)
 	case errors.As(err, &network):
 		return network.Error()
 	}
 	return "something is there, but it doesn't answer as a web server: check http:// or https://"
+}
+
+// whyUntrusted says what's wrong with a certificate. Go's own errors have the
+// names in it.
+func whyUntrusted(err error) string {
+	var (
+		name      x509.HostnameError
+		invalid   x509.CertificateInvalidError
+		authority x509.UnknownAuthorityError
+	)
+	switch {
+	case errors.As(err, &name):
+		return "is for another name"
+	case errors.As(err, &invalid) && invalid.Reason == x509.Expired:
+		return "has expired, or isn't valid yet"
+	case errors.As(err, &authority):
+		return "isn't from an authority this machine trusts"
+	}
+	return "isn't trusted here"
 }

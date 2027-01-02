@@ -39,7 +39,15 @@ export function ConfirmRemoval({
       <label htmlFor={id}>
         Type <code>{name}</code> to confirm
       </label>
-      <input id={id} autoComplete="off" autoCapitalize="none" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
+      <input
+        id={id}
+        autoFocus // the button that led here is gone
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+      />
       <div className="row confirm-actions">
         <button type="button" className="danger solid" disabled={busy || typed !== name} onClick={confirm}>
           {verb} {name} for good

@@ -110,6 +110,8 @@ func TestSignOutArguments(t *testing.T) {
 		{nil, "name the users to sign out, or --all"},
 		{[]string{"--all", "alice"}, "name the users to sign out, or --all"},
 		{[]string{"--all=false"}, "name the users to sign out, or --all"},
+		{[]string{""}, "name the users to sign out, or --all"}, // a variable that isn't set, in a script
+		{[]string{"alice", ""}, "name the users to sign out, or --all"},
 		{[]string{"--everyone"}, `unknown option "--everyone"`},
 		{[]string{"--forge", "nobody", "--all"}, `there's no forge "nobody"`},
 	} {

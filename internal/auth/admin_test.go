@@ -114,6 +114,33 @@ func TestAdminSignInWithoutHTTPS(t *testing.T) {
 	}
 }
 
+// The link is good for 10 minutes and the session for 8 hours, by the server's
+// clock: a browser can send a cookie for as long as it likes.
+func TestAdminTimesOut(t *testing.T) {
+	a, _ := adminSetup(t, "https://pullabel.example.com")
+	at := func(d time.Duration) { a.now = func() time.Time { return now.Add(d) } }
+	late, inTime := adminToken(t, a), adminToken(t, a)
+
+	at(10 * time.Minute)
+	if w := openLink(a, `{"token":"`+late+`"}`); w.Code != 401 || len(w.Result().Cookies()) != 0 {
+		t.Errorf("a link after 10 minutes: %d %s, want 401", w.Code, w.Body)
+	}
+	at(10*time.Minute - time.Second)
+	w := openLink(a, `{"token":"`+inTime+`"}`)
+	if w.Code != 204 {
+		t.Fatalf("a link just before: %d %s", w.Code, w.Body)
+	}
+	c, opened := w.Result().Cookies()[0], 10*time.Minute-time.Second
+	at(opened + 8*time.Hour - time.Second)
+	if w := behind(a, welcome, c); w.Code != 200 {
+		t.Errorf("a session just before 8 hours: %d %s", w.Code, w.Body)
+	}
+	at(opened + 8*time.Hour)
+	if w := behind(a, welcome, c); w.Code != 401 {
+		t.Errorf("a session after 8 hours: %d %s, want 401", w.Code, w.Body)
+	}
+}
+
 func TestAdminSignOut(t *testing.T) {
 	a, _ := adminSetup(t, "https://pullabel.example.com")
 	c := adminCookie(t, a)

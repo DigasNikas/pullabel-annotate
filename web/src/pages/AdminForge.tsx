@@ -237,7 +237,11 @@ function ForgeForm({
 
       <Section
         title="Signing in"
-        intro="Through an app on the forge, with tokens people make there, or both. Pullabel can only read either way."
+        intro={
+          forgejo
+            ? "With tokens people make on the forge. Pullabel can only read."
+            : "Through an app on the forge, with tokens people make there, or both. Pullabel can only read either way."
+        }
       >
         <AppToMake kind={kind} url={left ?? start.url} loads={loads} />
         {!forgejo && <Field label={label.client_id} value={fields.client_id} onChange={(e) => type({ client_id: e.target.value })} />}
@@ -249,7 +253,9 @@ function ForgeForm({
             onChange={(e) => type({ token_login: e.target.checked })}
           />
           <span className="option-name">{label.token_login}</span>
-          <span className="option-hint">Each person makes their own on {t.name} and pastes it. No app is needed then.</span>
+          <span className="option-hint">
+            Each person makes their own on {t.name} and pastes it.{!forgejo && " No app is needed then."}
+          </span>
         </label>
       </Section>
 
@@ -357,6 +363,7 @@ function AppToMake({ kind, url, loads }: { kind: Kind; url: string; loads: Loads
   // The first question finds out whether there's a session, as loading any page
   // does. Later ones mustn't take away a form that's being filled in.
   const first = useRef(true);
+  const [tries, setTries] = useState(1);
   const { data: app, error } = useLoad(
     () => {
       const answer = admin.app({ kind, url });
@@ -364,10 +371,20 @@ function AppToMake({ kind, url, loads }: { kind: Kind; url: string; loads: Loads
       first.current = false;
       return loads(answer);
     },
-    [kind, url],
+    [kind, url, tries],
     (e) => explain(e, kind),
   );
-  if (error) return <p className="error">{error}</p>;
+  if (error)
+    return (
+      <>
+        <p className="error">{error}</p>
+        <p>
+          <button type="button" onClick={() => setTries(tries + 1)}>
+            Try again
+          </button>
+        </p>
+      </>
+    );
   if (app?.kind !== kind) return <p className="muted">Loading…</p>;
   if (app.no_app) return <p>{app.note}</p>;
   return (

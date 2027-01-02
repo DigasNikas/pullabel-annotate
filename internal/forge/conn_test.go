@@ -99,6 +99,16 @@ func TestConnValidate(t *testing.T) {
 	}
 }
 
+// The command and the admin page both say this. Advice for a shell would be wrong
+// on the page.
+func TestConnValidateOnQuotes(t *testing.T) {
+	c := validConn()
+	c.AllowedGroups = []string{"'*'"}
+	if err, want := c.Validate(), "--allowed-groups can't have quotes in it, got '*'"; err == nil || err.Error() != want {
+		t.Errorf("got %v, want %s", err, want)
+	}
+}
+
 // Errors end up in terminals, logs and the admin page.
 func TestConnValidateKeepsSecretsOut(t *testing.T) {
 	for _, u := range []string{"https://user:hunter2@x", "ftp://user:hunter2@x", "https://x?private_token=hunter2"} {

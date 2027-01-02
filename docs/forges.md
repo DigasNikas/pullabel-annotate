@@ -12,7 +12,7 @@ This prints a link to it ([how to run it](install.md#commands) depends on how Pu
 pullabel-annotate admin
 ```
 
-Open the link within 10 minutes, then press **+ Add forge**. The form says what to create on the forge so that people can sign in, with your own addresses filled in. **Test connection** says whether the forge answers and knows that app. Once it's added, the forge's address is in the list.
+Open the link within 10 minutes, then press **+ Add forge**. The form says what to create on the forge so that people can sign in, with your own addresses filled in. **Test connection** says whether the forge answers and knows that app. Once it's added, the forge's address is in the list. With several replicas, as the Helm chart runs by default, give the others 10 seconds: until then that address can say there's no page.
 
 **Edit**, beside each forge, is where you change it, sign everyone out of it, or remove it. [Sessions and access](operations.md#the-admin-page) says how the link works and who can make one.
 
