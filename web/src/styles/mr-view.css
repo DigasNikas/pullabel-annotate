@@ -3,6 +3,10 @@
    heading, its main action to the right, a darker rule under it. */
 
 .mr {
+  /* How high the title is, which stays on screen: Label.tsx measures it. */
+  --mr-head: 87px;
+  /* Where what scrolls under it begins. */
+  --mr-top: calc(56px + var(--mr-head) + 7px);
   margin-top: 4px;
 }
 
@@ -273,6 +277,31 @@
   color: var(--callout);
 }
 
+/* In titles, code is code without the pill. */
+h2 code,
+.answers code,
+.mr-list code,
+.commits a code {
+  font-size: 0.92em;
+}
+
+.markdown details {
+  margin: 0 0 14px;
+}
+
+.markdown summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.markdown details[open] > summary {
+  margin-bottom: 10px;
+}
+
+.markdown summary > * {
+  display: inline;
+}
+
 .changes {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
@@ -282,8 +311,8 @@
 
 .file-tree {
   position: sticky;
-  top: 150px;
-  max-height: calc(100vh - 260px);
+  top: var(--mr-top);
+  max-height: calc(100vh - var(--mr-top) - 110px);
   overflow-y: auto;
   font-size: 0.88rem;
 }
@@ -307,6 +336,7 @@
 }
 
 .file-tree li button {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -337,7 +367,11 @@
   border-radius: var(--r-container);
   margin-bottom: 12px;
   overflow: hidden;
-  scroll-margin-top: 150px;
+}
+
+.tabs,
+.diff-file {
+  scroll-margin-top: var(--mr-top);
 }
 
 .diff-head {
@@ -350,8 +384,21 @@
   font-size: 0.9rem;
 }
 
-.diff-head .counts {
-  margin-left: auto;
+/* The file's name takes the room there is, in as many lines as it needs. */
+.diff-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.diff-name button {
+  display: block;
+  text-align: left;
+  white-space: normal;
 }
 
 .counts {
@@ -368,7 +415,7 @@
   color: var(--error);
 }
 
-.viewed {
+.diff-head .viewed {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -427,9 +474,17 @@ table.diff td.code {
   tab-size: 4;
 }
 
-/* The labeling page gets more room for side-by-side diffs. */
+/* The labeling page gets more room for side-by-side diffs, and is at least as
+   high as the window: the label bar is then always at the window's bottom. */
 main:has(.mr-view) {
   max-width: 1280px;
+}
+
+main:has(.label-bar) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 56px);
+  padding-bottom: 0;
 }
 
 table.diff .sign {
@@ -611,7 +666,7 @@ table.diff tr.expanded td.code {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 20px;
-  margin: 0 -20px;
+  margin: auto -20px 0;
   padding: 12px 20px;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(8px);
@@ -634,15 +689,63 @@ table.diff tr.expanded td.code {
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
 }
 
-.label-bar .bar-actions {
-  flex: 0 1 auto;
-  margin: 0 0 0 auto;
-  gap: 12px;
+/* As large as it gets, so that the labels stay where they are. */
+.bar-actions {
+  display: flex;
+  flex: 0 1 380px;
+  align-items: center;
+  gap: 14px;
+  min-height: 42px;
 }
 
-.label-bar .bar-actions .count {
+.bar-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   font-size: 0.86rem;
+  line-height: 1.35;
+  text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.bar-status p {
+  margin: 0;
+}
+
+.bar-saved {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+  white-space: nowrap;
+}
+
+.bar-saved:empty {
+  display: none;
+}
+
+.bar-saved .saved {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-note {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+/* Too narrow for both side by side: the labels, and the rest under them. */
+@media (max-width: 880px) {
+  .bar-actions {
+    flex-basis: 100%;
+  }
+  .bar-status {
+    text-align: left;
+  }
+  .bar-saved {
+    justify-content: space-between;
+  }
 }
 
 @media (max-width: 600px) {
@@ -665,7 +768,8 @@ table.diff tr.expanded td.code {
 @media (pointer: coarse) {
   .label-bar kbd,
   .open-mr kbd,
-  .tab-hint {
+  .tab-hint,
+  .file-hint {
     display: none;
   }
 }
@@ -678,15 +782,21 @@ table.diff tr.expanded td.code {
 
 @media (max-width: 860px) {
   .changes {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .file-tree {
     position: static;
     max-height: 200px;
   }
+  /* The title scrolls away: a small window needs the room for the change. */
   .mr-head {
+    position: static;
     flex-direction: column;
     align-items: flex-start;
+  }
+  .tabs,
+  .diff-file {
+    scroll-margin-top: 68px;
   }
   .mr-head h2 {
     font-size: 1.45rem;

@@ -46,6 +46,14 @@ kbd {
   color: var(--error);
 }
 
+.small {
+  font-size: 0.9rem;
+}
+
+p.small {
+  margin-top: 20px;
+}
+
 .row {
   display: flex;
   gap: 8px;

@@ -3,9 +3,11 @@ import { useTerms } from "../terms";
 import { Link, useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { LabelDone } from "../components/LabelDone";
+import { Title } from "../components/Title";
 import { api, ApiError, type Dataset, type ItemRef, type Part } from "../api";
-import { commitURL, getMR, ForgeError, ForgeUnauthorized, type MergedMR } from "../forge";
-import { shortcutFor } from "../keys";
+import { dateText } from "../dates";
+import { commitURL, getMR, ForgeError, ForgeUnauthorized, projectName, type MergedMR } from "../forge";
+import { isShortcut, shortcutFor } from "../keys";
 import { revisionDrift } from "../revision";
 
 type View = { state: "loading" } | { state: "ready"; mr: MergedMR } | { state: "noaccess" } | { state: "error"; message: string };
@@ -21,6 +23,15 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function pauses() {
   const reduce = typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return reduce ? { hold: 120, out: 0 } : { hold: 380, out: 170 };
+}
+
+// titleHeight tells the styles how high the MR's title is: it stays on screen,
+// so what's under it has to stop below it.
+function titleHeight(title: HTMLElement | null) {
+  if (!title) return;
+  const o = new ResizeObserver(() => title.parentElement?.style.setProperty("--mr-head", `${title.offsetHeight}px`));
+  o.observe(title);
+  return () => o.disconnect();
 }
 
 // The MR viewer (Markdown, diffs, syntax colouring) loads on the labeling page
@@ -100,7 +111,6 @@ export default function Label() {
       busy.current = true;
       setError(null);
       setNotice(null);
-      setSaved(null);
       setChosen(choice);
       const { hold, out } = pauses();
       try {
@@ -211,6 +221,12 @@ export default function Label() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current && refKey(current), dataset]);
 
+  // Each MR starts at its top, wherever in the last one you labeled.
+  const currentKey = current && refKey(current);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [currentKey]);
+
   // An MR whose commits changed since it was added can't be labeled: what's
   // on screen may not be what the label would refer to. It can be skipped.
   const drift = current && view.state === "ready" ? revisionDrift(current, view.mr) : null;
@@ -219,13 +235,16 @@ export default function Label() {
   // The parts of the MR this dataset keeps from raters.
   const hidden = dataset?.hidden ?? [];
   const shows = (p: Part) => !hidden.includes(p);
+  // !12 alone doesn't say which, once the dataset has several projects.
+  const several = new Set([...(dataset?.source_project_ids ?? []), ...(queue ?? []).map((r) => r.project_id)]).size > 1;
+  const number = (mr: MergedMR) => `${several ? projectName(mr.web_url) : ""}${t.ref}${mr.iid}`;
 
   // Keyboard: 1-9 label, s skip, u undo, o open on GitLab.
   const handlers = useRef({ label, skip, undo, view, activeKeys, canLabel, hidden });
   handlers.current = { label, skip, undo, view, activeKeys, canLabel, hidden };
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
+      if (!isShortcut(e)) return;
       const h = handlers.current;
       if (e.key === "s") h.skip();
       else if (e.key === "u") h.undo();
@@ -278,14 +297,14 @@ export default function Label() {
         )}
         {view.state === "ready" && (
           <>
-            <div className="mr-head">
+            <div className="mr-head" ref={titleHeight}>
               <div className="mr-title">
-                <h2>{shows("title") ? view.mr.title : `${t.ref}${view.mr.iid}`}</h2>
+                <h2>{shows("title") ? <Title text={view.mr.title} /> : number(view.mr)}</h2>
                 <p className="muted">
                   {[
-                    shows("title") && `${t.ref}${view.mr.iid}${shows("author") ? ` by ${view.mr.author.username}` : ""}`,
+                    shows("title") && `${number(view.mr)}${shows("author") ? ` by ${view.mr.author.username}` : ""}`,
                     !shows("title") && shows("author") && `By ${view.mr.author.username}`,
-                    shows("author") && `merged ${new Date(view.mr.merged_at).toLocaleDateString()}`,
+                    shows("author") && `merged ${dateText(view.mr.merged_at)}`,
                     view.mr.changes_count && `${view.mr.changes_count} ${view.mr.changes_count === "1" ? "file" : "files"} changed`,
                     current && (
                       <>
@@ -353,6 +372,16 @@ export default function Label() {
           aria-valuemax={dataset.progress.items}
           aria-valuenow={dataset.progress.mine}
         />
+        {notice && (
+          <p role="alert" className="bar-note">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="bar-note error">
+            {error}
+          </p>
+        )}
         {canLabel && (
           <div className="row keys">
             {activeKeys.map((k, i) => (
@@ -368,10 +397,25 @@ export default function Label() {
             ))}
           </div>
         )}
-        <p className="row bar-actions">
-          <span className="muted count">
-            you've labeled {dataset.progress.mine} of {dataset.progress.items}
-          </span>
+        <div className="bar-actions">
+          <div className="bar-status muted">
+            {/* What was saved and Undo have a line to themselves, so the count stays put from one answer to the next. */}
+            <p className="bar-saved">
+              {saved && (
+                <span role="status" key={saved} className="saved">
+                  <span aria-hidden="true">✓</span> {saved}
+                </span>
+              )}
+              {last && (
+                <button type="button" className="link" onClick={undo}>
+                  <kbd>u</kbd>Undo
+                </button>
+              )}
+            </p>
+            <p>
+              you've labeled {dataset.progress.mine} of {dataset.progress.items}
+            </p>
+          </div>
           <button
             onClick={skip}
             aria-pressed={chosen === SKIP ? true : undefined}
@@ -379,20 +423,8 @@ export default function Label() {
           >
             {view.state === "ready" && <kbd>s</kbd>}Skip
           </button>
-          {saved && (
-            <span role="status" key={saved} className="saved">
-              <span aria-hidden="true">✓</span> {saved}
-            </span>
-          )}
-          {last && (
-            <button type="button" className="link" onClick={undo}>
-              <kbd>u</kbd>Undo your last answer
-            </button>
-          )}
-        </p>
+        </div>
       </div>
-      {notice && <p className="muted">{notice}</p>}
-      {error && <p className="error">{error}</p>}
     </>
   );
 }

@@ -82,6 +82,12 @@ export function projectURL(mrURL: string): string {
   return mrURL.replace(/\/-\/merge_requests\/\d+$/, "").replace(/\/pulls?\/\d+$/, "");
 }
 
+// projectName is the project's or repository's path on its forge, acme/api,
+// from the address of one of its merge requests.
+export function projectName(mrURL: string): string {
+  return projectURL(mrURL).replace(/^https?:\/\/[^/]+\//, "");
+}
+
 // commitURL is where a commit of that project shows on the forge.
 export function commitURL(mrURL: string, sha: string): string {
   const project = projectURL(mrURL);

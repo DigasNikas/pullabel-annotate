@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { dateText, timeText } from "../dates";
+import { shortNames } from "../diff/names";
 import { useTerms } from "../terms";
 import {
   getMRCommits,
@@ -13,7 +16,9 @@ import {
 } from "../forge";
 import { DiffFile, fileStats, fileTitle, startsFolded, type ViewMode } from "./DiffFile";
 import { Markdown } from "./Markdown";
+import { Title } from "./Title";
 import type { Part } from "../api";
+import { isShortcut } from "../keys";
 
 type Tab = "description" | "changes" | "commits" | "discussions";
 type Loaded<T> = T | "loading" | { error: string };
@@ -75,6 +80,10 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: st
 
   const files = useMemo(() => (Array.isArray(diffs) ? diffs : []), [diffs]);
   const counts = useMemo(() => new Map(files.map((f) => [fileTitle(f), fileStats(f)])), [files]);
+  const names = useMemo(() => {
+    const short = shortNames(files.map(fileTitle));
+    return new Map(files.map((f, i) => [fileTitle(f), short[i]]));
+  }, [files]);
   const shownFiles = files.filter((f) => fileTitle(f).toLowerCase().includes(filter.toLowerCase()));
 
   const goTo = (i: number) => {
@@ -85,14 +94,25 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: st
     document.getElementById(`file-${fileTitle(f)}`)?.scrollIntoView({ block: "start" });
   };
 
+  // The changes keep their place while you look at another tab, which starts at
+  // its top.
+  const strip = useRef<HTMLDivElement>(null);
+  const place = useRef<number | null>(null);
+  const show = (to: Tab) => {
+    if (tab === "changes") place.current = window.scrollY;
+    flushSync(() => setTab(to));
+    if (to === "changes" && place.current !== null) window.scrollTo(0, place.current);
+    else strip.current?.scrollIntoView({ block: "nearest" });
+  };
+
   const both = shown.includes("description") && shown.includes("changes");
-  const keys = useRef({ tab, goTo, count: shownFiles.length, both });
-  keys.current = { tab, goTo, count: shownFiles.length, both };
+  const keys = useRef({ tab, goTo, show, count: shownFiles.length, both });
+  keys.current = { tab, goTo, show, count: shownFiles.length, both };
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
+      if (!isShortcut(e)) return;
       const k = keys.current;
-      if (e.key === "d" && k.both) setTab((was) => (was === "changes" ? "description" : "changes"));
+      if (e.key === "d" && k.both) k.show(k.tab === "changes" ? "description" : "changes");
       else if (k.tab === "changes" && e.key === "n") k.goTo(Math.min(current.current + 1, k.count - 1));
       else if (k.tab === "changes" && e.key === "p") k.goTo(Math.max(current.current - 1, 0));
     }
@@ -117,9 +137,9 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: st
   return (
     <div className="mr-view">
       {tabs.length > 1 && (
-        <div role="tablist" className="tabs" aria-label={t.one}>
+        <div role="tablist" className="tabs" aria-label={t.one} ref={strip}>
           {tabs.map((it) => (
-            <button key={it.id} role="tab" type="button" aria-selected={tab === it.id} onClick={() => setTab(it.id)}>
+            <button key={it.id} role="tab" type="button" aria-selected={tab === it.id} onClick={() => show(it.id)}>
               {it.label}
             </button>
           ))}
@@ -152,7 +172,7 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: st
                   return (
                     <li key={fileTitle(f)} className={viewed[fileTitle(f)] ? "viewed" : undefined}>
                       <button type="button" className="link" onClick={() => goTo(i)} title={fileTitle(f)}>
-                        {fileTitle(f).split("/").pop()}
+                        {names.get(fileTitle(f))}
                       </button>
                       <span className="counts">
                         <span className="plus">+{c?.added ?? 0}</span> <span className="minus">−{c?.removed ?? 0}</span>
@@ -161,6 +181,7 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: st
                   );
                 })}
               </ul>
+              {shownFiles.length === 0 && <p className="muted small">No file matches.</p>}
             </nav>
             <div className="file-list">
               <div className="row diff-tools">
@@ -178,7 +199,7 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: st
                 <button type="button" onClick={() => setOpen({})}>
                   Collapse all
                 </button>
-                <span className="muted small">
+                <span className="muted small file-hint">
                   <kbd>n</kbd>
                   <kbd>p</kbd>next / previous file
                 </span>
@@ -213,10 +234,10 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: st
             {(Array.isArray(commits) ? commits : []).map((c) => (
               <li key={c.id}>
                 <a href={c.web_url} target="_blank" rel="noopener noreferrer">
-                  {c.title}
+                  <Title text={c.title} />
                 </a>
                 <span className="muted">
-                  <code>{c.short_id}</code> {c.author_name}, {new Date(c.created_at).toLocaleDateString()}
+                  <code>{c.short_id}</code> {c.author_name}, {dateText(c.created_at)}
                 </span>
               </li>
             ))}
@@ -258,7 +279,7 @@ export function MRView({ mr, headSha, hidden = [] }: { mr: MergedMR; headSha: st
                     {d.notes.map((n) => (
                       <div key={n.id} className="note">
                         <p className="muted small">
-                          @{n.author.username}, {new Date(n.created_at).toLocaleString()}
+                          @{n.author.username}, {timeText(n.created_at)}
                           {late(n) && <span className="badge">After the merge</span>}
                         </p>
                         <Markdown text={n.body} base={projectBase} />

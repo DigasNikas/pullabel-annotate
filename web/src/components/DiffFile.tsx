@@ -132,11 +132,13 @@ export function DiffFile({ file, projectId, headSha, mode, open, viewed, onToggl
   return (
     <section id={`file-${title}`} className="diff-file" aria-label={title}>
       <header className="diff-head">
-        <button type="button" className="link" aria-expanded={open} onClick={onToggle}>
-          {open ? "▾" : "▸"} <code>{title}</code>
-        </button>
-        {kind && <span className={`badge ${kind}`}>{kind}</span>}
-        {file.renamed_file && <span className="muted">renamed from {file.old_path}</span>}
+        <div className="diff-name">
+          <button type="button" className="link" aria-expanded={open} onClick={onToggle}>
+            {open ? "▾" : "▸"}&nbsp;<code>{title}</code>
+          </button>
+          {kind && <span className={`badge ${kind}`}>{kind}</span>}
+          {file.renamed_file && <span className="muted">renamed from {file.old_path}</span>}
+        </div>
         <span className="counts">
           <span className="plus">+{added}</span> <span className="minus">−{removed}</span>
         </span>
@@ -180,7 +182,9 @@ export function DiffFile({ file, projectId, headSha, mode, open, viewed, onToggl
                     before={gapRows(`g${i}`, contextBetween(i === 0 ? null : hunks[i - 1], h))}
                   />
                 ))}
+                {/* A new or deleted file is in its change whole. */}
                 {!file.deleted_file &&
+                  !file.new_file &&
                   (source ? gapRows("end", contextAfter(hunks[hunks.length - 1], source.length)) : gapRows("end", null, true))}
               </tbody>
             </table>

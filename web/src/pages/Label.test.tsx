@@ -2,14 +2,14 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, type Answer, type Dataset, type ItemRef } from "../api";
-import { getMR, ForgeError, type MergedMR } from "../forge";
+import { api, ApiError, type Answer, type Dataset, type ItemRef } from "../api";
+import { getMR, getMRDiffs, ForgeError, type MergedMR } from "../forge";
 import { SessionContext } from "../session";
 import { testConfig } from "../test-helpers";
 import Label from "./Label";
 
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), api: { get: vi.fn(), send: vi.fn() } }));
-vi.mock("../forge", async (orig) => ({ ...(await orig<typeof import("../forge")>()), getMR: vi.fn() }));
+vi.mock("../forge", async (orig) => ({ ...(await orig<typeof import("../forge")>()), getMR: vi.fn(), getMRDiffs: vi.fn() }));
 
 const ME = 1;
 
@@ -218,7 +218,6 @@ test("Label refetches the queue when the batch runs out", async () => {
 
 test("Label moves on when the item filled up meanwhile (409)", async () => {
   setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
-  const { ApiError } = await vi.importActual<typeof import("../api")>("../api");
   vi.mocked(api.send).mockRejectedValueOnce(new ApiError(409, "conflict"));
   await screen.findByText("Title 1");
   await userEvent.setup().keyboard("1");
@@ -235,7 +234,6 @@ test("Label ignores shortcuts when the queue is empty", async () => {
 
 test("Label tells the rater when an item filled up meanwhile and reloads keys", async () => {
   setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
-  const { ApiError } = await vi.importActual<typeof import("../api")>("../api");
   vi.mocked(api.send).mockRejectedValueOnce(new ApiError(409, "conflict"));
   await screen.findByText("Title 1");
   await userEvent.setup().keyboard("1");
@@ -316,6 +314,30 @@ test("Label: u takes back the last label and brings that MR back", async () => {
   await waitFor(() => expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "high" }));
 });
 
+// The line goes with Undo, so it stays until there's another answer to undo.
+test("Label says what Undo would take back, also while the next answer is saved", async () => {
+  setup(dataset(), [[ref(1), ref(2), ref(3)]], { 1: mr(1), 2: mr(2), 3: mr(3) });
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  await user.keyboard("1");
+  await screen.findByText("Title 2");
+  const line = () => screen.getByRole("button", { name: /Undo/ }).parentElement!.textContent;
+  expect(line()).toMatch(/!1 labeled low/);
+  let refuse: (why: Error) => void = () => {};
+  vi.mocked(api.send).mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+  await user.keyboard("2");
+  await screen.findByRole("button", { name: /medium/, pressed: true });
+  expect(line()).toMatch(/!1 labeled low/);
+  refuse(new Error("no connection"));
+  await screen.findByText(/no connection/);
+  expect(line()).toMatch(/!1 labeled low/);
+  await user.keyboard("3");
+  await screen.findByText("Title 3");
+  expect(line()).toMatch(/!2 labeled high/);
+  // The count has a line to itself: it stays where it is when Undo comes.
+  expect(line()).not.toMatch(/you've labeled/);
+});
+
 test("Label: Undo works after the last MR too, and takes back a skip", async () => {
   setup(dataset(), [[ref(1)], []], { 1: mr(1) });
   await screen.findByText("Title 1");
@@ -393,4 +415,66 @@ test("Label speaks GitHub on a GitHub server", async () => {
   await userEvent.setup().keyboard("1");
   await screen.findByText("Title 2");
   expect(screen.getByRole("status").textContent).toMatch(/#1 labeled low/);
+});
+
+// Ticking "Viewed" leaves the focus in the tick box.
+test("Label's shortcuts still work after marking a file as viewed", async () => {
+  vi.mocked(getMRDiffs).mockResolvedValue([{ old_path: "a.go", new_path: "a.go", diff: "@@ -1 +1 @@\n-a\n+b\n" }]);
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("tab", { name: "Changes" }));
+  await user.click(await screen.findByRole("checkbox", { name: "Viewed" }));
+  await user.keyboard("2");
+  await waitFor(() => expect(api.send).toHaveBeenCalledWith("PUT", "/api/datasets/d1/items/42/1/label", { key: "medium" }));
+  await screen.findByText("Title 2");
+});
+
+test("Label starts each MR at its top, and the one Undo brings back", async () => {
+  const scroll = vi.spyOn(window, "scrollTo");
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  scroll.mockClear();
+  await user.keyboard("2");
+  await screen.findByText("Title 2");
+  expect(scroll).toHaveBeenCalledExactlyOnceWith(0, 0);
+  await user.keyboard("u");
+  await screen.findByText("Title 1");
+  expect(scroll).toHaveBeenCalledTimes(2);
+});
+
+test("Label names the project when the dataset has several", async () => {
+  setup(dataset({ source_project_ids: [42, 43] }), [[ref(1)]], { 1: mr(1) });
+  expect(await screen.findByText(/acme\/api!1 by user7/)).toBeTruthy();
+  cleanup();
+  setup(dataset({ source_project_ids: [42, 43], hidden: ["title"] }), [[ref(1)]], { 1: mr(1) });
+  await screen.findByRole("heading", { name: "acme/api!1" });
+  cleanup();
+  setup(dataset(), [[ref(1)]], { 1: mr(1) });
+  await screen.findByText("Title 1");
+  expect(screen.queryByText(/acme\/api/)).toBeNull();
+});
+
+test("Label shows code in a title as code", async () => {
+  setup(dataset(), [[ref(1)]], { 1: { ...mr(1), title: "Keep `--fill`" } });
+  const title = await screen.findByRole("heading", { name: "Keep --fill" });
+  expect(title.querySelector("code")?.textContent).toBe("--fill");
+});
+
+// Under the page's text, nobody saw it: the label bar covers the page's end.
+test("Label says in the label bar that an answer wasn't saved", async () => {
+  setup(dataset(), [[ref(1), ref(2)]], { 1: mr(1), 2: mr(2) });
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  vi.mocked(api.send).mockRejectedValueOnce(new Error("no connection"));
+  await user.keyboard("2");
+  const error = await screen.findByText(/no connection/);
+  expect(error.closest(".label-bar")).toBeTruthy();
+  expect(error.getAttribute("role")).toBe("alert");
+  vi.mocked(api.send).mockRejectedValueOnce(new ApiError(409, "conflict"));
+  await user.keyboard("2");
+  await screen.findByText("Title 2");
+  expect(screen.getByText(/wasn't saved/).closest(".label-bar")).toBeTruthy();
+  expect(screen.queryByText(/no connection/)).toBeNull();
 });

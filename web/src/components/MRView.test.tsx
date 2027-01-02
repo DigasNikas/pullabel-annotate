@@ -141,6 +141,35 @@ test("MRView keys: d switches tabs, n and p move between files", async () => {
   expect(screen.getByRole("tab", { name: /Description/ }).getAttribute("aria-selected")).toBe("true");
 });
 
+test("MRView: the changes keep their place while you look at another tab, which starts at its top", async () => {
+  const scrolled = vi.spyOn(window, "scrollTo");
+  const y = vi.spyOn(window, "scrollY", "get");
+  render(<MRView mr={mr} headSha="head123" />);
+  const user = userEvent.setup();
+  const intoView = vi.mocked(Element.prototype.scrollIntoView);
+  const tabs = screen.getByRole("tablist");
+  await user.keyboard("d");
+  await screen.findByRole("region", { name: "retry.go" });
+  // Nothing to go back to yet. "nearest" moves the page only if the tabs are off screen.
+  expect(scrolled).not.toHaveBeenCalled();
+  expect(intoView.mock.contexts).toEqual([tabs]);
+  expect(intoView).toHaveBeenLastCalledWith({ block: "nearest" });
+  y.mockReturnValue(3000);
+  await user.keyboard("d");
+  expect(intoView.mock.contexts).toEqual([tabs, tabs]);
+  expect(scrolled).not.toHaveBeenCalled();
+  y.mockReturnValue(40);
+  await user.keyboard("d");
+  expect(scrolled).toHaveBeenCalledExactlyOnceWith(0, 3000);
+  expect(intoView).toHaveBeenCalledTimes(2);
+  // The same with the mouse, and for the other tabs.
+  y.mockReturnValue(500);
+  await user.click(screen.getByRole("tab", { name: "Commits" }));
+  expect(intoView).toHaveBeenCalledTimes(3);
+  await user.click(screen.getByRole("tab", { name: /Changes/ }));
+  expect(scrolled).toHaveBeenLastCalledWith(0, 500);
+});
+
 test("MRView lists commits and comment threads", async () => {
   render(<MRView mr={mr} headSha="head123" />);
   const user = userEvent.setup();
@@ -196,4 +225,54 @@ test("MRView starts on the first part shown, and d never opens a hidden one", as
   await userEvent.setup().keyboard("d");
   expect(screen.queryByText(/retries were lost/)).toBeNull();
   expect(screen.getByRole("tab", { name: /Changes/ }).getAttribute("aria-selected")).toBe("true");
+});
+
+test("MRView keys work right after marking a file viewed", async () => {
+  render(<MRView mr={mr} headSha="head123" />);
+  const user = userEvent.setup();
+  const file = await changes(user);
+  await user.click(within(file).getByRole("checkbox", { name: "Viewed" }));
+  vi.mocked(Element.prototype.scrollIntoView).mockClear();
+  await user.keyboard("n");
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+  await user.keyboard("d");
+  expect(screen.getByRole("tab", { name: "Description" }).getAttribute("aria-selected")).toBe("true");
+});
+
+test("MRView's file list tells files with the same name apart, and says when none match", async () => {
+  vi.mocked(getMRDiffs).mockResolvedValue(
+    ["cmd/pr/main_test.go", "cmd/issue/main_test.go", "go.mod"].map((p) => ({ old_path: p, new_path: p, diff: "@@ -1 +1 @@\n-a\n+b\n" })),
+  );
+  render(<MRView mr={mr} headSha="head123" />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("tab", { name: /Changes/ }));
+  const list = within(await screen.findByRole("navigation", { name: "Files" }));
+  expect(list.getAllByRole("button").map((b) => b.textContent)).toEqual(["pr/main_test.go", "issue/main_test.go", "go.mod"]);
+  await user.type(list.getByLabelText("Filter files"), "issue");
+  // Narrowing the list doesn't rename what's left in it.
+  expect(list.getAllByRole("button").map((b) => b.textContent)).toEqual(["issue/main_test.go"]);
+  await user.type(list.getByLabelText("Filter files"), "zzz");
+  expect(list.queryAllByRole("button")).toEqual([]);
+  expect(list.getByText("No file matches.")).toBeTruthy();
+});
+
+test("MRView doesn't offer the rest of a new file: its change is all of it", async () => {
+  vi.mocked(getMRDiffs).mockResolvedValue([
+    { old_path: "new.go", new_path: "new.go", new_file: true, diff: "@@ -0,0 +1,2 @@\n+package new\n+\n" },
+    { old_path: "old.go", new_path: "old.go", diff: "@@ -1 +1 @@\n-a\n+b\n" },
+  ]);
+  render(<MRView mr={mr} headSha="head123" />);
+  await userEvent.setup().click(screen.getByRole("tab", { name: /Changes/ }));
+  const rest = { name: "Show the rest of the file" };
+  expect(within(await screen.findByRole("region", { name: "old.go" })).getByRole("button", rest)).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "new.go" })).queryByRole("button", rest)).toBeNull();
+});
+
+test("MRView shows code in a commit's title as code", async () => {
+  vi.mocked(getMRCommits).mockResolvedValue([
+    { id: "c1", short_id: "c1", title: "Raise `max`", author_name: "Bo", created_at: "2026-06-01T00:00:00Z", web_url: "w" },
+  ]);
+  render(<MRView mr={mr} headSha="head123" />);
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Commits" }));
+  expect((await screen.findByRole("link", { name: "Raise max" })).querySelector("code")?.textContent).toBe("max");
 });

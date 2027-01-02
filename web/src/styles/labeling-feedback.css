@@ -12,7 +12,7 @@ a.back + h1 {
 }
 
 .keys button,
-.label-bar p > button {
+.bar-actions > button {
   transition:
     transform 90ms ease-out,
     box-shadow 90ms ease-out,
@@ -44,12 +44,12 @@ a.back + h1 {
 }
 
 .keys button.dimmed,
-.label-bar p > button.dimmed {
+.bar-actions > button.dimmed {
   opacity: 0.35;
   filter: saturate(0.4);
 }
 
-.label-bar p > button.chosen-skip {
+.bar-actions > button.chosen-skip {
   outline: 2px solid var(--line-strong);
   outline-offset: 2px;
   transform: translateY(1px);
@@ -107,8 +107,6 @@ a.back + h1 {
 
 /* What was just saved, next to Skip. */
 .saved {
-  color: var(--muted);
-  font-size: 0.92rem;
   animation: saved-in 320ms ease-out;
 }
 
@@ -137,7 +135,7 @@ a.back + h1 {
   }
   .mr,
   .keys button,
-  .label-bar p > button {
+  .bar-actions > button {
     transition: none;
   }
 }

@@ -225,11 +225,6 @@ button.big {
   color: var(--muted);
 }
 
-.small {
-  font-size: 0.9rem;
-  margin-top: 20px;
-}
-
 a.button.big {
   min-height: 46px;
   padding: 10px 22px;
@@ -266,7 +261,7 @@ a.button.big {
   border-top: 1px solid var(--line);
 }
 
-.code {
+pre.code {
   margin: 0;
   padding: 20px 22px;
   border: 1px solid var(--line);
@@ -278,7 +273,7 @@ a.button.big {
   white-space: pre;
 }
 
-.code .c {
+pre.code .c {
   color: var(--muted);
 }
 
