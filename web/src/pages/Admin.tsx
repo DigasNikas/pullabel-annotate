@@ -5,6 +5,7 @@ import { Unauthenticated } from "../api";
 import { command } from "../base";
 import { ForgeLogo } from "../components/ForgeLogo";
 import { useLoad } from "../hooks";
+import { EditForge, NewForge } from "./AdminForge";
 
 // Loads is what the pages here load their data through. When there's no
 // session, the page makes way for how to get one.
@@ -91,6 +92,8 @@ export default function Admin() {
             )}
             <Routes>
               <Route index element={<ForgeList loads={loads} />} />
+              <Route path="new" element={<NewForge loads={loads} />} />
+              <Route path="edit/:slug" element={<EditForge loads={loads} />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />
             </Routes>
           </>

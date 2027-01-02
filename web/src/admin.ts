@@ -27,7 +27,14 @@ export type Check = { name: string; status: "ok" | "warn" | "fail" | "skip"; det
 
 // How to make the app people sign in with, on their forge: where, and what to
 // enter there.
-export type AppSpec = { no_app?: boolean; app?: string; page?: string; fields?: { name: string; value: string }[]; note?: string };
+export type AppSpec = {
+  kind: Kind;
+  no_app?: boolean;
+  app?: string;
+  page?: string;
+  fields?: { name: string; value: string }[];
+  note?: string;
+};
 
 const at = (slug: string) => `/api/admin/forges/${encodeURIComponent(slug)}`;
 
@@ -61,7 +68,7 @@ export function slugFrom(name: string): string {
 }
 
 // labels are what the form calls a forge's settings.
-function labels(kind: Kind): Record<string, string> {
+export function labels(kind: Kind) {
   return {
     kind: "Type",
     url: "Forge address",
@@ -77,7 +84,7 @@ function labels(kind: Kind): Record<string, string> {
 // inWords puts the form's labels in a message from the server, which names
 // settings by the command's options, and the address as slug at the start.
 export function inWords(message: string, kind: Kind): string {
-  const words = labels(kind);
+  const words: Record<string, string> = labels(kind);
   return message.replace(/(^|\s)--([a-z-]+)|^slug\b/g, (found, space = "", option = "slug") => {
     const label = words[option.replaceAll("-", "_")];
     return label ? `${space}“${label}”` : found;

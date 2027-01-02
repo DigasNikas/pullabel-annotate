@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Dataset, type Member, type Part } from "../api";
 import { base } from "../base";
 import { BackLink } from "../components/BackLink";
+import { ConfirmRemoval } from "../components/ConfirmRemoval";
 import { History } from "../components/History";
 import { KeyList } from "../components/KeyList";
 import { addMRs, MRFinder, type MRSelection } from "../components/MRFinder";
@@ -400,23 +401,11 @@ function DeleteDataset({ dataset }: { dataset: Dataset }) {
   const t = useTerms();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const n = dataset.progress.items;
 
   async function remove() {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.send("DELETE", `/api/datasets/${dataset.id}`, {
-        name: dataset.name,
-      });
-      navigate("/", { replace: true });
-    } catch (e) {
-      setError(String(e));
-      setBusy(false);
-    }
+    await api.send("DELETE", `/api/datasets/${dataset.id}`, { name: dataset.name });
+    navigate("/", { replace: true });
   }
 
   return (
@@ -426,38 +415,17 @@ function DeleteDataset({ dataset }: { dataset: Dataset }) {
           Delete dataset…
         </button>
       ) : (
-        <div className="confirm-delete">
-          <p>
-            This deletes {dataset.name} with its {n} {n === 1 ? t.one : t.short} and every answer raters gave, its labels and its history.
-            It can't be undone.{" "}
-            {dataset.can_export ? (
-              <>
-                <a href={`${base()}/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to keep them.
-              </>
-            ) : (
-              <>Export the labels first if you want to keep them: you can once you've finished labeling it yourself.</>
-            )}
-          </p>
-          <label htmlFor="confirm-name">
-            Type <code>{dataset.name}</code> to confirm
-          </label>
-          <input id="confirm-name" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
-          <div className="row confirm-actions">
-            <button type="button" className="danger solid" disabled={busy || typed !== dataset.name} onClick={remove}>
-              Delete {dataset.name} for good
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                setTyped("");
-              }}
-            >
-              Keep it
-            </button>
-          </div>
-          {error && <p className="error">{error}</p>}
-        </div>
+        <ConfirmRemoval verb="Delete" name={dataset.name} remove={remove} onKeep={() => setOpen(false)}>
+          This deletes {dataset.name} with its {n} {n === 1 ? t.one : t.short} and every answer raters gave, its labels and its history. It
+          can't be undone.{" "}
+          {dataset.can_export ? (
+            <>
+              <a href={`${base()}/api/datasets/${dataset.id}/export`}>Export the labels</a> first if you want to keep them.
+            </>
+          ) : (
+            <>Export the labels first if you want to keep them: you can once you've finished labeling it yourself.</>
+          )}
+        </ConfirmRemoval>
       )}
     </Section>
   );

@@ -50,3 +50,112 @@
     grid-row: 1;
   }
 }
+
+/* The form for a forge, in the layout of the dataset form. */
+.forge-form .sheet-body input:not([type="checkbox"]),
+.forge-form .sheet-body select {
+  width: min(100%, 420px);
+}
+
+/* What goes in front of the address is part of it. */
+.forge-form .typed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.forge-form .typed > .muted {
+  overflow-wrap: anywhere;
+}
+
+.forge-form .typed > .muted + input {
+  width: min(100%, 240px);
+}
+
+.forge-form .hint {
+  max-width: 62ch;
+  margin: 6px 0 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+/* What a change costs stands out from what goes where. */
+.forge-form .hint strong {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.forge-form .hint:empty {
+  display: none;
+}
+
+.forge-form .option {
+  margin-top: 20px;
+}
+
+/* Settings that can't change, and what to enter on the forge. */
+.forge-form .facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 20px;
+  margin: 0;
+}
+
+.forge-form .facts dt {
+  color: var(--muted);
+}
+
+.forge-form .facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.forge-form .facts button {
+  min-height: 26px;
+  margin-left: 6px;
+  padding: 1px 8px;
+  font-size: 0.86rem;
+}
+
+/* What the buttons in the bar answer, above them. */
+.forge-form > .form-actions {
+  display: block;
+}
+
+.forge-form .answer p {
+  margin: 0 0 12px;
+}
+
+/* What a connection test found. */
+.forge-form .checks {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.forge-form .checks li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 2px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.forge-form .checks .fail strong {
+  color: var(--error);
+}
+
+@media (max-width: 560px) {
+  .forge-form .facts,
+  .forge-form .checks li {
+    grid-template-columns: 1fr;
+  }
+  .forge-form .facts {
+    gap: 0;
+  }
+  .forge-form .facts dd {
+    margin-bottom: 8px;
+  }
+}
