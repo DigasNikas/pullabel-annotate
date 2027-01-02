@@ -24,7 +24,7 @@ A **forge** in Pullabel is a *connection* to a forge: a name, an address, a sign
 
 - Upgrading databases, settings or links from 0.6 and earlier.
 - Datasets that mix forges, or linking one person's accounts across forges. Someone with a GitLab and a GitHub account is two users.
-- More than one server admin account.
+- Accounts for server admins. Whoever can run Pullabel's commands is one.
 - Anything about customers, plans or billing. The test for every addition: would it make sense to someone running Pullabel for their own team?
 
 ## Approaches
@@ -37,7 +37,7 @@ A **forge** in Pullabel is a *connection* to a forge: a name, an address, a sign
 
 - "Forge" is the only concept: no workspaces, tenants or customers in this repository.
 - Forges are set up as data sources are in Grafana: by an admin, in the web app. People only sign in.
-- The server admin is a login of its own, set in the configuration at install, so the first forge needs no other forge to sign in with.
+- The server admin signs in with a link that a command prints. The first forge needs no other one to sign in with, and there's no password to make, store or lose.
 - Everything about forges lives in the database. The configuration has no forge settings, and `init` doesn't ask about forges.
 - Most of what the admin page does, a command does too.
 - Other programs use Pullabel as a pinned Go dependency, not a fork.
@@ -54,58 +54,75 @@ A forge has a `slug`, `name`, `kind`, `url`, `client_id`, `token_login`, `allowe
 | List | Forges | `forge list` |
 | Add | + Add forge | `forge add <slug> --name … --kind … --url … --client-id … --allowed-groups …` |
 | Change | Edit | `forge edit <slug> …` |
-| Remove | Remove, then type the slug | `forge remove <slug>`, then type the slug, or `--yes` |
+| Remove | Edit, Remove forge, then type the slug | `forge remove <slug>`, then type the slug, or `--yes` |
 | Test | Test connection | `forge test <slug>` |
 | How to make its sign-in app | On the form | `forge app --kind …` |
-| End sessions | Sign everyone out | `sign-out --forge <slug> <username>…` or `--all` |
+| End sessions | Edit, Sign everyone out | `sign-out --forge <slug> <username>…` or `--all` |
 
-Both, and the Go package, call the same functions, so rules and messages are the same everywhere. Every command takes `--json`. The command works on the database directly and needs no password: whoever can run it already has the configuration.
+Both, and the Go package, call the same functions, so rules and messages are the same everywhere. Every command takes `--json`. The command works on the database directly and needs no sign-in: whoever can run it already has the configuration.
 
 - **Who can sign in** has to be filled in. Anyone with an account on the forge is a choice to make (`*`), not the default.
 - The kind and address can't change later: the datasets belong to that forge.
 - The slug can change, but it's the forge's address: old links stop working and everyone on it signs in again. Both ways say so first.
 - Removing a forge deletes its datasets, answers and sessions. Both ways say how many first.
 - Testing says whether the forge answers and knows the app, never what it answered.
-- Running servers pick up changes within 10 seconds.
+- Saving on the page sends only what was changed there, so it doesn't undo what a command changed meanwhile.
+- Running servers pick up changes within 10 seconds. The one that a change was made on has it at once, so where there's one server, a new forge's address works right away.
 
 ```
-Forges                                      [+ Add forge]
-  GitLab (internal)   gitlab.acme.internal   Edit  Remove
-  GitLab (partners)   gitlab.com             Edit  Remove
+Forges                                                   [+ Add forge]
+  GitLab (internal)   gitlab.acme.internal   /internal          Edit
+  GitLab (partners)   gitlab.com             /gitlab-partners   Edit
 
 Add forge
-  Type            [GitLab]
-  Name            [GitLab (partners)]        address: /partners
-  Forge address   [https://gitlab.com]
-  Callback URL    https://pullabel.acme.com/callback  [Copy]
-  Application ID  [                ]
-  Who can sign in [acme/partners   ]
-  Admins          [id:1234         ]
-  [Test connection]   [Save]
+  Type             [GitLab]
+  Forge address    [https://gitlab.com]
+  Name             [GitLab (partners)]
+  Address          https://pullabel.acme.com/ [gitlab-partners]
+  Sign-in app      Create an OAuth application at gitlab.com/-/user_settings/applications with:
+                     Redirect URI   https://pullabel.acme.com/callback   [Copy]
+                     Confidential   unchecked
+                     Scopes         read_api
+  Application ID   [                ]
+  [ ] Let people sign in with a read-only personal access token
+  Who can sign in  [acme/partners   ]
+  Admins           [id:1234         ]
+  [Add forge]   [Test connection]   [Cancel]
 ```
 
 ### The server admin
 
-The server admin signs in at `/admin` with `ADMIN_PASSWORD`. `init` generates a long random one, writes it to `.env` and prints it once. There is no default password: the server refuses to start without one, or with one shorter than 16 characters, and says to run `init`.
+There's no account and no password. `pullabel-annotate admin`, run where the server runs, prints a link:
 
-- The configuration is the only place it's kept. To change it, or if it's lost, edit the setting and restart; that also ends admin sessions.
-- Comparison takes constant time, failed attempts are logged and slowed down, and the password is never logged.
-- The admin session has its own cookie (`pullabel_admin`, `SameSite=Strict`), kept as a hash in the database, for 8 hours.
+```
+Open this in your browser. It works once, within 10 minutes, and signs you in for 8 hours:
+
+  https://pullabel.acme.com/admin#8c1f0a52e6d94b7f3a60c2de915b4477
+```
+
+Whoever can run that command can already run `forge add`, so the link gives them nothing new. Every sign-in takes access to the server, which is fine for a page people open to add or change a forge.
+
+- On your own machine, a server with no forge prints a link when it starts, so trying Pullabel is one command and one click. A server for a team logs the command instead, because more people may read its log than may add forges.
+- The token is 16 random bytes. The database keeps its hash and when it expires, and opening the link turns that row into the session, in one statement. A link can't be used twice, and a copy of the database opens nothing.
+- It comes after the `#`, which browsers don't send: it's in no access log, proxy log or `Referer`. The page takes it out of the address bar before using it.
+- The session has a cookie of its own, `pullabel_admin`, `SameSite=Strict` and sent only to `/api/admin`.
+- Sign out ends it. `sign-out --all` ends every admin session and unopened link, besides everyone's sessions on the forges.
+- Without a session, `/admin` says how to get a link, with the command the way this server is run.
 - The server admin manages forges and nothing else: they see no datasets or answers. A forge's own admins see and manage its datasets, and can't open `/admin`.
 
 Only this session reaches the admin API. The server connects to a forge's address at sign-in, so whoever can set one can make the server call it.
 
 ### Configuration
 
-Only the server's own settings are left: `ADMIN_PASSWORD`, `PUBLIC_URL`, `DATABASE_URL`, `PULLABEL_DATA`, `LISTEN_ADDR`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `SESSION_TTL`, `LOG_FORMAT`, `MENU_LINKS`. The SQLite file is `pullabel.db`.
+Only the server's own settings are left: `PUBLIC_URL`, `DATABASE_URL`, `PULLABEL_DATA`, `LISTEN_ADDR`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `SESSION_TTL`, `LOG_FORMAT`, `MENU_LINKS`. The SQLite file is `pullabel.db`.
 
-`init` asks for the public address and, with `--compose`, about Caddy. It ends with the address of `/admin` and the password. `check` reports on the settings, the database and every forge.
+`init` asks for the public address and, with `--compose`, about Caddy. It ends with how to start Pullabel and get a link to the admin page. `check` reports on the settings, the database and every forge.
 
 ## Addresses
 
 | Address | What it is |
 | --- | --- |
-| `/` | Choose a forge. With one, goes straight to it. With none, says so and links to `/admin` |
+| `/` | Choose a forge. With one, goes straight to it. With none, goes to `/admin` |
 | `/<slug>/…` | That forge's app |
 | `/<slug>/api/…` | That forge's API |
 | `/admin`, `/api/admin/…` | The server admin |
@@ -164,7 +181,7 @@ f, err := app.AddForge(ctx, annotate.Forge{Slug: "acme", Kind: "gitlab", …})
 user, forge, ok := app.User(r) // who is signed in on this request
 ```
 
-- Also `Forges`, `UpdateForge`, `RemoveForge`, `TestForge` and `Close`. Everything else stays in `internal/`.
+- Also `Forges`, `UpdateForge`, `RemoveForge`, `TestForge`, `AdminLink` and `Close`. Everything else stays in `internal/`.
 - The admin page and the forge list at `/` are options, off unless asked for. The standalone program turns both on. With them off, the host adds forges through the package and decides which addresses are allowed.
 - It never reads the environment, and logs through a logger it's given.
 - Until 1.0 the package may change between minor versions, with a line in the release notes.
@@ -183,7 +200,7 @@ Left over from earlier versions, with nobody to serve: the `/datasets/:id/add` r
 
 - **Isolation:** two forges with the same user IDs, project IDs and MR numbers. Every dataset endpoint, called from one with the other's dataset ID, answers 404. A new dataset route without this test fails the suite.
 - **Row-level security:** on Postgres, as an ordinary role, a query without a filter returns only the current forge's rows, and nothing at all with no forge set.
-- **Admin:** every admin route answers 401 to no session and to a forge admin's session, and 404 when the admin page is off. The admin session reads no datasets. Changing the password ends it.
+- **Admin:** every admin route answers 401 to no session and to a forge admin's session, and 404 when the admin page is off. The admin session reads no datasets. A link works once, and not after 10 minutes.
 - **Parity:** the page and the command accept and refuse the same forges, from one shared table of cases.
 - **Sign-in:** the callback returns to the forge it started from, and tokens stay with their forge.
 - **By hand:** a new install from `init` on, then two GitLab connections and one GitHub.
@@ -193,7 +210,7 @@ Left over from earlier versions, with nobody to serve: the `/datasets/:id/add` r
 Each step leaves `main` working. 0.7.0 has the first one; the others follow in later releases.
 
 1. The new schema, the scoped store, row-level security, slugs and sign-in per forge, and the `forge` commands. Forge settings leave the configuration and `init`. `/` lists the forges. Forges are managed by command only.
-2. `ADMIN_PASSWORD` (also in `init`) and `/admin`.
+2. `/admin`, and the `admin` command that prints a link to it.
 3. The `annotate` package, the web app in releases, menu links.
 
 Docs, the Helm chart and the dev setup change with each step.
