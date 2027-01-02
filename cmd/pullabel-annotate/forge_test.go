@@ -3,11 +3,14 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
@@ -224,6 +227,45 @@ func TestForgeArguments(t *testing.T) {
 	}
 	t.Setenv("SESSION_TTL", "soon")
 	fails(t, "SESSION_TTL", "forge", "list")
+}
+
+// The command and the admin page add the same forges, and refuse the same ones
+// in the same words. TestPageAddsWhatTheCommandDoes has the other half.
+func TestCommandAddsWhatThePageDoes(t *testing.T) {
+	file, err := os.ReadFile("../../internal/manage/testdata/forges.json")
+	must(t, err)
+	var cases []struct {
+		What, Refused string
+		Forge         forge.Conn
+		Stored        *forge.Conn // if it isn't as it was given
+	}
+	must(t, json.Unmarshal(file, &cases))
+	for _, tc := range cases {
+		t.Run(tc.What, func(t *testing.T) {
+			st := openDB(t, settings(t))
+			does(t, "forge", "add", "taken", "--name=Taken", "--kind=github", "--token-login", "--allowed-groups=*")
+			f := tc.Forge
+			_, _, err := pullabel("", "forge", "add", f.Slug, "--name="+f.Name, "--kind="+f.Kind, "--url="+f.URL, "--client-id="+f.ClientID,
+				fmt.Sprintf("--token-login=%v", f.TokenLogin), "--allowed-groups="+strings.Join(f.AllowedGroups, ","), "--admins="+strings.Join(f.Admins, ","))
+			forges, listErr := st.Forges(ctx)
+			must(t, listErr)
+			if tc.Refused != "" {
+				if err == nil || err.Error() != tc.Refused || len(forges) != 1 {
+					t.Errorf("err = %v, want %s; stored %+v", err, tc.Refused, forges)
+				}
+				return
+			}
+			want := tc.Stored
+			if want == nil {
+				want = &tc.Forge
+			}
+			got, findErr := st.ForgeBySlug(ctx, want.Slug)
+			got.ID = ""
+			if err != nil || findErr != nil || !reflect.DeepEqual(got, *want) {
+				t.Errorf("err = %v, %v; stored %+v, want %+v", err, findErr, got, *want)
+			}
+		})
+	}
 }
 
 // Looking at the forges doesn't make a database, nor a directory for one.

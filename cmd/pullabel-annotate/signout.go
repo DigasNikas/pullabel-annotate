@@ -66,13 +66,7 @@ func runSignOut(ctx context.Context, getenv func(string) string, args []string) 
 			who = "everyone"
 		}
 		for _, c := range forges {
-			f := st.Forge(c.ID)
-			n, err := int64(0), error(nil)
-			if user == "" {
-				n, err = f.DeleteAllSessions(ctx)
-			} else {
-				n, err = f.DeleteUserSessions(ctx, user)
-			}
+			n, err := m.SignOut(ctx, c.Slug, user)
 			if err != nil {
 				return answer{}, err
 			}

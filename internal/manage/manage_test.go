@@ -2,6 +2,7 @@ package manage
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -156,7 +157,7 @@ func TestEditRefuses(t *testing.T) {
 		"a forge that isn't there": {"nobody", Changes{Name: ptr("x")}, `"nobody"`},
 		"a slug in use":            {"acme", Changes{Slug: ptr("taken")}, `"taken"`},
 		"a bad slug":               {"acme", Changes{Slug: ptr("Not a slug")}, "slug must be"},
-		"no way to sign in":        {"acme", Changes{ClientID: ptr(""), TokenLogin: ptr(false)}, "--client-id is required"},
+		"no way to sign in":        {"acme", Changes{ClientID: ptr(""), TokenLogin: ptr(false)}, "--client-id or --token-login is required"},
 		"nobody allowed":           {"acme", Changes{AllowedGroups: ptr([]string{""})}, "--allowed-groups is required"},
 	} {
 		_, err := m.Edit(ctx, tc.slug, tc.change)
@@ -195,4 +196,51 @@ func TestRemove(t *testing.T) {
 	refused(t, "removing it again", m.Remove(ctx, "acme"), `"acme"`)
 	_, err = m.Counts(ctx, "acme")
 	refused(t, "counting what's gone", err, `"acme"`)
+}
+
+// whyNot is what a call that returns something else too says is wrong.
+func whyNot[T any](_ T, err error) error { return err }
+
+// What's wrong with what someone asked for is theirs to read. What's wrong with
+// Pullabel isn't, so the two can be told apart.
+func TestRefused(t *testing.T) {
+	st := openStore(t)
+	m := New(st, "https://pullabel.example.com")
+	add(t, m, acme())
+	bad := acme()
+	bad.Slug, bad.Name = "other", ""
+	for what, err := range map[string]error{
+		"adding a bad one":        whyNot(m.Add(ctx, bad)),
+		"adding one there is":     whyNot(m.Add(ctx, acme())),
+		"changing to a bad one":   whyNot(m.Edit(ctx, "acme", Changes{Name: ptr("")})),
+		"previewing a bad one":    whyNot(m.Preview(ctx, "acme", Changes{Name: ptr("")})),
+		"testing a bad kind":      whyNot(m.TestConn(ctx, forge.Conn{Kind: "bitbucket", URL: "https://bitbucket.org"})),
+		"testing a bad address":   whyNot(m.TestConn(ctx, forge.Conn{Kind: "gitlab", URL: "gitlab.acme.com"})),
+		"an app on a bad kind":    whyNot(AppFor("bitbucket", "", "https://pullabel.example.com")),
+		"an app at a bad address": whyNot(AppFor("gitlab", "gitlab.acme.com", "https://pullabel.example.com")),
+	} {
+		if r := (Refused{}); !errors.As(err, &r) || r.Why != err.Error() || errors.Is(err, store.ErrNotFound) {
+			t.Errorf("%s: %T %v, want it refused", what, err, err)
+		}
+	}
+	for what, err := range map[string]error{
+		"finding":     whyNot(m.Find(ctx, "nobody")),
+		"changing":    whyNot(m.Edit(ctx, "nobody", Changes{})),
+		"counting":    whyNot(m.Counts(ctx, "nobody")),
+		"removing":    m.Remove(ctx, "nobody"),
+		"testing":     whyNot(m.Test(ctx, "nobody")),
+		"signing out": whyNot(m.SignOut(ctx, "nobody", "")),
+	} {
+		if r := (Refused{}); !errors.As(err, &r) || r.Why != `there's no forge "nobody"` || !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("%s what isn't there: %T %v", what, err, err)
+		}
+	}
+	st.Close()
+	for what, err := range map[string]error{
+		"adding": whyNot(m.Add(ctx, acme())), "changing": whyNot(m.Edit(ctx, "acme", Changes{})), "removing": m.Remove(ctx, "acme"),
+	} {
+		if r := (Refused{}); err == nil || errors.As(err, &r) {
+			t.Errorf("%s without a database: %T %v, want another error", what, err, err)
+		}
+	}
 }

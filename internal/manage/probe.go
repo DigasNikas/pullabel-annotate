@@ -24,12 +24,22 @@ type Result struct {
 	Detail string `json:"detail"`
 }
 
-// Test asks the forge whether it answers and knows the app people sign in with.
-// Nobody is signed in. What the forge answered is never in the results: its
-// address can be anything this machine reaches.
+// Test tests the connection with this slug.
 func (m *Manager) Test(ctx context.Context, slug string) ([]Result, error) {
 	c, err := m.Find(ctx, slug)
 	if err != nil {
+		return nil, err
+	}
+	return m.TestConn(ctx, c)
+}
+
+// TestConn asks a forge whether it answers and knows the app people sign in
+// with. The connection's kind, address and client ID are enough: it needn't be
+// stored. Nobody is signed in. What the forge answered is never in the results:
+// its address can be anything this machine reaches.
+func (m *Manager) TestConn(ctx context.Context, c forge.Conn) ([]Result, error) {
+	c = c.Normalize()
+	if err := askable(c); err != nil {
 		return nil, err
 	}
 	client := &http.Client{
@@ -42,6 +52,19 @@ func (m *Manager) Test(ctx context.Context, slug string) ([]Result, error) {
 		return []Result{answers, {"app", "skip", "the forge has to answer first"}}, nil
 	}
 	return []Result{answers, m.testApp(ctx, client, c)}, nil
+}
+
+// askable says whether there can be a forge to ask at this address: one of a
+// kind Pullabel knows.
+func askable(c forge.Conn) error {
+	err := forge.CheckKind(c.Kind)
+	if err == nil {
+		err = forge.CheckURL(c.URL)
+	}
+	if err != nil {
+		return Refused{Why: err.Error()}
+	}
+	return nil
 }
 
 // testForge asks who's signed in, as every sign-in does, but without a token.

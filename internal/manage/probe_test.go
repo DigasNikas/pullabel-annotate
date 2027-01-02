@@ -96,6 +96,28 @@ func TestProbeOAuthForges(t *testing.T) {
 	}
 }
 
+// A connection can be tested before it's stored, as someone typed it.
+func TestTestConn(t *testing.T) {
+	m := newManager(t)
+	for kind, paths := range map[string][2]string{
+		"gitlab": {"/api/v4", "/oauth/token"},
+		"gitea":  {"/api/v1", "/login/oauth/access_token"},
+	} {
+		for _, tc := range []struct{ answer, app string }{
+			{`{"error":"invalid_grant"}`, "ok"}, {`{"error":"invalid_client"}`, "fail"}, {"<html>", "skip"},
+		} {
+			srv := httptest.NewServer(oauthForge(t, paths[0], paths[1], 400, tc.answer))
+			got, err := m.TestConn(ctx, forge.Conn{Kind: strings.ToUpper(kind), URL: srv.URL + "/", ClientID: " app-1"})
+			srv.Close()
+			must(t, err)
+			want(t, got, "ok", srv.URL+paths[0]+" answers", tc.app, "app-1")
+		}
+	}
+	if stored := list(t, m); len(stored) != 0 {
+		t.Errorf("testing stored %+v", stored)
+	}
+}
+
 // Forgejo has no app to ask about.
 func TestProbeWithoutAnApp(t *testing.T) {
 	want(t, probe(t, "forgejo", func(w http.ResponseWriter, r *http.Request) {

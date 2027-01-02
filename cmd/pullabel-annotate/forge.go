@@ -62,17 +62,8 @@ func runForge(ctx context.Context, getenv func(string) string, args []string, in
 		return answer{}, err
 	}
 	if name == "app" {
-		kind, url := strings.ToLower(opts["kind"]), opts["url"]
-		if err := forge.CheckKind(kind); err != nil {
-			return answer{}, err
-		}
-		if url != "" {
-			if err := forge.CheckURL(url); err != nil {
-				return answer{}, err
-			}
-		}
-		app := manage.AppFor(kind, url, cfg.PublicURL)
-		return answer{text: app.String(), data: app}, nil
+		app, err := manage.AppFor(opts["kind"], opts["url"], cfg.PublicURL)
+		return answer{text: app.String(), data: app}, err
 	}
 
 	open := openStore
@@ -84,7 +75,7 @@ func runForge(ctx context.Context, getenv func(string) string, args []string, in
 		return answer{}, fmt.Errorf("database: %w", err)
 	}
 	defer st.Close()
-	c := forgeCommand{manage.New(st, cfg.PublicURL), cfg.PublicURL, opts, in, ask}
+	c := forgeCommand{manage.New(st, cfg.PublicURL), opts, in, ask}
 	switch name {
 	case "list":
 		return c.list(ctx)
@@ -101,11 +92,10 @@ func runForge(ctx context.Context, getenv func(string) string, args []string, in
 
 // forgeCommand is what the commands that use the database work with.
 type forgeCommand struct {
-	m         *manage.Manager
-	publicURL string
-	opts      map[string]string
-	in        io.Reader
-	ask       io.Writer
+	m    *manage.Manager
+	opts map[string]string
+	in   io.Reader
+	ask  io.Writer
 }
 
 func (c forgeCommand) list(ctx context.Context) (answer, error) {
@@ -113,9 +103,9 @@ func (c forgeCommand) list(ctx context.Context) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	all, texts := []forgeData{}, []string{}
+	all, texts := []manage.Forge{}, []string{}
 	for _, f := range forges {
-		all, texts = append(all, c.data(f)), append(texts, c.text(f))
+		all, texts = append(all, c.m.Describe(f)), append(texts, c.text(f))
 	}
 	if len(forges) == 0 {
 		texts = []string{"No forges yet. Add one with: " + commandName() + " forge add\n"}
@@ -132,7 +122,7 @@ func (c forgeCommand) add(ctx context.Context, slug string) (answer, error) {
 		return answer{}, err
 	}
 	return answer{text: fmt.Sprintf("Added. A running server has it within 10 seconds. To see whether it works: %s forge test %s\n\n%s",
-		commandName(), f.Slug, c.text(f)), data: c.data(f)}, nil
+		commandName(), f.Slug, c.text(f)), data: c.m.Describe(f)}, nil
 }
 
 func (c forgeCommand) edit(ctx context.Context, slug string) (answer, error) {
@@ -182,7 +172,7 @@ func (c forgeCommand) edit(ctx context.Context, slug string) (answer, error) {
 	if !moves && (ch.AllowedGroups != nil || ch.Admins != nil) {
 		text += fmt.Sprintf("People who are signed in keep the access they have until they sign in again. To make them: %s sign-out --forge %s --all\n", commandName(), f.Slug)
 	}
-	return answer{text: text + "\n" + c.text(f), data: c.data(f)}, nil
+	return answer{text: text + "\n" + c.text(f), data: c.m.Describe(f)}, nil
 }
 
 func (c forgeCommand) remove(ctx context.Context, slug string) (answer, error) {
@@ -215,37 +205,13 @@ func (c forgeCommand) confirm(want, question string, args ...any) bool {
 	return strings.TrimSpace(line) == want
 }
 
-// forgeData is a connection as --json shows it. Address is where people open it.
-type forgeData struct {
-	Slug          string   `json:"slug"`
-	Name          string   `json:"name"`
-	Kind          string   `json:"kind"`
-	URL           string   `json:"url"`
-	ClientID      string   `json:"client_id"`
-	TokenLogin    bool     `json:"token_login"`
-	AllowedGroups []string `json:"allowed_groups"`
-	Admins        []string `json:"admins"`
-	Address       string   `json:"address"`
-}
-
-func (c forgeCommand) address(f forge.Conn) string { return c.publicURL + "/" + f.Slug + "/" }
-
-func (c forgeCommand) data(f forge.Conn) forgeData {
-	return forgeData{
-		Slug: f.Slug, Name: f.Name, Kind: f.Kind, URL: f.URL, ClientID: f.ClientID, TokenLogin: f.TokenLogin,
-		// An empty list is [] rather than null.
-		AllowedGroups: append([]string{}, f.AllowedGroups...), Admins: append([]string{}, f.Admins...),
-		Address: c.address(f),
-	}
-}
-
 // text is a connection in words, with each setting under the option for it.
 func (c forgeCommand) text(f forge.Conn) string {
 	var b strings.Builder
 	b.WriteString(f.Slug + "\n")
 	for _, line := range [][2]string{
 		{"name", f.Name}, {"kind", f.Kind}, {"url", f.URL}, {"client-id", f.ClientID}, {"token-login", fmt.Sprint(f.TokenLogin)},
-		{"allowed-groups", strings.Join(f.AllowedGroups, ", ")}, {"admins", strings.Join(f.Admins, ", ")}, {"address", c.address(f)},
+		{"allowed-groups", strings.Join(f.AllowedGroups, ", ")}, {"admins", strings.Join(f.Admins, ", ")}, {"address", c.m.Describe(f).Address},
 	} {
 		if line[1] == "" {
 			line[1] = "(none)"

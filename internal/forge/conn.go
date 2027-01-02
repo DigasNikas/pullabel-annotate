@@ -14,22 +14,22 @@ import (
 // sign in, and who the admins are. Two can point at the same address and share
 // nothing. It holds no secrets: no forge needs one.
 type Conn struct {
-	ID string
+	ID string `json:"-"`
 	// Slug is the first part of the forge's address in Pullabel, as in
 	// /acme/datasets.
-	Slug string
-	Name string
+	Slug string `json:"slug"`
+	Name string `json:"name"`
 	// Kind is gitlab, github, gitea or forgejo.
-	Kind string
-	URL  string
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
 	// ClientID is the sign-in app's. Without one, people sign in with
 	// personal access tokens only.
-	ClientID string
+	ClientID string `json:"client_id"`
 	// TokenLogin lets people sign in by pasting a read-only personal access
 	// token instead of using the app.
-	TokenLogin    bool
-	AllowedGroups []string // ["*"]: anyone with an account on the forge
-	Admins        []string // "id:1234" or a username
+	TokenLogin    bool     `json:"token_login"`
+	AllowedGroups []string `json:"allowed_groups"` // ["*"]: anyone with an account on the forge
+	Admins        []string `json:"admins"`         // "id:1234" or a username
 }
 
 var (
@@ -110,7 +110,7 @@ func (c Conn) Validate() error {
 		}
 	}
 	if c.ClientID == "" && !c.TokenLogin {
-		return errors.New("--client-id is required, or --token-login to sign in with personal access tokens")
+		return errors.New("--client-id or --token-login is required: an app to sign in with, or personal access tokens")
 	}
 	if len(c.AllowedGroups) == 0 {
 		return errors.New("--allowed-groups is required: groups on the forge, or * for anyone with an account there")

@@ -1,0 +1,85 @@
+[
+  {
+    "what": "GitLab with its app",
+    "forge": {"slug": "acme", "name": "Acme GitLab", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme/eng", "acme/ops"], "admins": ["id:7", "uma"]}
+  },
+  {
+    "what": "GitHub with tokens, and no address",
+    "forge": {"slug": "github", "name": "GitHub", "kind": "github", "url": "", "client_id": "", "token_login": true, "allowed_groups": ["acme", "acme/platform"], "admins": []},
+    "stored": {"slug": "github", "name": "GitHub", "kind": "github", "url": "https://github.com", "client_id": "", "token_login": true, "allowed_groups": ["acme", "acme/platform"], "admins": []}
+  },
+  {
+    "what": "Forgejo with tokens, for anyone there",
+    "forge": {"slug": "codeberg", "name": "Codeberg", "kind": "forgejo", "url": "https://codeberg.org", "client_id": "", "token_login": true, "allowed_groups": ["*"], "admins": []}
+  },
+  {
+    "what": "spaces, capitals, a slash at the end and empty entries",
+    "forge": {"slug": " acme ", "name": " Acme GitLab ", "kind": " GitLab ", "url": " HTTPS://GitLab.Acme.com/Git/ ", "client_id": " app-1 ", "token_login": true, "allowed_groups": ["acme/eng ", "", " acme/ops"], "admins": [" id:7", ""]},
+    "stored": {"slug": "acme", "name": "Acme GitLab", "kind": "gitlab", "url": "https://gitlab.acme.com/Git", "client_id": "app-1", "token_login": true, "allowed_groups": ["acme/eng", "acme/ops"], "admins": ["id:7"]}
+  },
+  {
+    "what": "no name",
+    "forge": {"slug": "acme", "name": " ", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "--name is required"
+  },
+  {
+    "what": "a slug of one letter",
+    "forge": {"slug": "a", "name": "Acme", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "slug must be 2 to 40 lowercase letters, digits and dashes, starting and ending with a letter or digit, got \"a\""
+  },
+  {
+    "what": "a slug that Pullabel uses itself",
+    "forge": {"slug": "admin", "name": "Acme", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "slug can't be \"admin\": Pullabel uses that address itself"
+  },
+  {
+    "what": "a slug that's taken",
+    "forge": {"slug": "taken", "name": "Acme", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "there's already a forge \"taken\""
+  },
+  {
+    "what": "a kind Pullabel doesn't know",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "bitbucket", "url": "https://bitbucket.org", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "--kind must be gitlab, github, gitea or forgejo, got \"bitbucket\""
+  },
+  {
+    "what": "an address without https://",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "gitlab", "url": "gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "--url must be the forge's http:// or https:// address, such as https://gitlab.example.com"
+  },
+  {
+    "what": "an address with a password in it, which isn't repeated",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "gitlab", "url": "https://uma:hunter2@gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "--url must be the forge's address alone, without a username, password, query or fragment"
+  },
+  {
+    "what": "no app and no tokens",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "--client-id or --token-login is required: an app to sign in with, or personal access tokens"
+  },
+  {
+    "what": "Forgejo with an app",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "forgejo", "url": "https://codeberg.org", "client_id": "app-1", "token_login": true, "allowed_groups": ["acme"], "admins": []},
+    "refused": "--client-id can't be used with Forgejo: its apps' tokens can't be limited to reading"
+  },
+  {
+    "what": "Forgejo without tokens",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "forgejo", "url": "https://codeberg.org", "client_id": "", "token_login": false, "allowed_groups": ["acme"], "admins": []},
+    "refused": "--token-login is required with Forgejo, where people sign in with personal access tokens only"
+  },
+  {
+    "what": "nobody allowed",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": [], "admins": []},
+    "refused": "--allowed-groups is required: groups on the forge, or * for anyone with an account there"
+  },
+  {
+    "what": "anyone, and a group",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["*", "acme"], "admins": []},
+    "refused": "--allowed-groups must be * alone or a list of groups, not both"
+  },
+  {
+    "what": "an admin by an ID that isn't a number",
+    "forge": {"slug": "acme", "name": "Acme", "kind": "gitlab", "url": "https://gitlab.acme.com", "client_id": "app-1", "token_login": false, "allowed_groups": ["acme"], "admins": ["id:abc"]},
+    "refused": "--admins: \"id:abc\" must be id: and a forge user ID, such as id:1234"
+  }
+]
