@@ -67,7 +67,12 @@ func TestRoot(t *testing.T) {
 			t.Errorf("/: policy = %q", got)
 		}
 	}
-	chooser(newRouter(st, tokenIdP{}, builtUI)) // no forges
+	// Without a forge there's one thing to do.
+	for _, path := range []string{"/", "/?choose"} {
+		if res := get(newRouter(st, tokenIdP{}, builtUI), path); res.Code != 302 || res.Header().Get("Location") != "/admin" {
+			t.Errorf("%s with no forge: %d to %q, want /admin", path, res.Code, res.Header().Get("Location"))
+		}
+	}
 
 	addForge(t, st, forge.Conn{Slug: "acme"})
 	if res := get(newRouter(st, tokenIdP{}, builtUI), "/?next=https://evil.example"); res.Code != 302 || res.Header().Get("Location") != "/acme/" {
@@ -82,11 +87,12 @@ func TestRoot(t *testing.T) {
 	h := newRouter(st, tokenIdP{}, builtUI)
 	chooser(h)
 
-	// Every forge's sign-in comes back here. Only the browser knows which one's
-	// it was, so the page names none.
-	res := get(h, "/callback?code=1&state=2")
-	if !isPage(res, "") || res.Header().Get("Content-Security-Policy") != rootPolicy {
-		t.Errorf("/callback: %d %q %s", res.Code, res.Header().Get("Content-Security-Policy"), res.Body)
+	// Every forge's sign-in comes back to /callback. Only the browser knows which
+	// one's it was, so the page names none. The admin page is about all of them.
+	for _, path := range []string{"/callback?code=1&state=2", "/admin", "/admin/", "/admin/new", "/admin/forges/acme"} {
+		if res := get(h, path); !isPage(res, "") || res.Header().Get("Content-Security-Policy") != rootPolicy {
+			t.Errorf("%s: %d %q %s", path, res.Code, res.Header().Get("Content-Security-Policy"), res.Body)
+		}
 	}
 }
 
@@ -140,19 +146,18 @@ func TestPageTemplate(t *testing.T) {
 	}
 }
 
-// Without a forge, the page says how to add one, the way this server is run.
-// Once there is one, how that is concerns nobody who can open the page.
-func TestPageHasTheCommandUntilThereIsAForge(t *testing.T) {
-	st, clock := openStore(t), newClock()
-	h := NewRouter(config.Config{PublicURL: origin}, st, builtUI, RouterOptions{Now: clock.Now, Command: `npx "pullabel" <annotate>`})
-	if res := get(h, "/"); !isPage(res, "") || !strings.Contains(res.Body.String(), `<meta name="pullabel-command" content="npx &#34;pullabel&#34; &lt;annotate&gt;" />`) {
-		t.Errorf("no forge: %d %s", res.Code, res.Body)
-	}
+// The admin page says how to get in, the way this server is run. How that is
+// concerns nobody on the others.
+func TestOnlyTheAdminPageHasTheCommand(t *testing.T) {
+	st := openStore(t)
 	addForge(t, st, forge.Conn{Slug: "acme"})
-	clock.advance(10 * time.Second)
-	for _, path := range []string{"/?choose", "/callback", "/acme/"} {
-		if res := get(h, path); res.Code != 200 || strings.Contains(res.Body.String(), "npx") {
-			t.Errorf("%s: %d %s", path, res.Code, res.Body)
+	h := NewRouter(config.Config{PublicURL: origin}, st, builtUI, RouterOptions{Command: `npx "pullabel" <annotate>`})
+	for path, command := range map[string]string{
+		"/admin": "npx &#34;pullabel&#34; &lt;annotate&gt;", "/admin/new": "npx &#34;pullabel&#34; &lt;annotate&gt;",
+		"/?choose": "pullabel-annotate", "/callback": "pullabel-annotate", "/acme/": "pullabel-annotate",
+	} {
+		if res := get(h, path); res.Code != 200 || !strings.Contains(res.Body.String(), `<meta name="pullabel-command" content="`+command+`" />`) {
+			t.Errorf("%s: %d %s, want the command %s", path, res.Code, res.Body, command)
 		}
 	}
 }
@@ -213,7 +218,7 @@ func TestFiles(t *testing.T) {
 	// it. The page, which says which files those are, they ask for each time.
 	for path, want := range map[string]string{
 		"/assets/app.js": "public, max-age=31536000, immutable", "/assets/missing.js": "", "/favicon.svg": "",
-		"/acme/": "no-cache", "/acme/datasets/x": "no-cache", "/callback": "no-cache", "/?choose": "no-cache",
+		"/acme/": "no-cache", "/acme/datasets/x": "no-cache", "/callback": "no-cache", "/?choose": "no-cache", "/admin": "no-cache",
 	} {
 		if got := get(h, path).Header().Get("Cache-Control"); got != want {
 			t.Errorf("%s: Cache-Control = %q, want %q", path, got, want)
@@ -222,7 +227,7 @@ func TestFiles(t *testing.T) {
 	// Files are at the root only, and folders aren't listed.
 	for _, path := range []string{
 		"/assets/missing.js", "/assets", "/assets/", "/images/", "/acme/assets/app.js", "/acme/favicon.svg",
-		"/nope", "/nope/", "/nope/datasets/x", "/datasets/x", "/api", "/api/", "/api/config", "/api/me", "/admin",
+		"/nope", "/nope/", "/nope/datasets/x", "/datasets/x", "/api", "/api/", "/api/config", "/api/me", "/admin/app.js",
 	} {
 		if res := get(h, path); !notFound(res) {
 			t.Errorf("%s: %d to %q, want 404", path, res.Code, res.Header().Get("Location"))
@@ -239,7 +244,7 @@ func TestFiles(t *testing.T) {
 	if res := get(h, "/acme/api/config"); res.Code != 200 {
 		t.Errorf("/acme/api/config with no web app: %d", res.Code)
 	}
-	for _, path := range []string{"/acme/", "/callback", "/favicon.svg"} {
+	for _, path := range []string{"/acme/", "/callback", "/admin", "/favicon.svg"} {
 		if res := get(h, path); !notFound(res) {
 			t.Errorf("%s with no web app: %d, want 404", path, res.Code)
 		}

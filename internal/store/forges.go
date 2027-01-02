@@ -105,9 +105,9 @@ func (s *Store) DeleteForge(ctx context.Context, id string) error {
 
 // ForgeCounts is what removing a forge would delete.
 type ForgeCounts struct {
-	Datasets int
-	Answers  int // labels and skips
-	Sessions int
+	Datasets int `json:"datasets"`
+	Answers  int `json:"answers"` // labels and skips
+	Sessions int `json:"sessions"`
 }
 
 func (s *Store) ForgeCounts(ctx context.Context, id string) (ForgeCounts, error) {

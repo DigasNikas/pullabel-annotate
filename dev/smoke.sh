@@ -1,7 +1,7 @@
 #!/bin/sh
 # Starts the dev app container on an empty database in the dev Postgres, adds a
-# forge, checks the addresses a deployment depends on, then stops it with
-# SIGTERM and checks that it finished by itself.
+# forge as the admin page does, checks the addresses a deployment depends on, then
+# stops it with SIGTERM and checks that it finished by itself.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -13,7 +13,8 @@ $dc exec -T postgres psql -q -U pullabel -d pullabel \
   -c 'CREATE DATABASE pullabel_smoke OWNER pullabel_dev'
 id=$($dc run -d --service-ports \
   -e DATABASE_URL='postgres://pullabel_dev:pullabel_dev@postgres:5432/pullabel_smoke?sslmode=disable' app)
-trap 'docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
+jar=$(mktemp)
+trap 'rm -f "$jar"; docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
 
 at=http://localhost:8080
 i=0
@@ -29,21 +30,24 @@ check() { # name, expected, actual
 }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 front() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' $at/; }
+admin() { # path, body; prints the status
+  status -b "$jar" -c "$jar" -H 'Content-Type: application/json' -H "Origin: $at" -d "$2" "$at/api/admin$1"
+}
 
 check readyz ok "$(curl -s $at/readyz)"
 check healthz ok "$(curl -s $at/healthz)"
 check "no forge at first" '[]' "$(curl -s $at/api/forges)"
-check "a page at / all the same" "200 " "$(front)"
+check "/ leads to the page to add one" "302 $at/admin" "$(front)"
+check "which there is" 200 "$(status $at/admin)"
 
-docker exec "$id" /tmp/pullabel-annotate forge add acme --name GitLab --kind gitlab \
-  --url https://gitlab.example.com --token-login --allowed-groups '*' >/dev/null
-# The running server has it within 10 seconds.
-i=0
-until [ "$(front)" = "302 $at/acme/" ] || [ "$i" -ge 15 ]; do
-  i=$((i + 1))
-  sleep 1
-done
-check "/ leads to the one forge" "302 $at/acme/" "$(front)"
+link=$(docker exec "$id" /tmp/pullabel-annotate admin --json | sed -n 's/.*"url": "\(.*\)".*/\1/p')
+check "a link to it" "$at/admin" "${link%#*}"
+token="{\"token\":\"${link#*#}\"}"
+check "adding a forge without opening it" 401 "$(admin /forges '{}')"
+check "opening it" 204 "$(admin /session "$token")"
+check "adding a forge" 201 "$(admin /forges '{"slug":"acme","name":"GitLab","kind":"gitlab","url":"https://gitlab.example.com","token_login":true,"allowed_groups":["*"]}')"
+check "/ leads to it at once" "302 $at/acme/" "$(front)"
+check "the link works once" 401 "$(admin /session "$token")"
 check config '{"slug":"acme","name":"GitLab","forge":"gitlab","forge_url":"https://gitlab.example.com","api_url":"https://gitlab.example.com/api/v4","client_id":"","token_login":true}' \
   "$(curl -s $at/acme/api/config | sed 's/"id":"[^"]*",//')"
 check "me without session" 401 "$(status $at/acme/api/me)"

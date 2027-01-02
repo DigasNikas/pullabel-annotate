@@ -38,7 +38,7 @@ type RouterOptions struct {
 	// Now tells the time. nil: time.Now.
 	Now func() time.Time
 	// Command is how whoever runs this server starts its commands, for the
-	// page that says how to add a forge. Empty: pullabel-annotate.
+	// admin page, which says how to get in. Empty: pullabel-annotate.
 	Command string
 }
 
@@ -46,15 +46,15 @@ type RouterOptions struct {
 // those at the root itself.
 type router struct {
 	http.Handler
-	cfg       config.Config
-	st        *store.Store
-	ui        fs.FS // nil: not built
-	opts      RouterOptions
-	rootPage  http.Handler // the web app, for no forge in particular
-	setupPage http.Handler // the same, while there's no forge at all
+	cfg      config.Config
+	st       *store.Store
+	ui       fs.FS // nil: not built
+	opts     RouterOptions
+	rootPage http.Handler // the web app, for no forge in particular
 
-	read   func(context.Context) ([]forge.Conn, error) // st.Forges
-	forges atomic.Pointer[forgeList]
+	read    func(context.Context) ([]forge.Conn, error) // st.Forges
+	forges  atomic.Pointer[forgeList]
+	changes atomic.Int64 // how often the admin page changed them, on this server
 
 	mu sync.Mutex
 	// rereading is there while the forges are being read, and closes when
@@ -66,6 +66,7 @@ type router struct {
 // replaced, never changed, so a request can go on with the one it has.
 type forgeList struct {
 	at       time.Time    // when reading them began
+	changes  int64        // router.changes at that time
 	conns    []forge.Conn // by name
 	handlers map[string]forgeHandler
 }
@@ -79,7 +80,8 @@ type forgeHandler struct {
 // NewRouter returns the HTTP handler for the whole server. Each forge in st
 // has its address under its slug, /acme/…, and shares nothing with the others.
 // At the root are the files of the web app, ui (nil if it isn't built), the
-// list of forges, the page sign-ins come back to, and the health checks.
+// list of forges, the admin page and its API, the page sign-ins come back to, and
+// the health checks.
 func NewRouter(cfg config.Config, st *store.Store, ui fs.FS, opts RouterOptions) http.Handler {
 	if opts.Identity == nil {
 		opts.Identity = forge.Conn.Identity
@@ -87,7 +89,7 @@ func NewRouter(cfg config.Config, st *store.Store, ui fs.FS, opts RouterOptions)
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	rt := &router{cfg: cfg, st: st, ui: ui, opts: opts, rootPage: page(ui, "", ""), setupPage: page(ui, "", opts.Command), read: st.Forges}
+	rt := &router{cfg: cfg, st: st, ui: ui, opts: opts, rootPage: page(ui, "", ""), read: st.Forges}
 	rt.forges.Store(&forgeList{})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
@@ -95,6 +97,12 @@ func NewRouter(cfg config.Config, st *store.Store, ui fs.FS, opts RouterOptions)
 	mux.HandleFunc("GET /{$}", rt.withForges(rt.choose))
 	mux.Handle("GET /callback", rt.rootPage)
 	mux.HandleFunc("GET /api/forges", rt.withForges(rt.listForges))
+	adminPage := page(ui, "", opts.Command)
+	mux.Handle("GET /admin", adminPage)
+	mux.Handle("GET /admin/", adminPage)
+	admin := newAdminAPI(cfg, st, opts.Now, func() { rt.changes.Add(1) }).handler(cfg)
+	mux.Handle("/api/admin", admin)
+	mux.Handle("/api/admin/", admin)
 	mux.HandleFunc("/", rt.withForges(rt.forgeOrFile))
 	rt.Handler = securityHeaders(forge.Conn{}, cleanPathsOnly(mux))
 	return rt
@@ -123,17 +131,16 @@ func (rt *router) readyz(w http.ResponseWriter, r *http.Request) {
 }
 
 // choose is the front page: the one forge there is, or the page to choose one,
-// which /?choose always gives. With none, that page says how to add one.
+// which /?choose always gives. Without a forge, it's the page to add one.
 func (rt *router) choose(w http.ResponseWriter, r *http.Request, l *forgeList) {
-	if len(l.conns) == 0 {
-		rt.setupPage.ServeHTTP(w, r)
-		return
-	}
-	if len(l.conns) == 1 && !r.URL.Query().Has("choose") {
+	switch {
+	case len(l.conns) == 0:
+		http.Redirect(w, r, "/admin", http.StatusFound)
+	case len(l.conns) == 1 && !r.URL.Query().Has("choose"):
 		http.Redirect(w, r, "/"+l.conns[0].Slug+"/", http.StatusFound)
-		return
+	default:
+		rt.rootPage.ServeHTTP(w, r)
 	}
-	rt.rootPage.ServeHTTP(w, r)
 }
 
 // listForges says which forges there are, to anyone: what the page to choose
@@ -207,21 +214,27 @@ func (rt *router) withForges(fn func(http.ResponseWriter, *http.Request, *forgeL
 	}
 }
 
-// current returns the forges, read at most rereadAfter ago. The first request
-// to find them older has them read again, and the others wait with it.
+// current returns the forges, read at most rereadAfter ago and after every
+// change made on this server. The first request to find them older has them read
+// again, and the others wait with it.
 func (rt *router) current() *forgeList {
-	fresh := func(l *forgeList) bool { return rt.opts.Now().Sub(l.at) < rereadAfter }
-	if l := rt.forges.Load(); fresh(l) {
-		return l
+	fresh := func(l *forgeList) bool {
+		return l.changes == rt.changes.Load() && rt.opts.Now().Sub(l.at) < rereadAfter
 	}
-	rt.mu.Lock()
-	if last := rt.forges.Load(); rt.rereading == nil && !fresh(last) {
-		rt.reread(last)
-	}
-	wait := rt.rereading
-	rt.mu.Unlock()
-	if wait != nil {
-		<-wait
+	// Twice, because the first read to wait for may have begun before a change.
+	for range 2 {
+		if l := rt.forges.Load(); fresh(l) {
+			return l
+		}
+		rt.mu.Lock()
+		if last := rt.forges.Load(); rt.rereading == nil && !fresh(last) {
+			rt.reread(last)
+		}
+		wait := rt.rereading
+		rt.mu.Unlock()
+		if wait != nil {
+			<-wait
+		}
 	}
 	return rt.forges.Load()
 }
@@ -235,7 +248,7 @@ func (rt *router) reread(last *forgeList) {
 	}
 	waiting, goOn := context.WithTimeout(context.Background(), wait)
 	rt.rereading = waiting.Done()
-	next, read := &forgeList{at: rt.opts.Now()}, rt.read
+	next, read := &forgeList{at: rt.opts.Now(), changes: rt.changes.Load()}, rt.read
 	go func() {
 		defer goOn()
 		ctx, cancel := context.WithTimeout(context.Background(), rereadTimeout)

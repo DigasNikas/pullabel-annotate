@@ -35,11 +35,14 @@ func newServer(cfg config.Config, conn forge.Conn, st *store.ForgeStore, idp for
 	mux.Handle("DELETE /api/session", req(http.HandlerFunc(s.auth.Logout)))
 	mux.Handle("GET /api/me", req(http.HandlerFunc(s.auth.Me)))
 	s.routes(mux, req)
-	notFound := func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, http.StatusNotFound, "not_found") }
-	mux.HandleFunc("/api/", notFound)
-	mux.HandleFunc("/api", notFound) // or the mux redirects to /api/, without the slug
+	mux.HandleFunc("/api/", noSuchAPI)
+	mux.HandleFunc("/api", noSuchAPI) // or the mux redirects to /api/, without the slug
 	mux.Handle("/", page)
 	return securityHeaders(conn, originGuard(cfg, sameForge(conn.ID, mux)))
+}
+
+func noSuchAPI(w http.ResponseWriter, _ *http.Request) {
+	httpx.WriteError(w, http.StatusNotFound, "not_found")
 }
 
 // routes registers the dataset and labeling endpoints (datasets.go, labeling.go, export.go).

@@ -11,6 +11,7 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/config"
 	"github.com/DigasNikas/pullabel-annotate/internal/forge"
 	"github.com/DigasNikas/pullabel-annotate/internal/manage"
+	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
 
 // forgeSettings are the options for a connection's settings, except for the
@@ -188,11 +189,9 @@ func (c forgeCommand) remove(ctx context.Context, slug string) (answer, error) {
 		return answer{}, err
 	}
 	return answer{text: fmt.Sprintf("Removed %s, with %s.\n", slug, what), data: struct {
-		Removed  string `json:"removed"`
-		Datasets int    `json:"datasets"`
-		Answers  int    `json:"answers"`
-		Sessions int    `json:"sessions"`
-	}{slug, n.Datasets, n.Answers, n.Sessions}}, nil
+		Removed string `json:"removed"`
+		store.ForgeCounts
+	}{slug, n}}, nil
 }
 
 // confirm asks a question and says whether the person typed want.
