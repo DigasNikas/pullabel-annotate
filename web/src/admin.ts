@@ -1,6 +1,7 @@
 // The part of the Pullabel API that manages the server's forges, for whoever
 // runs it. It's at the root, and has a session of its own.
-import { api, ApiError } from "./api";
+import { api, ApiError, Unauthenticated } from "./api";
+import { command } from "./base";
 import type { Config } from "./config";
 
 export type Kind = Config["forge"];
@@ -46,10 +47,49 @@ export const admin = {
   app: (forge: Pick<AdminForge, "kind" | "url">) => api.send<AppSpec>("POST", "/api/admin/app", forge),
 };
 
+// slugFrom suggests the address of a forge with this name. It's empty when the
+// name has nothing an address can be made of, as in Cyrillic or Chinese.
+export function slugFrom(name: string): string {
+  return name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "") // accents, apart from their letters by now
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, 40)
+    .replace(/-$/, "");
+}
+
+// labels are what the form calls a forge's settings.
+function labels(kind: Kind): Record<string, string> {
+  return {
+    kind: "Type",
+    url: "Forge address",
+    name: "Name",
+    slug: "Address",
+    client_id: kind === "gitlab" ? "Application ID" : "Client ID",
+    token_login: "Let people sign in with a read-only personal access token",
+    allowed_groups: "Who can sign in",
+    admins: "Admins",
+  };
+}
+
+// inWords puts the form's labels in a message from the server, which names
+// settings by the command's options, and the address as slug at the start.
+export function inWords(message: string, kind: Kind): string {
+  const words = labels(kind);
+  return message.replace(/(^|\s)--([a-z-]+)|^slug\b/g, (found, space = "", option = "slug") => {
+    const label = words[option.replaceAll("-", "_")];
+    return label ? `${space}“${label}”` : found;
+  });
+}
+
 // explain is what the admin page says for an error. The server answers with
 // sentences here, for all but its own trouble.
-export function explain(error: unknown): string {
+export function explain(error: unknown, kind: Kind = "gitlab"): string {
+  if (error instanceof Unauthenticated)
+    return `Your sign-in has ended. Make a new link with “${command()} admin”, open it in another tab, then try again here.`;
   if (!(error instanceof ApiError)) return error instanceof Error ? error.message : String(error);
   if (error.code === "internal") return "Something went wrong on the server. Its log says what.";
-  return error.code.includes(" ") ? error.code : error.message;
+  return error.code.includes(" ") ? inWords(error.code, kind) : error.message;
 }
