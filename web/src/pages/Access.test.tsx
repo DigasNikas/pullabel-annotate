@@ -45,12 +45,30 @@ test("Access shows the forge, the account, its groups and projects", async () =>
   expect(screen.getByRole("link", { name: "@alice" }).getAttribute("href")).toBe("https://gitlab.example.com/alice");
   expect((await screen.findByRole("link", { name: "acme/eng" })).getAttribute("href")).toBe("https://gitlab.example.com/groups/acme/eng");
   expect(screen.getByRole("link", { name: "acme/api" })).toBeTruthy();
-  expect(screen.queryByText(/instance admin/i)).toBeNull();
+  expect(screen.queryByText(/admin/i)).toBeNull();
 });
 
-test("Access says when you're a Pullabel admin", async () => {
-  show(true);
-  expect(await screen.findByText(/instance admin/i)).toBeTruthy();
+// Admins are a forge's: the others on the same server are none of their business.
+test("Access says when you're an admin, and of what", async () => {
+  show(true, { name: "Acme GitLab" });
+  expect(await screen.findByText("You're an admin here: you can see and manage every dataset on Acme GitLab.")).toBeTruthy();
+});
+
+test("Access says when there may be more than it lists", async () => {
+  const projects = (n: number) =>
+    vi
+      .mocked(listMyProjects)
+      .mockResolvedValue(
+        Array.from({ length: n }, (_, i) => ({ id: i + 1, path_with_namespace: `acme/p${i + 1}`, web_url: "https://x.example" })),
+      );
+  projects(100);
+  show();
+  expect(await screen.findByText("Showing the first 100.")).toBeTruthy();
+  cleanup();
+  projects(130); // GitHub's are read to the end
+  show();
+  await screen.findByRole("link", { name: "acme/p130" });
+  expect(screen.queryByText(/Showing the first/)).toBeNull();
 });
 
 // Only GitLab's groups have subgroups, whose members a group's are.

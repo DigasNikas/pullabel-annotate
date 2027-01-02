@@ -4,6 +4,8 @@ import { useParams } from "react-router-dom";
 import { BackLink } from "../components/BackLink";
 import { api, ApiError, type Answer, type Dataset } from "../api";
 import { pageOf, Pager } from "../components/Pager";
+import { Title } from "../components/Title";
+import { projectName } from "../forge";
 import { mrKey as refKey, useLoad, useMRDetails } from "../hooks";
 
 // Mine lists the rater's own labels and skips in a dataset, so they can change
@@ -44,6 +46,7 @@ export default function Mine() {
   // What the dataset keeps from raters stays hidden here too.
   const showTitle = !dataset.hidden.includes("title");
   const showLinks = !dataset.hidden.includes("forge_links");
+  const several = new Set([...dataset.source_project_ids, ...answers.map((a) => a.project_id)]).size > 1;
 
   return (
     <>
@@ -61,6 +64,17 @@ export default function Mine() {
           <ul className="answers">
             {shown.map((a) => {
               const m = mrs[refKey(a)];
+              const known = m && m !== "noaccess" ? m : null;
+              const number = `${several && known ? projectName(known.web_url) : ""}${t.ref}${a.mr_iid}`;
+              const name = known && (showTitle ? <Title text={known.title} /> : number);
+              const retired = dataset.keys.some((k) => k.key === a.label && k.retired);
+              // Every row has the same buttons in the same places, so that
+              // none moves under the pointer when the answer changes.
+              const choice = (what: string, chosen: boolean, op: () => Promise<unknown>, change: Partial<Answer>) => (
+                <button key={what} type="button" aria-pressed={chosen} onClick={() => void (chosen || run(op, () => update(a, change)))}>
+                  {what}
+                </button>
+              );
               return (
                 <li key={refKey(a)}>
                   <div className="answer-mr">
@@ -70,54 +84,28 @@ export default function Mine() {
                         You can't open this {t.one} on {t.name}
                       </span>
                     )}
-                    {m &&
-                      m !== "noaccess" &&
+                    {known &&
                       (showLinks ? (
-                        <a href={m.web_url} target="_blank" rel="noopener noreferrer">
-                          {showTitle ? m.title : `${t.ref}${a.mr_iid}`}
+                        <a href={known.web_url} target="_blank" rel="noopener noreferrer">
+                          {name}
                         </a>
                       ) : (
-                        <span>{showTitle ? m.title : `${t.ref}${a.mr_iid}`}</span>
-                      ))}
-                    {showTitle && (
-                      <span className="muted">
-                        {" "}
-                        {t.ref}
-                        {a.mr_iid}
-                      </span>
-                    )}
+                        <span>{name}</span>
+                      ))}{" "}
+                    {showTitle && <span className="muted">{number}</span>}
                   </div>
-                  <div className="row">{a.skipped ? <span className="muted">Skipped</span> : <span className="tape">{a.label}</span>}</div>
+                  <div className="row">
+                    {a.skipped ? <span className="muted">Skipped</span> : <span className="tape">{a.label}</span>}
+                    {retired && <span className="muted small">retired</span>}
+                  </div>
                   <div className="row answer-actions">
-                    {keys
-                      .filter((k) => a.skipped || k.key !== a.label)
-                      .map((k) => (
-                        <button
-                          key={k.key}
-                          type="button"
-                          onClick={() =>
-                            run(
-                              () => api.send("PUT", `${path(a)}/label`, { key: k.key }),
-                              () => update(a, { label: k.key, skipped: false }),
-                            )
-                          }
-                        >
-                          {k.key}
-                        </button>
-                      ))}
-                    {!a.skipped && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          run(
-                            () => api.send("POST", `${path(a)}/skip`),
-                            () => update(a, { label: null, skipped: true }),
-                          )
-                        }
-                      >
-                        Skip
-                      </button>
+                    {keys.map((k) =>
+                      choice(k.key, !a.skipped && k.key === a.label, () => api.send("PUT", `${path(a)}/label`, { key: k.key }), {
+                        label: k.key,
+                        skipped: false,
+                      }),
                     )}
+                    {choice("Skip", a.skipped, () => api.send("POST", `${path(a)}/skip`), { label: null, skipped: true })}
                     <button
                       type="button"
                       className="link"

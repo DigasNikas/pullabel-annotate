@@ -29,7 +29,7 @@ const dataset = (over: Partial<Dataset> = {}): Dataset => ({
   can_rate: true,
   can_export: false,
   hidden: [],
-  progress: { items: 2, mine: 0, raters: 0 },
+  progress: { items: 2, mine: 0, raters: 0, left: 2 },
   ...over,
 });
 
@@ -155,7 +155,7 @@ test("Label counts your labels as you go", async () => {
 });
 
 test("Label's bar fills with your progress through the dataset", async () => {
-  setup(dataset({ progress: { items: 40, mine: 12, raters: 2 } }), [[ref(1)]], { 1: mr(1) });
+  setup(dataset({ progress: { items: 40, mine: 12, raters: 2, left: 28 } }), [[ref(1)]], { 1: mr(1) });
   const bar = await screen.findByRole("progressbar", { name: "Your progress in risk" });
   expect(bar.getAttribute("aria-valuenow")).toBe("12");
   expect(bar.getAttribute("aria-valuemax")).toBe("40");
@@ -262,7 +262,7 @@ test("Label ignores a second keypress while the queue refills", async () => {
 });
 
 test("Label says when you've labeled everything", async () => {
-  setup(dataset({ progress: { items: 2, mine: 2, raters: 1 } }), [[]], {});
+  setup(dataset({ progress: { items: 2, mine: 2, raters: 1, left: 0 } }), [[]], {});
   await screen.findByText(/You've labeled all 2 MRs/);
 });
 
@@ -383,7 +383,7 @@ test("Label links back to the datasets", async () => {
 
 test("Label's done screen sums up your own answers and offers what's next", async () => {
   mine = [answer(1, "low"), answer(2, "low"), answer(3, "high"), answer(4, null)];
-  setup(dataset({ progress: { items: 4, mine: 3, raters: 1 } }), [[]], {});
+  setup(dataset({ progress: { items: 4, mine: 3, raters: 1, left: 1 } }), [[]], {});
   await screen.findByText(/Nothing left to label/);
   const summary = await screen.findByRole("list", { name: "Your answers" });
   expect(summary.textContent).toMatch(/low\s*×\s*2/);
@@ -397,12 +397,12 @@ test("Label's done screen sums up your own answers and offers what's next", asyn
 
 test("Label's done screen offers the progress view to whoever manages the dataset", async () => {
   mine = [answer(1, "low")];
-  setup(dataset({ can_manage: true, progress: { items: 1, mine: 1, raters: 1 } }), [[]], {});
+  setup(dataset({ can_manage: true, progress: { items: 1, mine: 1, raters: 1, left: 0 } }), [[]], {});
   expect((await screen.findByRole("link", { name: "See progress" })).getAttribute("href")).toBe("/datasets/d1/progress");
 });
 
 test("Label says when a dataset has no MRs yet", async () => {
-  setup(dataset({ can_manage: true, progress: { items: 0, mine: 0, raters: 1 } }), [[]], {});
+  setup(dataset({ can_manage: true, progress: { items: 0, mine: 0, raters: 1, left: 0 } }), [[]], {});
   await screen.findByText(/no merge requests to label yet/);
   expect(screen.getByRole("link", { name: "Add merge requests" }).getAttribute("href")).toBe("/datasets/d1/edit#mrs");
 });

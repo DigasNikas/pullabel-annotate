@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type DatasetSummary } from "../api";
 import { base } from "../base";
@@ -62,9 +63,13 @@ const roleText = { owner: "You own it", admin: "You're an admin", rater: "You're
 // progress, and what you can do next. Labeling comes first.
 function DatasetRow({ d }: { d: DatasetSummary }) {
   const t = useTerms();
-  const { items, mine, raters } = d.progress;
-  const done = items > 0 && mine >= items;
-  const started = `${raters} ${raters === 1 ? "person has" : "people have"} started`;
+  const { items, mine, raters, left } = d.progress;
+  const done = items > 0 && left === 0;
+  const skipped = items - mine - left;
+  const answers = raters ? `answers from ${raters} ${raters === 1 ? "person" : "people"}` : "no answers yet";
+  // Why there's no export yet, once asked.
+  const [why, setWhy] = useState(false);
+  const locked = `Export opens once you've labeled or skipped every ${t.one}: it shows everyone's labels.`;
   return (
     <li className="dataset-row">
       <div className="dataset-name">
@@ -76,9 +81,10 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
           <p className="muted">No {t.long} yet</p>
         ) : d.can_rate ? (
           <>
-            <Bar label={`Your progress in ${d.name}`} value={mine} max={items} />
+            <Bar label={`Your progress in ${d.name}`} value={items - left} max={items} />
             <p className="small">
-              <span>{done ? `All ${items} labeled` : `${mine} of ${items} labeled`}</span> <span className="muted">{started}</span>
+              <span>{mine === items ? `All ${items} labeled` : `${mine} of ${items} labeled${skipped ? `, ${skipped} skipped` : ""}`}</span>{" "}
+              <span className="muted">{answers}</span>
             </p>
           </>
         ) : (
@@ -86,7 +92,7 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
             <span>
               {items} {items === 1 ? t.longOne : t.long}
             </span>{" "}
-            <span className="muted">{started}</span>
+            <span className="muted">{answers}</span>
           </p>
         )}
       </div>
@@ -114,16 +120,14 @@ function DatasetRow({ d }: { d: DatasetSummary }) {
             {d.can_export ? (
               <a href={`${base()}/api/datasets/${d.id}/export`}>Export</a>
             ) : (
-              <span
-                className="muted locked"
-                title={`Opens once you've labeled or skipped every ${t.one}: the export shows everyone's labels.`}
-              >
+              <button type="button" className="link muted" aria-expanded={why} title={locked} onClick={() => setWhy(!why)}>
                 Export
-              </span>
+              </button>
             )}
           </span>
         )}
       </div>
+      {why && <p className="muted small">{locked}</p>}
     </li>
   );
 }

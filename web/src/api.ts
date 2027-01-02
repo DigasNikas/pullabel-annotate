@@ -77,7 +77,9 @@ export const listForges = () => request<ForgeEntry[]>("GET", "/api/forges", unde
 export type User = { id: number; username: string; admin: boolean };
 export type Role = "owner" | "rater" | "admin";
 // raters: people who have labeled at least one MR in the dataset.
-export type Progress = { items: number; mine: number; raters: number };
+// mine are the MRs you've labeled, left the ones you've neither labeled nor
+// skipped, and raters the people who've labeled any.
+export type Progress = { items: number; mine: number; raters: number; left: number };
 export type Member = { kind: "group" | "user"; ref: string };
 // The parts of an MR a dataset can hide from its raters, in display order.
 export const PARTS = ["title", "author", "description", "changes", "commits", "discussions", "forge_links"] as const;

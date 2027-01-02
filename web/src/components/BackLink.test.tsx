@@ -35,7 +35,7 @@ const dataset: Dataset = {
   can_rate: true,
   can_export: false,
   hidden: [],
-  progress: { items: 0, mine: 0, raters: 0 },
+  progress: { items: 0, mine: 0, raters: 0, left: 0 },
 };
 
 beforeEach(() => {
@@ -46,7 +46,7 @@ beforeEach(() => {
     return dataset;
   });
   vi.mocked(getProject).mockResolvedValue({ id: 42, path_with_namespace: "acme/api", web_url: "" });
-  vi.mocked(getUser).mockResolvedValue({ id: 1, username: "olivia" });
+  vi.mocked(getUser).mockResolvedValue({ id: 1, username: "olivia", name: "" });
   vi.mocked(listMyGroups).mockResolvedValue([]);
   vi.mocked(listMyProjects).mockResolvedValue([]);
 });

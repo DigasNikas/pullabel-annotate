@@ -26,6 +26,12 @@
   font-size: 0.9rem;
 }
 
+.answer-actions button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  cursor: default;
+}
+
 @media (max-width: 760px) {
   .answers li {
     grid-template-columns: 1fr;

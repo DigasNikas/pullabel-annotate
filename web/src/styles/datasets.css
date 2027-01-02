@@ -12,7 +12,7 @@
   /* Fixed tracks so the bars and buttons line up from row to row. */
   grid-template-columns: minmax(0, 1fr) 250px 330px;
   align-items: center;
-  gap: 32px;
+  gap: 8px 32px;
   padding: 20px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -89,7 +89,15 @@
   }
 }
 
-/* Export, before a manager who rates has finished: in place, not a link. */
-.dataset-actions .manage .locked {
-  cursor: help;
+/* Why a manager who rates can't export yet, under the Export they pressed. */
+.dataset-row > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .dataset-row > p {
+    text-align: left;
+  }
 }

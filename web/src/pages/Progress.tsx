@@ -6,7 +6,8 @@ import { BackLink } from "../components/BackLink";
 import { Bar } from "../components/Bar";
 import { pageOf, Pager } from "../components/Pager";
 import { Section } from "../components/Section";
-import { getUser, listMembers } from "../forge";
+import { Title } from "../components/Title";
+import { getUser, listMembers, projectName } from "../forge";
 import { mrKey, useLoad, useMRDetails } from "../hooks";
 
 type Person = { id: number; username: string | null; listed: boolean };
@@ -54,6 +55,7 @@ export default function Progress() {
   const labeled = report.items - unlabeled.length;
   const oftenSkipped = report.mrs.filter((m) => m.skips >= 2).sort((a, b) => b.skips - a.skips);
   const blocked = report.mrs.filter((m) => m.no_access > 0).sort((a, b) => b.no_access - a.no_access);
+  const several = new Set([...dataset.source_project_ids, ...report.mrs.map((m) => m.project_id)]).size > 1;
   const listed = (people ?? []).filter((p) => p.listed);
   const finished = listed.filter((p) => {
     const a = answers.get(p.id);
@@ -68,7 +70,7 @@ export default function Progress() {
       <Section title="Overview" intro="Counts only. What people answered stays in the export.">
         <div className="overview">
           <div>
-            <Bar label="Merge requests with a label" value={labeled} max={report.items} />
+            <Bar label={`${t.title} with a label`} value={labeled} max={report.items} />
             <p>
               {labeled} of {report.items} have at least one label
             </p>
@@ -98,7 +100,7 @@ export default function Progress() {
         {!people ? (
           <p className="muted">Loading the raters from {t.name}…</p>
         ) : people.length === 0 ? (
-          <p className="muted">Nobody is listed as a rater yet. Add groups or people on the dataset's edit page.</p>
+          <p className="muted">Nobody is listed as a rater yet. Add them on the dataset's edit page.</p>
         ) : (
           <>
             <table aria-label="Raters" className="plain">
@@ -138,8 +140,9 @@ export default function Progress() {
 
       <MRSection
         title="No labels yet"
-        intro="Nobody has labeled these yet."
+        intro={unlabeled.length > 0 && "Nobody has labeled these yet."}
         mrs={unlabeled}
+        several={several}
         empty={`All ${report.items} have at least one label.`}
         note={() => ""}
       />
@@ -147,6 +150,7 @@ export default function Progress() {
         title="Skipped by 2 or more people"
         intro={`Often a sign a ${t.longOne} is hard to judge, or too big.`}
         mrs={oftenSkipped}
+        several={several}
         empty="None has been skipped by more than one person."
         note={(m) => `${m.skips} skipped, ${m.labels} labeled`}
       />
@@ -154,6 +158,7 @@ export default function Progress() {
         title="Some people couldn't open them"
         intro={`Raters without access to the ${t.project} on ${t.name} have to skip these. Check their access.`}
         mrs={blocked}
+        several={several}
         empty="Everyone could open every one they reached."
         note={(m) => `${m.no_access} couldn't open it on ${t.name}`}
       />
@@ -165,12 +170,14 @@ function MRSection({
   title,
   intro,
   mrs,
+  several,
   empty,
   note,
 }: {
   title: string;
-  intro: string;
+  intro: string | false;
   mrs: MRProgress[];
+  several: boolean; // whether the dataset has more than one project
   empty: string;
   note: (m: MRProgress) => string;
 }) {
@@ -203,12 +210,13 @@ function MRSection({
                 <li key={key(m)}>
                   <span>
                     <span className="muted iid">
+                      {several && d && d !== "noaccess" && projectName(d.web_url)}
                       {t.ref}
                       {m.mr_iid}
                     </span>{" "}
                     {d && d !== "noaccess" ? (
                       <a href={d.web_url} target="_blank" rel="noopener noreferrer">
-                        {d.title}
+                        <Title text={d.title} />
                       </a>
                     ) : (
                       <span className="muted">{d === "noaccess" ? `You can't open this one on ${t.name}` : "Loading…"}</span>

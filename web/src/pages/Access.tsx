@@ -29,7 +29,7 @@ export default function Access() {
         </a>
         .
       </p>
-      {user.admin && <p className="muted">You're an instance admin: you can see and manage every dataset.</p>}
+      {user.admin && <p className="muted">You're an admin here: you can see and manage every dataset on {cfg.name}.</p>}
       {error && <p className="error">{error}</p>}
 
       <section className="card">
@@ -57,8 +57,6 @@ export default function Access() {
   );
 }
 
-const LIMIT = 100;
-
 function RefList({ items, empty }: { items?: { key: number; label: string; href: string }[]; empty: string }) {
   if (!items) return <p className="muted">Loading…</p>;
   if (items.length === 0) return <p className="muted">{empty}</p>;
@@ -73,7 +71,8 @@ function RefList({ items, empty }: { items?: { key: number; label: string; href:
           </li>
         ))}
       </ul>
-      {items.length >= LIMIT && <p className="muted">Showing the first {LIMIT}.</p>}
+      {/* The forges give full pages of 50 or 100: then there may be more. */}
+      {items.length % 50 === 0 && <p className="muted">Showing the first {items.length}.</p>}
     </>
   );
 }

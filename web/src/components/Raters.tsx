@@ -60,7 +60,7 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
     ]);
     const groupOpts = myGroups
       .filter((g) => !picked.has(g.full_path))
-      .map((g) => ({ value: `g:${g.full_path}`, label: g.full_path, hint: "group" }));
+      .map((g) => ({ value: `g:${g.full_path}`, label: g.full_path, hint: g.full_path.includes("/") ? t.team : t.group }));
     const seen = new Set<number>();
     const userOpts: Option[] = [];
     for (const u of projectMembers.flat()) {
@@ -97,7 +97,7 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
     >
       <p className="raters-add">
         <button type="button" onClick={() => setAdding(true)} aria-expanded={adding}>
-          + Add a group or person
+          + Add {t.rater}
         </button>
       </p>
 
@@ -105,7 +105,8 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
         <div className="add-rater">
           <Picker
             id="add-rater"
-            label="Add a group or person"
+            label={`Add ${t.rater}`}
+            autoFocus
             // Everything already in the list counts as picked, so it isn't offered again.
             selected={[...groups.map((g) => ({ ...g, value: `g:${g.value}` })), ...users.map((u) => ({ ...u, value: `u:${u.value}` }))]}
             chips={false}
@@ -125,7 +126,7 @@ export function Raters({ projectIds, groups, users, onGroups, onUsers }: Props) 
       )}
 
       {groups.length + users.length === 0 && (
-        <p className="muted">No raters yet. Add the groups and people who should label, including yourself if you will.</p>
+        <p className="muted">No raters yet. Add everyone who should label, including yourself if you will.</p>
       )}
       <ul className="rater-list" hidden={groups.length + users.length === 0}>
         {groups.map((g) => {

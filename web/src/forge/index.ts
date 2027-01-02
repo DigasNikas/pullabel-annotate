@@ -17,7 +17,7 @@ export type ForgeClient = {
   // everyone: read a long list whole, where a picker would do with its start.
   listMembers(source: { kind: "project" | "group"; ref: string }, query: string, o?: { everyone?: boolean }): Promise<UserRef[]>;
   searchUsers(query: string): Promise<UserRef[]>;
-  getUser(id: number): Promise<{ id: number; username: string }>;
+  getUser(id: number): Promise<UserRef>;
   listMergedMRs(projectId: number, f: MRFilter, o?: SearchOptions): Promise<MergedMR[]>;
   getMR(projectId: number, iid: number): Promise<MergedMR>;
   getMRDiffs(projectId: number, iid: number): Promise<FileDiff[]>;

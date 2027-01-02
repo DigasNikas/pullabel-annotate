@@ -37,7 +37,7 @@ type Progress struct {
 	Items  int `json:"items"`
 	Mine   int `json:"mine"`   // MRs they've labeled
 	Raters int `json:"raters"` // people who've labeled at least one MR
-	Left   int `json:"-"`      // MRs they've neither labeled nor skipped
+	Left   int `json:"left"`   // MRs they've neither labeled nor skipped
 }
 
 // AddItems inserts items that aren't in the dataset yet and counts the rest as skipped.

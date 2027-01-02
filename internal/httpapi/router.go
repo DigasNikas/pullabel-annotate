@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"html"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -36,17 +37,21 @@ type RouterOptions struct {
 	Identity func(forge.Conn) forge.IdentityProvider
 	// Now tells the time. nil: time.Now.
 	Now func() time.Time
+	// Command is how whoever runs this server starts its commands, for the
+	// page that says how to add a forge. Empty: pullabel-annotate.
+	Command string
 }
 
 // router sends each request to the forge its path starts with, and answers
 // those at the root itself.
 type router struct {
 	http.Handler
-	cfg      config.Config
-	st       *store.Store
-	ui       fs.FS // nil: not built
-	opts     RouterOptions
-	rootPage http.Handler // the web app, for no forge in particular
+	cfg       config.Config
+	st        *store.Store
+	ui        fs.FS // nil: not built
+	opts      RouterOptions
+	rootPage  http.Handler // the web app, for no forge in particular
+	setupPage http.Handler // the same, while there's no forge at all
 
 	read   func(context.Context) ([]forge.Conn, error) // st.Forges
 	forges atomic.Pointer[forgeList]
@@ -82,7 +87,7 @@ func NewRouter(cfg config.Config, st *store.Store, ui fs.FS, opts RouterOptions)
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	rt := &router{cfg: cfg, st: st, ui: ui, opts: opts, rootPage: page(ui, ""), read: st.Forges}
+	rt := &router{cfg: cfg, st: st, ui: ui, opts: opts, rootPage: page(ui, "", ""), setupPage: page(ui, "", opts.Command), read: st.Forges}
 	rt.forges.Store(&forgeList{})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
@@ -118,8 +123,12 @@ func (rt *router) readyz(w http.ResponseWriter, r *http.Request) {
 }
 
 // choose is the front page: the one forge there is, or the page to choose one,
-// which /?choose always gives.
+// which /?choose always gives. With none, that page says how to add one.
 func (rt *router) choose(w http.ResponseWriter, r *http.Request, l *forgeList) {
+	if len(l.conns) == 0 {
+		rt.setupPage.ServeHTTP(w, r)
+		return
+	}
 	if len(l.conns) == 1 && !r.URL.Query().Has("choose") {
 		http.Redirect(w, r, "/"+l.conns[0].Slug+"/", http.StatusFound)
 		return
@@ -172,8 +181,18 @@ func (rt *router) forgeOrFile(w http.ResponseWriter, r *http.Request, l *forgeLi
 			return
 		}
 	}
+	if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
+		// Someone following a link: the web app says there's no such page.
+		rt.rootPage.ServeHTTP(missing{w}, r)
+		return
+	}
 	http.NotFound(w, r)
 }
+
+// missing answers 404 with what would be a page.
+type missing struct{ http.ResponseWriter }
+
+func (m missing) WriteHeader(int) { m.ResponseWriter.WriteHeader(http.StatusNotFound) }
 
 // withForges calls fn with the forges. If they've never been read, because the
 // database doesn't answer, nobody knows which there are: 503.
@@ -245,32 +264,39 @@ func (rt *router) reread(last *forgeList) {
 // newForge returns the handler for everything under a forge's slug.
 func (rt *router) newForge(c forge.Conn) http.Handler {
 	base := "/" + c.Slug
-	return http.StripPrefix(base, newServer(rt.cfg, c, rt.st.Forge(c.ID), rt.opts.Identity(c), page(rt.ui, base), rt.opts.Now))
+	return http.StripPrefix(base, newServer(rt.cfg, c, rt.st.Forge(c.ID), rt.opts.Identity(c), page(rt.ui, base, ""), rt.opts.Now))
 }
 
 // emptyBase is where web/index.html says which address the web app is at:
 // none, until the server fills it in.
 const emptyBase = `name="pullabel-base" content=""`
 
+// plainCommand is where it says how to start Pullabel's commands.
+const plainCommand = `name="pullabel-command" content="pullabel-annotate"`
+
 // page serves the web app at base, "/acme" or "", for every address there: the
 // app shows what belongs at each. An address with an extension is a file that
 // isn't there. Browsers ask for the page each time: after an upgrade it names
-// other files.
-func page(ui fs.FS, base string) http.Handler {
+// other files. command is how to start Pullabel's commands, if the page is to
+// say so.
+func page(ui fs.FS, base, command string) http.Handler {
 	if ui == nil {
 		return http.NotFoundHandler()
 	}
-	html, err := fs.ReadFile(ui, "index.html")
-	if err != nil || !bytes.Contains(html, []byte(emptyBase)) {
+	index, err := fs.ReadFile(ui, "index.html")
+	if err != nil || !bytes.Contains(index, []byte(emptyBase)) {
 		slog.Error("the web app's index.html has no place for the base path, so it won't work", "err", err)
 	}
-	html = bytes.Replace(html, []byte(emptyBase), []byte(`name="pullabel-base" content="`+base+`"`), 1)
+	index = bytes.Replace(index, []byte(emptyBase), []byte(`name="pullabel-base" content="`+base+`"`), 1)
+	if command != "" {
+		index = bytes.Replace(index, []byte(plainCommand), []byte(`name="pullabel-command" content="`+html.EscapeString(command)+`"`), 1)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if path.Ext(r.URL.Path) != "" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(html))
+		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(index))
 	})
 }

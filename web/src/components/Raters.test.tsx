@@ -122,15 +122,32 @@ const github = {
 };
 
 test("on GitHub, the picker speaks of organizations, teams and repositories", async () => {
+  vi.mocked(listMyGroups).mockResolvedValue([
+    { id: 7, full_path: "acme", web_url: "" },
+    { id: 8, full_path: "acme/eng", web_url: "" },
+  ]);
   const user = userEvent.setup();
   render(
     <SessionContext.Provider value={github}>
       <Harness />
     </SessionContext.Provider>,
   );
-  await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
-  const box = screen.getByRole("combobox", { name: "Add a group or person" });
+  await user.click(screen.getByRole("button", { name: "+ Add an organization, team or person" }));
+  const box = screen.getByRole("combobox", { name: "Add an organization, team or person" });
   expect(box.getAttribute("placeholder")).toBe("Your organizations and teams, members of the repositories above, or anyone by name");
+  const kinds = (await screen.findAllByRole("option")).map((o) => o.textContent).filter((text) => text?.startsWith("acme"));
+  expect(kinds).toEqual(["acme organization", "acme/eng team"]);
+  expect(screen.queryByText(/\bgroups?\b/)).toBeNull();
+});
+
+test("Raters puts the cursor in the field it opens", async () => {
+  render(<Harness />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "+ Add a group or person" }));
+  expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add a group or person" }));
+  await user.keyboard("@uma");
+  await user.click(await screen.findByRole("option", { name: /^@uma/ }));
+  expect(state().u).toEqual(["3"]);
 });
 
 // A forge may not list a repository's people to a read-only app (GitHub only

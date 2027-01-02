@@ -221,11 +221,11 @@ test("the root lists the forges, each with its host and a link to its address", 
 });
 
 test("the root says what to do when there are no forges", async () => {
-  serveUnder("");
+  serveUnder("", "npx pullabel-annotate");
   answer({ "/api/forges": [] });
   show("/", <App />);
   const text = await screen.findByText(/No forge is set up yet/);
-  expect(text.textContent).toBe("No forge is set up yet. Whoever runs this server can add one with: pullabel-annotate forge add");
+  expect(text.textContent).toBe("No forge is set up yet. Whoever runs this server can add one with: npx pullabel-annotate forge add");
   expect(screen.queryByRole("list")).toBeNull();
 });
 
@@ -288,4 +288,12 @@ test("the public website is the home page alone, and asks no server for anything
   expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
   await new Promise((r) => setTimeout(r, 20));
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+// A link from before 0.7.0 lacks the forge, so it ends up here.
+test("an address that's no forge's says so, with a way on", async () => {
+  serveUnder("");
+  show("/datasets/abc/label", <App />);
+  await screen.findByRole("heading", { name: "There's no page here" });
+  expect(screen.getByRole("link", { name: "Go to the start page" }).getAttribute("href")).toBe("/");
 });

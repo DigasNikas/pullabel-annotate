@@ -66,3 +66,26 @@ test("Picker says when nothing matches", async () => {
   await userEvent.setup().click(screen.getByRole("combobox", { name: "Projects" }));
   expect(await screen.findByText("Nothing matches.")).toBeTruthy();
 });
+
+test("Picker says when everything there is has been picked", async () => {
+  render(<Harness load={() => Promise.resolve([all[0]])} initial={[all[0]]} />);
+  await userEvent.setup().click(screen.getByRole("combobox", { name: "Projects" }));
+  expect(await screen.findByText("You've picked all of them.")).toBeTruthy();
+  expect(screen.queryByText("Nothing matches.")).toBeNull();
+});
+
+// The caller then shows the pick below, where the list would cover it.
+test("Picker without chips closes its list after a pick, and opens it again on a click or a search", async () => {
+  render(<Picker id="p" label="People" selected={[]} onChange={() => {}} load={filtering} chips={false} />);
+  const user = userEvent.setup();
+  const box = screen.getByRole("combobox", { name: "People" });
+  await user.click(box);
+  await user.click(await screen.findByRole("option", { name: "acme/web" }));
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(document.activeElement).toBe(box);
+  await user.click(box);
+  await user.click(await screen.findByRole("option", { name: "acme/api" }));
+  expect(screen.queryByRole("listbox")).toBeNull();
+  await user.type(box, "tool");
+  expect(await screen.findByRole("option", { name: "other/tool" })).toBeTruthy();
+});

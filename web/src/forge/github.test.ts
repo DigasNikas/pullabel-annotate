@@ -6,6 +6,7 @@ import {
   getMRDiscussions,
   getProject,
   getRawFile,
+  getUser,
   listMembers,
   listMergedMRs,
   listMyGroups,
@@ -245,9 +246,10 @@ test("GitHub commits: every page", async () => {
   expect(await getMRCommits(42, 5)).toHaveLength(180);
 });
 
+// Without type:user it finds organizations too, and one of those never signs in.
 test("GitHub finds people by login through user search, a few at a time", async () => {
   const calls = fake({
-    "/search/users": (q) => json({ items: q.get("q") === "digas in:login" ? [{ id: 5, login: "DigasNikas" }] : [] }),
+    "/search/users": (q) => json({ items: q.get("q") === "digas in:login type:user" ? [{ id: 5, login: "DigasNikas" }] : [] }),
   });
   expect(await searchUsers("digas")).toEqual([{ id: 5, username: "DigasNikas", name: "" }]);
   expect(calls.find((c) => c.path === "/search/users")!.query.get("per_page")).toBe("10");
@@ -271,4 +273,13 @@ test("GitHub: lists follow the Link header, and a search says how far it is", as
   expect(await listMergedMRs(42, {}, { onProgress: progress })).toHaveLength(285);
   expect(progress.mock.calls[0]).toEqual([100, null]);
   expect(progress.mock.lastCall).toEqual([285, null]);
+});
+
+test("GitHub users are found by ID, with their name if they gave one", async () => {
+  fake({
+    "/user/7": () => json({ id: 7, login: "octo", name: "Octo Cat" }),
+    "/user/8": () => json({ id: 8, login: "bo", name: null }),
+  });
+  expect(await getUser(7)).toEqual({ id: 7, username: "octo", name: "Octo Cat" });
+  expect(await getUser(8)).toEqual({ id: 8, username: "bo", name: "" });
 });

@@ -24,7 +24,8 @@ import (
 
 // builtUI is a small web app, with a folder that a forge can have the name of.
 var builtUI = fstest.MapFS{
-	"index.html":      {Data: []byte(`<!doctype html><meta name="pullabel-base" content="" /><title>Pullabel</title>`)},
+	"index.html": {Data: []byte(`<!doctype html><meta name="pullabel-base" content="" />` +
+		`<meta name="pullabel-command" content="pullabel-annotate" /><title>Pullabel</title>`)},
 	"assets/app.js":   {Data: []byte("console.log(1)")},
 	"favicon.svg":     {Data: []byte("<svg/>")},
 	"images/dark.png": {Data: []byte("png")},
@@ -126,14 +127,75 @@ func TestBaseAndPolicyPerForge(t *testing.T) {
 	}
 }
 
-// The server fills the base into the page by looking for an empty one.
-func TestPageTemplateHasTheBase(t *testing.T) {
+// The server fills the page in by looking for these.
+func TestPageTemplate(t *testing.T) {
 	html, err := os.ReadFile("../../web/index.html")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(html), emptyBase); n != 1 {
-		t.Errorf("web/index.html has %q %d times, want once", emptyBase, n)
+	for _, blank := range []string{emptyBase, plainCommand} {
+		if n := strings.Count(string(html), blank); n != 1 {
+			t.Errorf("web/index.html has %q %d times, want once", blank, n)
+		}
+	}
+}
+
+// Without a forge, the page says how to add one, the way this server is run.
+// Once there is one, how that is concerns nobody who can open the page.
+func TestPageHasTheCommandUntilThereIsAForge(t *testing.T) {
+	st, clock := openStore(t), newClock()
+	h := NewRouter(config.Config{PublicURL: origin}, st, builtUI, RouterOptions{Now: clock.Now, Command: `npx "pullabel" <annotate>`})
+	if res := get(h, "/"); !isPage(res, "") || !strings.Contains(res.Body.String(), `<meta name="pullabel-command" content="npx &#34;pullabel&#34; &lt;annotate&gt;" />`) {
+		t.Errorf("no forge: %d %s", res.Code, res.Body)
+	}
+	addForge(t, st, forge.Conn{Slug: "acme"})
+	clock.advance(10 * time.Second)
+	for _, path := range []string{"/?choose", "/callback", "/acme/"} {
+		if res := get(h, path); res.Code != 200 || strings.Contains(res.Body.String(), "npx") {
+			t.Errorf("%s: %d %s", path, res.Code, res.Body)
+		}
+	}
+}
+
+// A browser at an address that isn't there gets a page to go on from, which a
+// link from before 0.7.0 is: it lacks the forge. Anything else gets a plain 404.
+func TestNoPageHere(t *testing.T) {
+	st := openStore(t)
+	addForge(t, st, forge.Conn{Slug: "acme"})
+	ask := func(h http.Handler, method, path, accept string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("Accept", accept)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	const browser = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+	plain := func(res *httptest.ResponseRecorder) bool {
+		return notFound(res) && res.Body.String() == "404 page not found\n"
+	}
+	h := newRouter(st, tokenIdP{}, builtUI)
+	for _, path := range []string{"/nope", "/nope/", "/nope/datasets/x", "/datasets/x/label", "/assets"} {
+		res := ask(h, "GET", path, browser)
+		if !notFound(res) || !strings.Contains(res.Body.String(), `<meta name="pullabel-base" content="" />`) || !strings.HasPrefix(res.Header().Get("Content-Type"), "text/html") {
+			t.Errorf("%s in a browser: %d %s, want the page for no forge, and 404", path, res.Code, res.Body)
+		}
+		if p, c := res.Header().Get("Content-Security-Policy"), res.Header().Get("Cache-Control"); p != rootPolicy || c != "no-cache" {
+			t.Errorf("%s in a browser: policy %q, Cache-Control %q", path, p, c)
+		}
+		for _, accept := range []string{"", "*/*", "application/json"} {
+			if res := ask(h, "GET", path, accept); !plain(res) {
+				t.Errorf("%s with Accept %q: %d %s, want a plain 404", path, accept, res.Code, res.Body)
+			}
+		}
+	}
+	for _, c := range [][2]string{{"GET", "/nope.png"}, {"GET", "/assets/missing.js"}, {"POST", "/nope"}, {"GET", "//evil.example"}} {
+		if res := ask(h, c[0], c[1], browser); !plain(res) {
+			t.Errorf("%s %s in a browser: %d %s, want a plain 404", c[0], c[1], res.Code, res.Body)
+		}
+	}
+	// Before the web app is built, there's no page to give.
+	if res := ask(newRouter(st, tokenIdP{}, nil), "GET", "/nope", browser); !plain(res) {
+		t.Errorf("/nope with no web app: %d %s", res.Code, res.Body)
 	}
 }
 

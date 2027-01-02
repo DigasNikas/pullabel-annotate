@@ -361,9 +361,10 @@ test("Gitea groups are organizations and organization/team, and members come fro
 
 test("Gitea users are found by ID through user search", async () => {
   fake({
-    "/users/search": (q) => (q.get("uid") === "7" ? json({ ok: true, data: [{ id: 7, login: "octo" }] }) : json({ ok: true, data: [] })),
+    "/users/search": (q) =>
+      q.get("uid") === "7" ? json({ ok: true, data: [{ id: 7, login: "octo", full_name: "Octo Cat" }] }) : json({ ok: true, data: [] }),
   });
-  expect(await getUser(7)).toEqual({ id: 7, username: "octo" });
+  expect(await getUser(7)).toEqual({ id: 7, username: "octo", name: "Octo Cat" });
 });
 
 // Codeberg's answer for a pull request with 3 comments and 2 reviews: the

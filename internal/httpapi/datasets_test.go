@@ -28,7 +28,7 @@ type datasetJSON struct {
 	} `json:"members"`
 	Role     string `json:"role"`
 	Progress struct {
-		Items, Mine, Raters int
+		Items, Mine, Raters, Left int
 	} `json:"progress"`
 }
 

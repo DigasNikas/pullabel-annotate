@@ -3,3 +3,9 @@
 export function base(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="pullabel-base"]')?.content ?? "";
 }
+
+// command is how whoever runs this server starts its commands. The server says
+// so while it has no forge.
+export function command(): string {
+  return document.querySelector<HTMLMetaElement>('meta[name="pullabel-command"]')?.content ?? "pullabel-annotate";
+}

@@ -1,10 +1,10 @@
 /* ---------- Labeling done ---------- */
 
-.done {
+.card.done {
   padding: 24px;
 }
 
-.done h2 {
+.card.done h2 {
   font-size: 1.3rem;
   margin: 0 0 12px;
 }

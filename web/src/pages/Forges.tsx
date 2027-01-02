@@ -1,5 +1,6 @@
 import { GitBranch, GithubLogo, GitlabLogo } from "@phosphor-icons/react";
 import { listForges } from "../api";
+import { command } from "../base";
 import { useLoad } from "../hooks";
 
 const logos: Record<string, typeof GitBranch> = { gitlab: GitlabLogo, github: GithubLogo };
@@ -20,7 +21,7 @@ export default function Forges() {
           <p className="muted">Loading…</p>
         ) : forges.length === 0 ? (
           <p>
-            No forge is set up yet. Whoever runs this server can add one with: <code>pullabel-annotate forge add</code>
+            No forge is set up yet. Whoever runs this server can add one with: <code>{command()} forge add</code>
           </p>
         ) : (
           <>

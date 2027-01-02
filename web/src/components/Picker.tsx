@@ -12,13 +12,15 @@ type Props = {
   placeholder?: string;
   emptyText?: string;
   // chips: show picks as removable chips above the input (default). Off when
-  // the caller shows picks itself, e.g. as rows in a list.
+  // the caller shows picks itself, e.g. as rows in a list below. The options
+  // then close after a pick, as they'd cover it.
   chips?: boolean;
+  autoFocus?: boolean;
 };
 
 // Picker is a multi-select combobox: type to search, pick from the list,
 // remove picks with their × button.
-export function Picker({ id, label, selected, onChange, load, placeholder, emptyText = "No matches.", chips = true }: Props) {
+export function Picker({ id, label, selected, onChange, load, placeholder, emptyText = "No matches.", chips = true, autoFocus }: Props) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Option[] | null>(null);
@@ -59,6 +61,7 @@ export function Picker({ id, label, selected, onChange, load, placeholder, empty
     onChange([...selected, o]);
     setQuery("");
     setActive(0);
+    if (!chips) setOpen(false);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -102,6 +105,7 @@ export function Picker({ id, label, selected, onChange, load, placeholder, empty
         aria-autocomplete="list"
         aria-activedescendant={open && shown[active] ? `${id}-opt-${shown[active].value}` : undefined}
         autoComplete="off"
+        autoFocus={autoFocus}
         value={query}
         placeholder={placeholder}
         onChange={(e) => {
@@ -109,6 +113,7 @@ export function Picker({ id, label, selected, onChange, load, placeholder, empty
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
       />
@@ -116,7 +121,9 @@ export function Picker({ id, label, selected, onChange, load, placeholder, empty
         <ul id={listId} role="listbox" className="options">
           {error && <li className="error">{error}</li>}
           {!error && options === null && <li className="muted">Loading…</li>}
-          {!error && options !== null && shown.length === 0 && <li className="muted">{emptyText}</li>}
+          {!error && options !== null && shown.length === 0 && (
+            <li className="muted">{options.length > 0 ? "You've picked all of them." : emptyText}</li>
+          )}
           {shown.map((o, i) => (
             <li
               key={o.value}

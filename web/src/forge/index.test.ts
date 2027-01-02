@@ -13,15 +13,15 @@ afterEach(() => vi.resetAllMocks());
 
 test("the forge client goes to the configured forge", async () => {
   vi.mocked(getConfig).mockResolvedValue(testConfig());
-  vi.mocked(gitlab.getUser).mockResolvedValue({ id: 1, username: "uma" });
-  expect(await getUser(1)).toEqual({ id: 1, username: "uma" });
+  vi.mocked(gitlab.getUser).mockResolvedValue({ id: 1, username: "uma", name: "" });
+  expect(await getUser(1)).toEqual({ id: 1, username: "uma", name: "" });
 });
 
 test("Gitea and Forgejo share one client", async () => {
-  vi.mocked(gitea.getUser).mockResolvedValue({ id: 2, username: "bo" });
+  vi.mocked(gitea.getUser).mockResolvedValue({ id: 2, username: "bo", name: "" });
   for (const forge of ["gitea", "forgejo"] as const) {
     vi.mocked(getConfig).mockResolvedValue(testConfig({ forge }));
-    expect(await getUser(2)).toEqual({ id: 2, username: "bo" });
+    expect(await getUser(2)).toEqual({ id: 2, username: "bo", name: "" });
   }
 });
 

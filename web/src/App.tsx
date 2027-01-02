@@ -26,7 +26,8 @@ export default function App() {
     return (
       <Routes>
         <Route path="/callback" element={<CallbackAtRoot />} />
-        <Route path="*" element={<Forges />} />
+        <Route path="/" element={<Forges />} />
+        <Route path="*" element={<NoForge />} />
       </Routes>
     );
   return (
@@ -59,6 +60,23 @@ function NoPage() {
       <BackLink />
       <h1>There's no page here</h1>
       <p className="muted">The link may be old, or have a typo in it.</p>
+    </>
+  );
+}
+
+// NoForge is for an address at the root that isn't a forge's.
+function NoForge() {
+  return (
+    <>
+      <header className="top">
+        <span className="brand">Pullabel Annotate</span>
+      </header>
+      <main>
+        <h1>There's no page here</h1>
+        <p className="muted">The link may be old, or have a typo in it.</p>
+        {/* Not a Link: the server knows whether that's a choice of forges or the only one. */}
+        <a href="/">Go to the start page</a>
+      </main>
     </>
   );
 }

@@ -16,8 +16,11 @@ export type Terms = {
   project: string;
   projects: string;
   Projects: string;
+  group: string; // and a team is one inside another, acme/eng
+  team: string;
   groups: string;
   yourGroups: string;
+  rater: string; // who can be added as one
 };
 
 const byForge: Record<string, Terms> = {
@@ -32,8 +35,11 @@ const byForge: Record<string, Terms> = {
     project: "project",
     projects: "projects",
     Projects: "Projects",
+    group: "group",
+    team: "group",
     groups: "groups",
     yourGroups: "Your groups",
+    rater: "a group or person",
   },
   github: {
     name: "GitHub",
@@ -46,8 +52,11 @@ const byForge: Record<string, Terms> = {
     project: "repository",
     projects: "repositories",
     Projects: "Repositories",
+    group: "organization",
+    team: "team",
     groups: "organizations and teams",
     yourGroups: "Your organizations and teams",
+    rater: "an organization, team or person",
   },
 };
 

@@ -34,7 +34,7 @@ const dataset: Dataset = {
   can_rate: false,
   can_export: true,
   hidden: [],
-  progress: { items: 3, mine: 0, raters: 0 },
+  progress: { items: 3, mine: 0, raters: 0, left: 3 },
 };
 
 function mrs(n: number): MergedMR[] {
@@ -63,7 +63,7 @@ beforeEach(() => {
   vi.mocked(listMyProjects).mockResolvedValue([{ id: 42, path_with_namespace: "acme/p42", web_url: "" }]);
   vi.mocked(listMyGroups).mockResolvedValue([]);
   vi.mocked(listMembers).mockResolvedValue([]);
-  vi.mocked(getUser).mockResolvedValue({ id: 1, username: "olivia" });
+  vi.mocked(getUser).mockResolvedValue({ id: 1, username: "olivia", name: "" });
   vi.mocked(api.send).mockImplementation(async (_m, path, body) =>
     path === "/api/datasets"
       ? { ...dataset, id: "new1" }

@@ -123,8 +123,16 @@ func TestLabelFlow(t *testing.T) {
 	}
 	var got datasetJSON
 	r.json("GET", "/api/datasets/"+d.ID, nil, &got)
-	if got.Progress.Mine != 1 || got.Progress.Items != 2 {
+	if got.Progress.Mine != 1 || got.Progress.Items != 2 || got.Progress.Left != 1 {
 		t.Fatalf("progress = %+v", got.Progress)
+	}
+	// A skip is an answer too, and leaves nothing to do.
+	if code := r.json("POST", fmt.Sprintf("/api/datasets/%s/items/42/2/skip", d.ID), map[string]string{}, nil); code != 204 {
+		t.Fatalf("skip %d", code)
+	}
+	r.json("GET", "/api/datasets/"+d.ID, nil, &got)
+	if got.Progress.Mine != 1 || got.Progress.Left != 0 {
+		t.Fatalf("progress after a skip = %+v", got.Progress)
 	}
 	// Owners manage; they label only when they're listed as raters.
 	if code := owner.json("PUT", labelPath(d.ID, 1), map[string]string{"key": "low"}, nil); code != 403 {

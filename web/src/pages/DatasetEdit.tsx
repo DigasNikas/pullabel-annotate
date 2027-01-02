@@ -14,8 +14,8 @@ import { getProject, getUser, listMyProjects } from "../forge";
 import { useTerms } from "../terms";
 
 // A label as it will be once saved. `saved` is how the server has it now
-// (null for a label added on this page).
-type DraftKey = { key: string; retired: boolean; deleted: boolean; saved: { retired: boolean } | null };
+// (null for a label added on this page), and `used` that it wouldn't delete it.
+type DraftKey = { key: string; retired: boolean; deleted: boolean; saved: { retired: boolean } | null; used?: boolean };
 
 const draftKeys = (d: Dataset): DraftKey[] =>
   d.keys.map((k) => ({ key: k.key, retired: k.retired, deleted: false, saved: { retired: k.retired } }));
@@ -69,7 +69,7 @@ export default function DatasetEdit() {
       const userOpts = await Promise.all(
         userRefs.map((uid) =>
           getUser(uid).then(
-            (u): Option => ({ value: String(uid), label: `@${u.username}` }),
+            (u): Option => ({ value: String(uid), label: `@${u.username}`, hint: u.name }),
             (): Option => ({ value: String(uid), label: `user #${uid}` }),
           ),
         ),
@@ -163,7 +163,8 @@ export default function DatasetEdit() {
           await api.send("PATCH", path, { retired: k.retired });
         } else continue;
       } catch (err) {
-        setEditKeys(left);
+        const used = k.deleted && err instanceof ApiError && err.code === "conflict";
+        setEditKeys(left.map((x) => (used && x.key === k.key ? { ...x, deleted: false, used } : x)));
         if (err instanceof ApiError && err.code === "conflict")
           throw new Error(
             k.deleted ? `${k.key} has been used in answers, so it can't be deleted. Retire it instead.` : `${k.key} already exists.`,
@@ -354,13 +355,15 @@ function KeyDraftEditor({ keys, onChange }: { keys: DraftKey[]; onChange: (k: Dr
                     >
                       {k.retired ? "Restore" : "Retire"}
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${k.key}`}
-                      onClick={() => update(k.key, (x) => (x.saved ? { ...x, deleted: true } : null))}
-                    >
-                      Delete
-                    </button>
+                    {!k.used && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${k.key}`}
+                        onClick={() => update(k.key, (x) => (x.saved ? { ...x, deleted: true } : null))}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </>
                 )}
               </span>

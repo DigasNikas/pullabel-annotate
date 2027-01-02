@@ -31,7 +31,7 @@ const dataset: Dataset = {
   can_rate: false,
   can_export: true,
   hidden: [],
-  progress: { items: 3, mine: 0, raters: 2 },
+  progress: { items: 3, mine: 0, raters: 2, left: 3 },
 };
 
 const report: ProgressReport = {
@@ -67,7 +67,7 @@ beforeEach(() => {
     { id: 200, username: "uma", name: "Uma" },
     { id: 201, username: "bo", name: "Bo" },
   ]);
-  vi.mocked(getUser).mockImplementation(async (id) => ({ id, username: id === 31 ? "priya" : "old.timer" }));
+  vi.mocked(getUser).mockImplementation(async (id) => ({ id, username: id === 31 ? "priya" : "old.timer", name: "" }));
   vi.mocked(getMR).mockImplementation(async (_p, iid) => mr(iid));
 });
 afterEach(() => {
@@ -168,4 +168,38 @@ test("on GitHub, Progress speaks of pull requests", async () => {
   );
   await screen.findByText(/Often a sign a pull request is hard to judge/);
   expect(document.body.textContent).not.toMatch(/merge request/i);
+});
+
+test("Progress names the project when the dataset has several", async () => {
+  vi.mocked(api.get).mockImplementation(async (path: string) =>
+    path.endsWith("/progress") ? report : { ...dataset, source_project_ids: [42, 43] },
+  );
+  vi.mocked(getMR).mockImplementation(async (_p, iid) => ({ ...mr(iid), title: "Keep `--fill`" }));
+  show();
+  const unlabeled = await screen.findByRole("region", { name: "No labels yet" });
+  expect(await within(unlabeled).findByText("acme/api!2")).toBeTruthy();
+  expect(within(unlabeled).getByRole("link", { name: "Keep --fill" }).querySelector("code")).toBeTruthy();
+});
+
+test("Progress says one thing at a time when every MR has a label", async () => {
+  vi.mocked(api.get).mockImplementation(async (path: string) =>
+    path.endsWith("/progress") ? { ...report, mrs: report.mrs.map((m) => ({ ...m, labels: 1 })) } : dataset,
+  );
+  show();
+  const section = await screen.findByRole("region", { name: "No labels yet" });
+  expect(within(section).getByText("All 3 have at least one label.")).toBeTruthy();
+  expect(within(section).queryByText("Nobody has labeled these yet.")).toBeNull();
+});
+
+test("Progress speaks of pull requests on GitHub", async () => {
+  render(
+    <SessionContext.Provider value={{ user: { id: 9, username: "me", admin: false }, cfg: testConfig({ forge: "github" }) }}>
+      <MemoryRouter initialEntries={["/datasets/d1/progress"]}>
+        <Routes>
+          <Route path="/datasets/:id/progress" element={<Progress />} />
+        </Routes>
+      </MemoryRouter>
+    </SessionContext.Provider>,
+  );
+  expect(await screen.findByRole("progressbar", { name: "Pull requests with a label" })).toBeTruthy();
 });

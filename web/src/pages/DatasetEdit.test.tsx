@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, type Dataset } from "../api";
+import { api, ApiError, type Dataset } from "../api";
 import { dayText } from "../dates";
 import { getProject, getUser, ForgeError, listMembers, listMyGroups, listMyProjects } from "../forge";
 import { SessionContext } from "../session";
@@ -39,7 +39,7 @@ beforeEach(() => {
     if (p === 42) return { id: 42, path_with_namespace: "acme/api", web_url: "" };
     throw new ForgeError(404);
   });
-  vi.mocked(getUser).mockResolvedValue({ id: 200, username: "uma" });
+  vi.mocked(getUser).mockResolvedValue({ id: 200, username: "uma", name: "Uma Reis" });
 });
 afterEach(() => {
   cleanup();
@@ -145,7 +145,7 @@ test("DatasetEdit opens Advanced when the dataset hides something, and saves a c
     can_rate: false,
     can_export: true,
     hidden: ["title"],
-    progress: { items: 0, mine: 0, raters: 0 },
+    progress: { items: 0, mine: 0, raters: 0, left: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
   vi.mocked(api.send).mockResolvedValue(d);
@@ -187,13 +187,14 @@ test("DatasetEdit edit mode shows picked projects and people and patches without
     can_rate: false,
     can_export: true,
     hidden: [],
-    progress: { items: 0, mine: 0, raters: 0 },
+    progress: { items: 0, mine: 0, raters: 0, left: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
   vi.mocked(api.send).mockResolvedValue(d);
   renderAt("/datasets/d1/edit");
   expect(await screen.findByRole("button", { name: "Remove acme/api" })).toBeTruthy();
-  expect(await screen.findByRole("listitem", { name: "@uma" })).toBeTruthy();
+  // Named as when they were picked.
+  expect((await screen.findByRole("listitem", { name: "@uma" })).textContent).toContain("@uma Uma Reis");
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), " v2");
   await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -234,7 +235,7 @@ test("DatasetEdit edit mode adds a label with Enter, retires one and deletes one
     can_rate: false,
     can_export: true,
     hidden: [],
-    progress: { items: 0, mine: 0, raters: 0 },
+    progress: { items: 0, mine: 0, raters: 0, left: 0 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
   vi.mocked(api.send).mockResolvedValue(undefined);
@@ -263,7 +264,7 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
     can_rate: false,
     can_export: true,
     hidden: [],
-    progress: { items: 0, mine: 0, raters: 0 },
+    progress: { items: 0, mine: 0, raters: 0, left: 0 },
   };
   const by = { id: 1, username: "olivia" };
   const history = [
@@ -333,7 +334,7 @@ test("DatasetEdit deletes a dataset once its name is typed back", async () => {
     can_rate: false,
     can_export: true,
     hidden: [],
-    progress: { items: 12, mine: 0, raters: 0 },
+    progress: { items: 12, mine: 0, raters: 0, left: 12 },
   };
   vi.mocked(api.get).mockResolvedValue(d);
   vi.mocked(api.send).mockResolvedValue(undefined);
@@ -374,7 +375,7 @@ test("on GitHub, the history and the delete warning count PRs", async () => {
     can_rate: false,
     can_export: true,
     hidden: [],
-    progress: { items: 12, mine: 0, raters: 0 },
+    progress: { items: 12, mine: 0, raters: 0, left: 12 },
   };
   const history = [
     { at: "2026-12-07T10:05:00Z", by: { id: 1, username: "olivia" }, kind: "mrs_added", detail: { added: 3, already_in_dataset: 1 } },
@@ -387,4 +388,39 @@ test("on GitHub, the history and the delete warning count PRs", async () => {
   await user.click(screen.getByRole("button", { name: "Delete dataset…" }));
   expect(screen.getByText(/12 PRs and every answer/)).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/merge request|\bMRs?\b/i);
+});
+
+// Only the server knows which labels are in use, and says so on Save.
+test("DatasetEdit keeps a label the server won't delete, and stops offering to", async () => {
+  const d: Dataset = {
+    id: "d1",
+    name: "risk",
+    source_project_ids: [42],
+    owner_id: 1,
+    keys: [
+      { key: "low", retired: false },
+      { key: "high", retired: false },
+    ],
+    members: [],
+    role: "owner",
+    can_manage: true,
+    can_rate: false,
+    can_export: true,
+    hidden: [],
+    progress: { items: 2, mine: 0, raters: 1, left: 2 },
+  };
+  vi.mocked(api.get).mockResolvedValue(d);
+  vi.mocked(api.send).mockRejectedValueOnce(new ApiError(409, "conflict"));
+  renderAt("/datasets/d1/edit");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Delete high" }));
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(await screen.findByText("high has been used in answers, so it can't be deleted. Retire it instead.")).toBeTruthy();
+  expect(screen.queryByText("will be deleted")).toBeNull();
+  expect(screen.getByText("Everything is saved.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete high" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Delete low" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Retire high" }));
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(api.send).toHaveBeenLastCalledWith("PATCH", "/api/datasets/d1/keys?key=high", { retired: true }));
 });

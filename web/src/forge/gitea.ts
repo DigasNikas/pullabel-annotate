@@ -149,11 +149,11 @@ export async function searchUsers(query: string): Promise<UserRef[]> {
   return res.data.map((u) => ({ id: u.id, username: u.login, name: u.full_name ?? "" }));
 }
 
-export async function getUser(id: number): Promise<{ id: number; username: string }> {
+export async function getUser(id: number): Promise<UserRef> {
   const res = await gt<{ data: RawUser[] }>("/users/search", { uid: String(id) });
   const u = res.data.find((x) => x.id === id);
   if (!u) throw new ForgeError(404);
-  return { id: u.id, username: u.login };
+  return { id: u.id, username: u.login, name: u.full_name ?? "" };
 }
 
 // merged is false for a pull request closed without merging. merge_base is

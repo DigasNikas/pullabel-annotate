@@ -135,7 +135,7 @@ test("encodes project paths", async () => {
 test("getUser fetches a user by id", async () => {
   const fetchMock = vi.fn(async () => json({ id: 200, username: "uma", name: "Uma" }));
   vi.stubGlobal("fetch", fetchMock);
-  expect(await getUser(200)).toEqual({ id: 200, username: "uma" });
+  expect(await getUser(200)).toEqual({ id: 200, username: "uma", name: "Uma" });
   expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("https://gitlab.example.com/api/v4/users/200");
 });
 

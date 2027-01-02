@@ -25,7 +25,7 @@ const dataset: Dataset = {
   can_rate: true,
   can_export: false,
   hidden: [],
-  progress: { items: 3, mine: 1, raters: 2 },
+  progress: { items: 3, mine: 1, raters: 2, left: 2 },
 };
 
 const mr = (iid: number): MergedMR => ({
@@ -147,4 +147,49 @@ test("Mine links nowhere when the dataset hides forge links", async () => {
   show();
   await screen.findByText("Title 1");
   expect(screen.queryAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("https://"))).toHaveLength(0);
+});
+
+// A click changed which buttons a row has, so a second one hit another label.
+test("Mine's buttons stay where they are when an answer changes", async () => {
+  show();
+  await screen.findByText("Title 1");
+  const user = userEvent.setup();
+  const buttons = () => within(row("Title 1")).getAllByRole("button");
+  const names = ["low", "high", "Skip", "Take back"];
+  const pressed = () =>
+    buttons()
+      .filter((b) => b.getAttribute("aria-pressed") === "true")
+      .map((b) => b.textContent);
+  expect(buttons().map((b) => b.textContent)).toEqual(names);
+  expect(pressed()).toEqual(["low"]);
+  await user.click(within(row("Title 1")).getByRole("button", { name: "high" }));
+  await waitFor(() => expect(pressed()).toEqual(["high"]));
+  expect(buttons().map((b) => b.textContent)).toEqual(names);
+  // Once more on the same one changes nothing.
+  await user.click(within(row("Title 1")).getByRole("button", { name: "high" }));
+  expect(api.send).toHaveBeenCalledTimes(1);
+  await user.click(within(row("Title 1")).getByRole("button", { name: "Skip" }));
+  await waitFor(() => expect(pressed()).toEqual(["Skip"]));
+  expect(buttons().map((b) => b.textContent)).toEqual(names);
+});
+
+test("Mine says when a label you used has been retired since", async () => {
+  answers[1].label = "unsure";
+  show();
+  await screen.findByText("Title 1");
+  expect(within(row("Title 1")).getByText("retired")).toBeTruthy();
+  expect(within(row("Title 2")).queryByText("retired")).toBeNull();
+});
+
+test("Mine names the project when the answers are from several", async () => {
+  answers[1].project_id = 43;
+  vi.mocked(getMR).mockImplementation(async (p, iid) => ({
+    ...mr(iid),
+    title: `Use \`x${iid}\``,
+    web_url: `https://gitlab.example.com/acme/${p === 43 ? "web" : "api"}/-/merge_requests/${iid}`,
+  }));
+  show();
+  expect(await screen.findByText("acme/web!1")).toBeTruthy();
+  expect(await screen.findByText("acme/api!2")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Use x1" }).querySelector("code")?.textContent).toBe("x1");
 });

@@ -118,9 +118,9 @@ export async function searchUsers(query: string): Promise<UserRef[]> {
   return raw.filter((u) => u.state === "active").map(({ id, username, name }) => ({ id, username, name }));
 }
 
-export async function getUser(id: number): Promise<{ id: number; username: string }> {
-  const u = await gl<{ id: number; username: string }>(`/users/${id}`);
-  return { id: u.id, username: u.username };
+export async function getUser(id: number): Promise<UserRef> {
+  const u = await gl<UserRef>(`/users/${id}`);
+  return { id: u.id, username: u.username, name: u.name };
 }
 
 // listMergedMRs returns merged MRs with merged_at in [mergedAfter, mergedBefore).

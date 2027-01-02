@@ -226,7 +226,7 @@ func run() error {
 		slog.Warn("web app not built; serving the API only")
 	}
 	var draining atomic.Bool
-	app := httpapi.NewRouter(cfg, st, ui, httpapi.RouterOptions{})
+	app := httpapi.NewRouter(cfg, st, ui, httpapi.RouterOptions{Command: commandName()})
 	srv := newHTTPServer(cfg.ListenAddr, httpapi.AccessLog(logger, httpapi.DrainGate(&draining, app)))
 	if cfg.TLSCertFile != "" {
 		reloader, err := certs.New(cfg.TLSCertFile, cfg.TLSKeyFile)

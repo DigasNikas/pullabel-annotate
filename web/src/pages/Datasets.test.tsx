@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, type DatasetSummary } from "../api";
@@ -21,7 +22,7 @@ const row = (over: Partial<DatasetSummary>): DatasetSummary => ({
   can_manage: false,
   can_rate: true,
   can_export: false,
-  progress: { items: 4, mine: 2, raters: 3 },
+  progress: { items: 4, mine: 2, raters: 3, left: 2 },
   ...over,
 });
 
@@ -50,10 +51,12 @@ test("an admin who is also a rater can label and manage, and export once they've
   await show(row({ role: "rater", can_manage: true }));
   for (const name of ["Label", "Edit"]) expect(screen.getByRole("link", { name })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Export" })).toBeNull();
-  // Export stays in its place, greyed, and says why on hover.
-  const locked = screen.getByText("Export");
-  expect(locked.tagName).not.toBe("A");
+  // Export stays in its place, greyed, and says why: on hover, and when pressed.
+  const locked = screen.getByRole("button", { name: "Export" });
   expect(locked.getAttribute("title")).toMatch(/labeled or skipped every/);
+  expect(screen.queryByText(/labeled or skipped every/)).toBeNull();
+  await userEvent.setup().click(locked);
+  expect(screen.getByText(/labeled or skipped every/)).toBeTruthy();
 });
 
 test("Export is at the forge's address", async () => {
@@ -63,7 +66,7 @@ test("Export is at the forge's address", async () => {
 });
 
 test("a manager who rates and has finished can export", async () => {
-  await show(row({ role: "owner", can_manage: true, can_export: true, progress: { items: 4, mine: 4, raters: 2 } }));
+  await show(row({ role: "owner", can_manage: true, can_export: true, progress: { items: 4, mine: 4, raters: 2, left: 0 } }));
   expect(screen.getByRole("link", { name: "Export" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Export" }).getAttribute("title")).toBeNull();
 });
@@ -80,24 +83,37 @@ test("a non-member admin manages but doesn't label", async () => {
   expect(screen.getByRole("link", { name: "Export" })).toBeTruthy();
 });
 
-test("the list shows your progress and how many people have started", async () => {
+test("the list shows your progress and how many people have answered", async () => {
   await show(row({}));
   const bar = screen.getByRole("progressbar", { name: "Your progress in risk" });
   expect(bar.getAttribute("aria-valuenow")).toBe("2");
   expect(bar.getAttribute("aria-valuemax")).toBe("4");
   expect(screen.getByText("2 of 4 labeled")).toBeTruthy();
-  expect(screen.getByText("3 people have started")).toBeTruthy();
+  expect(screen.getByText("answers from 3 people")).toBeTruthy();
+  cleanup();
+  await show(row({ progress: { items: 4, mine: 0, raters: 0, left: 4 } }));
+  expect(screen.getByText("no answers yet")).toBeTruthy();
+});
+
+// There's nothing left to label once the rest are skipped.
+test("a dataset with only skipped ones left is finished", async () => {
+  await show(row({ progress: { items: 4, mine: 3, raters: 1, left: 0 } }));
+  expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Your labels" })).toBeTruthy();
+  expect(screen.getByText("3 of 4 labeled, 1 skipped")).toBeTruthy();
+  expect(screen.getByText("answers from 1 person")).toBeTruthy();
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("4");
 });
 
 test("a dataset you've finished offers your labels instead of Label", async () => {
-  await show(row({ progress: { items: 4, mine: 4, raters: 1 } }));
+  await show(row({ progress: { items: 4, mine: 4, raters: 1, left: 0 } }));
   expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
   expect(screen.getByRole("link", { name: "Your labels" }).getAttribute("href")).toBe("/datasets/d1/mine");
   expect(screen.getByText("All 4 labeled")).toBeTruthy();
 });
 
 test("a dataset without merge requests says so, and owners can add some", async () => {
-  await show(row({ can_manage: true, progress: { items: 0, mine: 0, raters: 0 } }));
+  await show(row({ can_manage: true, progress: { items: 0, mine: 0, raters: 0, left: 0 } }));
   expect(screen.getByText("No merge requests yet")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Add merge requests" }).getAttribute("href")).toBe("/datasets/d1/edit#mrs");
   expect(screen.queryByRole("link", { name: "Label" })).toBeNull();
@@ -117,7 +133,7 @@ const github = {
 test("on GitHub, datasets count pull requests", async () => {
   vi.mocked(api.get).mockResolvedValue([
     row({ role: "admin", can_manage: true, can_rate: false }),
-    row({ id: "d2", name: "empty", role: "owner", can_manage: true, progress: { items: 0, mine: 0, raters: 0 } }),
+    row({ id: "d2", name: "empty", role: "owner", can_manage: true, progress: { items: 0, mine: 0, raters: 0, left: 0 } }),
   ]);
   render(
     <SessionContext.Provider value={github}>

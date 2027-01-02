@@ -145,19 +145,20 @@ export async function listMembers(
   return raw.filter((u) => u.login.toLowerCase().includes(q)).map((u) => ({ id: u.id, username: u.login, name: "" }));
 }
 
-// searchUsers finds GitHub accounts by login, for adding raters the
+// searchUsers finds people on GitHub by login, for adding raters the
 // repository doesn't list: GitHub lists collaborators only to those who can
-// write, which a read-only app can't.
+// write, which a read-only app can't. Organizations are left out: as a person,
+// one could never sign in.
 export async function searchUsers(query: string): Promise<UserRef[]> {
   const q = query.trim();
   if (!q) return [];
-  const res = await gh<{ items: { id: number; login: string }[] }>("/search/users", { q: `${q} in:login`, per_page: "10" });
+  const res = await gh<{ items: { id: number; login: string }[] }>("/search/users", { q: `${q} in:login type:user`, per_page: "10" });
   return res.items.map((u) => ({ id: u.id, username: u.login, name: "" }));
 }
 
-export async function getUser(id: number): Promise<{ id: number; username: string }> {
-  const u = await gh<{ id: number; login: string }>(`/user/${id}`);
-  return { id: u.id, username: u.login };
+export async function getUser(id: number): Promise<UserRef> {
+  const u = await gh<{ id: number; login: string; name: string | null }>(`/user/${id}`);
+  return { id: u.id, username: u.login, name: u.name ?? "" };
 }
 
 // updated_at says when the pull request last changed; listing stops there.
