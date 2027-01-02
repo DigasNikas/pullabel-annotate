@@ -7,6 +7,7 @@ import { forgeLookups } from "../limit";
 import { applyFilters, filtersSummary, needsDetails, noFilters, type MRFilters } from "../mrFilters";
 import { sampleAll, sampleRandom } from "../sampling";
 import { FinderFilters } from "./FinderFilters";
+import { Title } from "./Title";
 
 // The server takes up to 10,000 MRs per request; one request makes one
 // history entry, so most imports show as a single line.
@@ -429,7 +430,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
                           {t.ref}
                           {m.iid}
                         </span>{" "}
-                        {m.title}
+                        <Title text={m.title} />
                       </label>
                       <span className="muted small">
                         {m.author.username}, {dateText(m.merged_at)}

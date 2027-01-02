@@ -142,12 +142,12 @@ test("MRs picked by hand stay picked through another search, and the page says w
 });
 
 test("the list to pick from names the project when there are several", async () => {
-  vi.mocked(listMergedMRs).mockImplementation(async (p) => [mr(1, { project_id: p })]);
+  vi.mocked(listMergedMRs).mockImplementation(async (p) => [mr(1, { project_id: p, title: "`t1`" })]);
   const { rerender } = render(<MRFinder projects={[api, web]} onSelection={onSelection} />);
   const user = userEvent.setup();
   await user.click(find());
   await user.selectOptions(await screen.findByLabelText("Sampling"), "manual");
-  expect(screen.getByRole("checkbox", { name: "acme/api!1 t1" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "acme/api!1 t1" })).toBeTruthy(); // and code in titles as code
   expect(screen.getByRole("checkbox", { name: "acme/web!1 t1" })).toBeTruthy();
   rerender(<MRFinder projects={[api]} onSelection={onSelection} />);
   await user.click(find());
