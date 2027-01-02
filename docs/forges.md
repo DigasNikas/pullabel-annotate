@@ -2,7 +2,23 @@
 
 A forge, in Pullabel, is a connection to a GitLab, GitHub, Gitea or Forgejo: where it is, how people sign in, who may, and who its admins are. One Pullabel can have several. Each has its own address, such as `https://pullabel.example.com/acme`, with its own datasets, answers, admins and sessions. Two can connect to the same GitLab with different groups, and still share nothing.
 
-Whoever runs Pullabel adds them, with its commands ([how to run them](install.md#commands) depends on how it's installed). `forge app` says what to create on the forge, so that people can sign in:
+Whoever runs Pullabel adds them, on the admin page or with commands. Both follow the same rules and change the same forges.
+
+## On the admin page
+
+This prints a link to it ([how to run it](install.md#commands) depends on how Pullabel is installed):
+
+```sh
+pullabel-annotate admin
+```
+
+Open the link within 10 minutes, then press **+ Add forge**. The form says what to create on the forge so that people can sign in, with your own addresses filled in. **Test connection** says whether the forge answers and knows that app. Once it's added, the forge's address is in the list.
+
+**Edit**, beside each forge, is where you change it, sign everyone out of it, or remove it. [Sessions and access](operations.md#the-admin-page) says how the link works and who can make one.
+
+## With commands
+
+For scripts and [agents](agents.md), or if you'd rather stay in the terminal. `forge app` says what to create on the forge, so that people can sign in:
 
 ```sh
 pullabel-annotate forge app --kind gitlab --url https://gitlab.example.com
@@ -20,32 +36,32 @@ A running Pullabel has the new forge within 10 seconds. With one, `/` leads stra
 
 ## A forge's settings
 
-| Option | Meaning |
-| --- | --- |
-| `<slug>` | The first part of the forge's address: `acme` is at `/acme`. 2 to 40 lowercase letters, digits and dashes. |
-| `--name` | What people see at the top of each page, and where they choose a forge. |
-| `--kind` | `gitlab`, `github`, `gitea` or `forgejo`. |
-| `--url` | Where the forge is, without a trailing path: `https://gitlab.com`, `https://gitlab.example.com`, `https://gitea.com`, `https://codeberg.org`. On GitHub, leave it out for GitHub.com or give your Enterprise Server, e.g. `https://github.acme.com`. |
-| `--client-id` | The client ID of the sign-in app: the GitLab or Gitea OAuth application, or the GitHub App. Not with Forgejo. |
-| `--token-login` | Lets people sign in by pasting a read-only personal access token. Required with Forgejo. |
-| `--allowed-groups` | Who may sign in: a comma-separated list, or `"*"` for anyone with an account on the forge. On GitLab, group paths (`acme/engineering`); members of subgroups count. On GitHub, Gitea and Forgejo, organizations (`acme`) or teams (`acme/backend`). |
-| `--admins` | Comma-separated people who can see and manage every dataset on this forge: `id:` and a forge user ID (`id:1234`), or a username. Prefer IDs: a username can be renamed or deleted and then taken by someone else. An admin who signs in by username gets a log line with their ID. |
+| On the page | Option | Meaning |
+| --- | --- | --- |
+| Address | `<slug>` | The first part of the forge's address: `acme` is at `/acme`. 2 to 40 lowercase letters, digits and dashes. |
+| Name | `--name` | What people see at the top of each page, and where they choose a forge. |
+| Type | `--kind` | `gitlab`, `github`, `gitea` or `forgejo`. |
+| Forge address | `--url` | Where the forge is, without a trailing path: `https://gitlab.com`, `https://gitlab.example.com`, `https://gitea.com`, `https://codeberg.org`. On GitHub, leave it out for GitHub.com or give your Enterprise Server, e.g. `https://github.acme.com`. |
+| Application ID, or Client ID | `--client-id` | The client ID of the sign-in app: the GitLab or Gitea OAuth application, or the GitHub App. Not with Forgejo. |
+| Let people sign in with a read-only personal access token | `--token-login` | Lets people sign in by pasting a read-only personal access token. Required with Forgejo. |
+| Who can sign in | `--allowed-groups` | Who may sign in: a comma-separated list, or `*` for anyone with an account on the forge (quote it in a shell: `"*"`). On GitLab, group paths (`acme/engineering`); members of subgroups count. On GitHub, Gitea and Forgejo, organizations (`acme`) or teams (`acme/backend`). |
+| Admins | `--admins` | Comma-separated people who can see and manage every dataset on this forge: `id:` and a forge user ID (`id:1234`), or a username. Prefer IDs: a username can be renamed or deleted and then taken by someone else. An admin who signs in by username gets a log line with their ID. |
 
-You need at least one way to sign in: `--client-id`, `--token-login`, or both, in which case the sign-in page offers both. None of this is secret: no forge here needs a client secret.
+You need at least one way to sign in: an app, personal access tokens, or both, in which case the sign-in page offers both. None of this is secret: no forge here needs a client secret.
 
 ## Changing or removing one
 
-`forge list` shows the forges and their settings. `forge edit <slug>` changes what you give it and leaves the rest:
+On the admin page, press **Edit** beside the forge. With commands, `forge list` shows the forges and their settings, and `forge edit <slug>` changes what you give it and leaves the rest:
 
 ```sh
 pullabel-annotate forge edit acme --allowed-groups acme/engineering,acme/data
 ```
 
-- People who are signed in keep the access they have until they sign in again. When you take a group or an admin away, end their sessions too: `pullabel-annotate sign-out --forge acme --all`. See [Sessions and access](operations.md#sessions-and-access).
-- A new slug (`--slug`) is a new address: old links stop working and everyone on that forge signs in again. `forge edit` asks before it does that.
-- The kind and the address can't change, because the datasets hold that forge's project and MR numbers. Add another forge instead.
+- People who are signed in keep the access they have until they sign in again. When you take a group or an admin away, end their sessions too: **Sign everyone out** on the page, or `pullabel-annotate sign-out --forge acme --all`. See [Sessions and access](operations.md#sessions-and-access).
+- A new slug (Address on the page, `--slug`) is a new address: old links stop working and everyone on that forge signs in again. Both ways say so first.
+- The kind and the forge's own address can't change, because the datasets hold that forge's project and MR numbers. Add another forge instead.
 
-`forge remove <slug>` deletes a forge with its datasets, answers and sessions, for good. It says how many there are and asks you to type the slug first. Export the datasets before, if you want to keep the labels.
+**Remove forge…** on the page, or `forge remove <slug>`, deletes a forge with its datasets, answers and sessions, for good. Both say how many there are and ask you to type the slug first. Export the datasets before, if you want to keep the labels.
 
 ## The sign-in app
 
@@ -58,7 +74,7 @@ Each forge needs one of these, made once by whoever runs Pullabel:
 | Gitea | OAuth, in the browser | A non-confidential OAuth2 application |
 | Forgejo, Codeberg | Personal access token | Nothing |
 
-`forge app --kind <kind> --url <address>` prints the page to open and what to enter there, with your own addresses filled in. The details are below. `<PUBLIC_URL>` is where people open Pullabel, e.g. `https://pullabel.example.com`, or `http://localhost:8080` on your own machine. Whichever forge they're for, sign-ins come back to the same `<PUBLIC_URL>/callback`, so one app can serve several connections to the same forge.
+The form on the admin page says where to create it and what to enter, with your own addresses filled in, and so does `forge app --kind <kind> --url <address>`. The details are below. `<PUBLIC_URL>` is where people open Pullabel, e.g. `https://pullabel.example.com`, or `http://localhost:8080` on your own machine. Whichever forge they're for, sign-ins come back to the same `<PUBLIC_URL>/callback`, so one app can serve several connections to the same forge.
 
 Every kind can also use [personal access tokens](#personal-access-tokens) (`--token-login`), which is the quickest way to try Pullabel before creating an app.
 

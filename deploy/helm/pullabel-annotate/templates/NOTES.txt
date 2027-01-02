@@ -1,17 +1,12 @@
 Pullabel Annotate is starting. It's at {{ .Values.config.publicUrl }}
 
-Next, connect the GitLab, GitHub, Gitea or Forgejo that people sign in with. This
-says how to create the app that lets them, on gitlab.com for example:
+Next, connect the GitLab, GitHub, Gitea or Forgejo that people sign in with, on
+the admin page. This prints a link to it, which works once, within 10 minutes:
 
-  {{ include "pullabel.command" . }} forge app --kind gitlab --url https://gitlab.com
+  {{ include "pullabel.command" . }} admin
 
-And this adds it, with that app's client ID and the groups whose members may sign
-in ("*" for anyone with an account there):
-
-  {{ include "pullabel.command" . }} forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com --client-id ID --allowed-groups acme
-
-Without an app, give --token-login instead of --client-id: people then paste a
-read-only personal access token to sign in.
+The form there says what to create on the forge. To do it with commands instead:
+https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/forges.md
 {{- if and (hasPrefix "https://" .Values.config.publicUrl) .Values.ingress.enabled (not .Values.ingress.tls) }}
 
 ingress.tls is empty, so this ingress serves plain HTTP. That's fine if TLS

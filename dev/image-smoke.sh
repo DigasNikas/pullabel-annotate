@@ -28,6 +28,11 @@ done
 check healthz ok "$(curl -s "$at/healthz")"
 check readyz ok "$(curl -s "$at/readyz")"
 check "no forge at first" '[]' "$(curl -s "$at/api/forges")"
+# More people may read a team's log than may add forges: it says how to make a
+# link to the admin page, and never has one.
+check "the log says how to add one" 1 "$(docker logs "$id" 2>&1 | grep -c 'command="pullabel-annotate admin"')"
+check "admin needs no terminal" 1 "$(docker exec "$id" /pullabel-annotate admin | grep -cE "^ *$at/admin#[0-9a-f]{32}\$")"
+check "no link in the log" 0 "$(docker logs "$id" 2>&1 | grep -c '/admin#')"
 docker exec "$id" /pullabel-annotate forge add acme --name GitLab --kind gitlab \
   --url https://gitlab.example.com --client-id dummy --allowed-groups '*' >/dev/null
 # The running server has it within 10 seconds.

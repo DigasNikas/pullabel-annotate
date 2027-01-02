@@ -2,17 +2,15 @@
 
 Blind, multi-rater labeling of merged GitLab merge requests and GitHub, Gitea or Forgejo pull requests, without your code ever leaving your forge.
 
-This package runs Pullabel Annotate on your own machine. Connect the GitLab, GitHub, Gitea or Forgejo you sign in with, here GitLab.com with a read-only personal access token, then start it:
+This package runs Pullabel Annotate on your own machine:
 
 ```sh
-npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
-  --token-login --allowed-groups "*"
 npx pullabel-annotate
 ```
 
-Then open <http://localhost:8080>.
+Its last line is a link to the admin page, where you add the GitLab, GitHub, Gitea or Forgejo you sign in with. Tick personal access tokens there and you can start without creating an app on the forge: you sign in by pasting a read-only token.
 
-[Set up your forges](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/forges.md) has the options for the others, and how to sign in through an app instead.
+The link works once, within 10 minutes. `npx pullabel-annotate admin`, in another terminal, prints a new one. [Set up your forges](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/forges.md) has the details for each kind, and the commands that do the same.
 
 Setting it up through an AI agent? It should follow [docs/agents.md](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/agents.md): `forge app`, `forge add` and `check`.
 

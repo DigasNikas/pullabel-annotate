@@ -167,8 +167,9 @@ export default function Home() {
           <div>
             <h2>Run it yourself</h2>
             <p className="muted">
-              One small binary serves the API and the web app: on your laptop, with Docker Compose and its own Postgres, or on Kubernetes.{" "}
-              <code>forge add</code> connects the forge people sign in with. Connect several and each keeps its own datasets.
+              One small binary serves the API and the web app: on your laptop, with Docker Compose and its own Postgres, or on Kubernetes. A
+              link it prints opens the page where you connect the forge people sign in with. Connect several and each keeps its own
+              datasets.
             </p>
             <dl className="steps forge-needs" aria-label="What your forge needs">
               <dt>GitLab</dt>
@@ -183,18 +184,16 @@ export default function Home() {
               <dd>Nothing to create. People sign in with read-only personal access tokens.</dd>
             </dl>
             <p className="muted small">
-              No client secret on any of them, and every forge can take personal tokens to try Pullabel before you make an app. The
+              No client secret on any of them, and every forge can take personal tokens, to try Pullabel before you make an app. The
               project's docs cover installing, configuring and running it.
             </p>
           </div>
           <pre className="code" tabIndex={0}>
             <code>
-              <span className="c"># On your laptop, with GitLab.com</span>
-              {"\n"}npx pullabel-annotate forge add gitlab \{"\n"}
-              {"  "}--name GitLab --kind gitlab --url https://gitlab.com \{"\n"}
-              {"  "}--token-login --allowed-groups "*"{"\n"}npx pullabel-annotate{"\n\n"}
+              <span className="c"># On your laptop</span>
+              {"\n"}npx pullabel-annotate{"\n\n"}
               <span className="c"># For your team, with its own Postgres</span>
-              {"\n"}npx pullabel-annotate init --compose{"\n"}docker compose up -d{"\n\n"}
+              {"\n"}npx pullabel-annotate init --compose{"\n"}docker compose up -d{"\n"}docker compose run --rm pullabel admin{"\n\n"}
               <span className="c"># Kubernetes</span>
               {"\n"}helm install pullabel-annotate \{"\n"}
               {"  "}oci://ghcr.io/digasnikas/charts/pullabel-annotate \{"\n"}

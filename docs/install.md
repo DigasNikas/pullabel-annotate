@@ -11,19 +11,19 @@ Pullabel is one binary that serves both the API and the web app. Every release s
 | deb and rpm | [Releases](https://github.com/DigasNikas/pullabel-annotate/releases) | A Linux server with systemd |
 | Archives | [Releases](https://github.com/DigasNikas/pullabel-annotate/releases) | Anything else: Linux, macOS and Windows on amd64 and arm64 |
 
-Whichever you pick, the order is the same: say where people will open Pullabel, start it, then connect the GitLab, GitHub, Gitea or Forgejo they sign in with. The recipes below connect GitLab.com through an app you create there; [Set up your forges](forges.md) has the steps for each kind, and [Configuration](configuration.md) has Pullabel's own settings.
+Whichever you pick, the order is the same: say where people will open Pullabel, start it, then connect the GitLab, GitHub, Gitea or Forgejo they sign in with. You do that last part on the admin page. Each recipe below ends with the command that prints a link to it, which works once, within 10 minutes. The form there says what to create on the forge. [Set up your forges](forges.md) has more on each kind, and the commands that do the same, and [Configuration](configuration.md) has Pullabel's own settings.
 
 ## On your own machine
 
-Nothing to set up first. This lets you sign in to GitLab.com by pasting a read-only personal access token, with no app to create:
+Nothing to set up first:
 
 ```sh
-npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
-  --token-login --allowed-groups "*"
 npx pullabel-annotate
 ```
 
-Then open <http://localhost:8080>. With Homebrew, `brew install digasnikas/tap/pullabel-annotate`, and leave out `npx`.
+While no forge is connected, its last line is the link to the admin page. To try Pullabel without creating an app, tick personal access tokens there: you then sign in by pasting a read-only one. If the link is too old, `npx pullabel-annotate admin`, in another terminal, prints a new one.
+
+With Homebrew, `brew install digasnikas/tap/pullabel-annotate`, and leave out `npx`.
 
 With no `PUBLIC_URL`, Pullabel runs in local mode: it listens on `127.0.0.1:8080`, where nobody else can reach it, and keeps its data in SQLite at `~/.pullabel/pullabel.db`. The npm package downloads only the binary for your platform.
 
@@ -33,15 +33,10 @@ With no `PUBLIC_URL`, Pullabel runs in local mode: it listens on `127.0.0.1:8080
 mkdir pullabel-annotate && cd pullabel-annotate
 npx pullabel-annotate init --compose
 docker compose up -d
-docker compose run --rm pullabel forge app --kind gitlab --url https://gitlab.com
+docker compose run --rm pullabel admin
 ```
 
-With Homebrew, the second command is `pullabel-annotate init --compose`. The last one says what to create on GitLab, so that people can sign in. Once you have, connect it with the ID GitLab gave you:
-
-```sh
-docker compose run --rm pullabel forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
-  --client-id <application id> --allowed-groups acme
-```
+With Homebrew, the second command is `pullabel-annotate init --compose`. The last one prints the link to the admin page.
 
 `init` asks where people will open Pullabel and writes that to `.env`, with a random password for the bundled Postgres, and a `docker-compose.yml`. It won't overwrite an existing `.env` unless you pass `--force`. It only writes those two files, so it doesn't need Docker. On a machine without Node or Homebrew, run it from the image instead. The image writes into the folder you mount, and `-u` makes the files yours rather than the image's user:
 
@@ -63,8 +58,7 @@ Each release also attaches `docker-compose.yml` and `pullabel-annotate.env.examp
 ```sh
 docker run -d --name pullabel -p 8080:8080 -v pullabel:/data -e PUBLIC_URL=https://pullabel.example.com \
   ghcr.io/digasnikas/pullabel-annotate
-docker exec pullabel /pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
-  --client-id <application id> --allowed-groups acme
+docker exec pullabel /pullabel-annotate admin
 ```
 
 With no `DATABASE_URL` the container keeps SQLite in `/data`, so mount a volume there. Always set `PUBLIC_URL` in a container: without it Pullabel listens on `127.0.0.1` inside the container, where nothing outside can reach it.
@@ -82,8 +76,7 @@ helm install pullabel-annotate oci://ghcr.io/digasnikas/charts/pullabel-annotate
   --set database.existingSecret=pullabel-db \
   --set ingress.enabled=true --set ingress.host=pullabel.example.com
 
-kubectl exec deploy/pullabel-annotate -- /pullabel-annotate forge add gitlab --name GitLab --kind gitlab \
-  --url https://gitlab.com --client-id <application id> --allowed-groups acme
+kubectl exec deploy/pullabel-annotate -- /pullabel-annotate admin
 ```
 
 The chart runs two replicas by default, with liveness (`/healthz`) and readiness (`/readyz`) probes and a locked-down security context. The deployment is named after the release; the notes `helm install` prints have the exact command. It needs Postgres: it refuses to render a `sqlite://` URL with more than one replica, and with one replica SQLite lives in an `emptyDir` that's lost with the pod, forges included. Connect as an ordinary role: [How forges are kept apart](operations.md#how-forges-are-kept-apart) says why, and how to make one. [Configuration](configuration.md#helm-values) lists every value.
@@ -96,13 +89,12 @@ Download the package for your architecture from the [releases](https://github.co
 sudoedit /etc/pullabel-annotate/pullabel-annotate.env
 ```
 
-Then start it, and connect your forge:
+Then start it, and get the link to the admin page:
 
 ```sh
 sudo systemctl enable --now pullabel-annotate
 cd /etc/pullabel-annotate
-sudo pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
-  --client-id <application id> --allowed-groups acme
+sudo pullabel-annotate admin
 ```
 
 The package installs `/usr/bin/pullabel-annotate` and a systemd service that reads `/etc/pullabel-annotate/pullabel-annotate.env` (kept on upgrade) and runs as a dynamic, unprivileged user. Without `DATABASE_URL`, SQLite lives in `/var/lib/pullabel-annotate`. Logs go to the journal: `journalctl -u pullabel-annotate`.
@@ -113,7 +105,7 @@ For a team, serve it over HTTPS: either with your own certificate (`TLS_CERT_FIL
 
 ## Plain binaries
 
-Each release has `tar.gz` archives for Linux and macOS and `zip` archives for Windows, on amd64 and arm64, with a `checksums.txt`. Unpack, put `pullabel-annotate` on your `PATH`, and go on as [on your own machine](#on-your-own-machine), without `npx`. To run it for a team, `pullabel-annotate init` first: it asks for the address and writes the `.env` that Pullabel and its commands read in that directory.
+Each release has `tar.gz` archives for Linux and macOS and `zip` archives for Windows, on amd64 and arm64, with a `checksums.txt`. Unpack, put `pullabel-annotate` on your `PATH`, and go on as [on your own machine](#on-your-own-machine), without `npx`. To run it for a team, `pullabel-annotate init` first: it asks for the address and writes the `.env` that Pullabel and its commands read in that directory. Then start it, and run `pullabel-annotate admin` there.
 
 On macOS, a binary downloaded with a browser is quarantined by Gatekeeper; `xattr -d com.apple.quarantine pullabel-annotate` clears it. The Homebrew cask does this for you.
 
@@ -153,7 +145,7 @@ They work on the database the server uses, whether it's running or not, and need
 | Helm | `kubectl exec deploy/pullabel-annotate -- /pullabel-annotate …`, with the release's name and namespace |
 | deb, rpm | `sudo pullabel-annotate …`, in `/etc/pullabel-annotate` |
 
-`forge remove`, and `forge edit` with a new slug, ask before they go on. With `docker exec` and `kubectl exec`, add `-it` to answer, or `--yes` to the command.
+`forge remove`, and `forge edit` with a new slug, ask before they go on. With `docker exec` and `kubectl exec`, add `-it` to answer, or `--yes` to the command. No other command needs `-it`.
 
 ```
 pullabel-annotate         start the server (reads settings from the

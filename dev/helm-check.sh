@@ -33,7 +33,8 @@ name="sqlite with 1 replica renders"
 render --set database.url=sqlite:///data/p.db --set replicaCount=1; ok
 
 # The forges people sign in with are in the database, and the notes say how to
-# add one, with the command Pullabel's own messages suggest too.
+# get to the page that adds one, with the command Pullabel's own messages suggest
+# too.
 name="no forge settings; the notes say how to add one"
 command='kubectl exec --namespace team deploy/t-pullabel-annotate -- /pullabel-annotate'
 render --namespace team
@@ -46,7 +47,7 @@ out=$(docker run --rm -v "$PWD/deploy/helm:/charts:ro" --entrypoint sh alpine/he
   cp -r /charts/pullabel-annotate /tmp/chart && cd /tmp/chart && mv templates/NOTES.txt .
   echo "notes: |{{ tpl (.Files.Get \"NOTES.txt\") . | nindent 2 }}" > templates/notes.yaml
   helm template t . -f /charts/ci-values.yaml --namespace team -s templates/notes.yaml')
-has "^ *$command forge add "; ok
+has "^ *$command admin\$"; ok
 
 name="digest pinning"
 render --set image.digest=sha256:abc

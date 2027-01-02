@@ -32,6 +32,8 @@ Pick one. The last column is how to run Pullabel's commands there: in the steps 
 
 `<address>/readyz` answers `ok` when it's ready.
 
+The person can do steps 3 and 4 in their browser instead, on the admin page, if they'd rather. Run `pullabel-annotate admin` and give them the link it prints. It works once, within 10 minutes, so don't open it yourself. Go on with step 5 when they say the forge is there.
+
 `init` writes a `.env` in the directory it's run in, and with `--compose` a `docker-compose.yml` with its own Postgres. `--no-input` never asks anything. With `--compose` and an `https://` address, say whether Caddy should run in front, with a Let's Encrypt certificate: `--caddy y` (the name must point at the server, with ports 80 and 443 open), or `--caddy n` if there's another proxy. `init` refuses to replace an existing `.env`; add `--force` only if the person agreed.
 
 Without Node, the image runs `init` too: `docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/digasnikas/pullabel-annotate init …`.
@@ -80,5 +82,6 @@ Every command in these steps except `init` takes `--json`. For `check` and `forg
 ## Don't
 
 - Create the forge app, or sign in, for the person in a browser.
+- Open the link to the admin page: it's the person's, and works only once.
 - Put a client secret anywhere: no forge app here has one.
 - Put a real token in `.env` or in a command: Pullabel never needs one.

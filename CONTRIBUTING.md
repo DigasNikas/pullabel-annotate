@@ -20,14 +20,13 @@ All development runs in containers, so you don't need Go or Node installed. You 
 
 `dev/image-smoke.sh` checks the production image under a read-only root filesystem, and `dev/helm-check.sh` lints and renders the Helm chart. CI runs both.
 
-`make dev` needs no settings. While it runs, give it the forge you want to work with, from another terminal:
+`make dev` needs no settings. While it runs, this prints a link to the admin page, from another terminal:
 
 ```sh
-docker compose -f dev/compose.yml exec app /tmp/pullabel-annotate forge add gitlab --name GitLab --kind gitlab \
-  --url https://gitlab.com --token-login --allowed-groups "*"
+docker compose -f dev/compose.yml exec app /tmp/pullabel-annotate admin
 ```
 
-With `--token-login` you sign in by pasting a read-only personal access token: `read_api` on GitLab, a fine-grained one on GitHub. To use an app instead, `forge app --kind gitlab` in place of `forge add …` says how to make one for `http://localhost:8080`. [Set up your forges](docs/forges.md) has the options for each kind. Add as many as you like: they stay in the dev database, `pullabel_dev`. The other commands work the same way, `check` for example.
+Add the forge you want to work with there. With personal access tokens ticked you sign in by pasting a read-only one, `read_api` on GitLab or a fine-grained one on GitHub, and need no app. Add as many forges as you like: they stay in the dev database, `pullabel_dev`. The other commands work the same way, `check` for example.
 
 Settings such as `SESSION_TTL` or `LOG_FORMAT` go in `dev/.env`, if you want any.
 

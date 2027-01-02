@@ -35,22 +35,23 @@ Everyone sees their datasets and how far they've got.
 
 ## Try it
 
-On your own machine, with nothing else to set up. This connects GitLab.com, where you sign in by pasting a read-only personal access token, and starts Pullabel:
+On your own machine, with nothing else to set up:
 
 ```sh
-npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
-  --token-login --allowed-groups "*"
 npx pullabel-annotate
 ```
 
-Then open <http://localhost:8080>. With Homebrew it's `brew install digasnikas/tap/pullabel-annotate`, and the same without `npx`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`. [Set up your forges](docs/forges.md) has the same for GitHub, Gitea and Forgejo, and how to sign in through an app instead of a token.
+Its last line is a link to the admin page, where you add the GitLab, GitHub, Gitea or Forgejo you sign in with. Tick personal access tokens there and you can start without creating an app on the forge: you sign in by pasting a read-only token. The new forge's address is in the list, to open right away.
 
-For a team, `init --compose` writes the settings and a `docker-compose.yml` with its own Postgres, and ends with the commands that connect your forge, or several:
+With Homebrew it's `brew install digasnikas/tap/pullabel-annotate`, and the same without `npx`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`.
+
+For a team, `init --compose` writes the settings and a `docker-compose.yml` with its own Postgres. The last command prints the link to the admin page, to connect your forge, or several:
 
 ```sh
 mkdir pullabel-annotate && cd pullabel-annotate
 npx pullabel-annotate init --compose
 docker compose up -d
+docker compose run --rm pullabel admin
 ```
 
 No Node? `docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/digasnikas/pullabel-annotate init --compose` does the same.

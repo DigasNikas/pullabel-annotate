@@ -18,7 +18,8 @@ Label keys are free-form (`low`/`medium`/`high`, `1` to `4`, `feature`/`bugfix`)
 
 | Role | Can |
 | --- | --- |
-| Admin of a forge (its `--admins`) | See and manage every dataset on that forge |
+| Server admin (whoever can run Pullabel's commands) | Add, change and remove forges. Sees no datasets or answers |
+| Admin of a forge (one of its Admins) | See and manage every dataset on that forge, and nothing of the forge's own settings |
 | Dataset owner | Edit the dataset, add MRs, see progress and history, export, delete. Labels only if also a rater |
 | Rater | Label every MR in the datasets they're on, and see only their own labels |
 
@@ -49,6 +50,7 @@ Each MR is stored with the commits it was added at: the commit it merged as, its
 - **Tokens pass through the server at sign-in, and stay in the browser after.** At sign-in the browser hands the forge token to the server once, which uses it to learn who the person is and which groups they're in, then drops it and issues its own session cookie. It never stores or logs the token, and a test checks the database and logs for it. On GitHub the server also relays the device flow and token refresh, since GitHub's endpoints can't be called from a page; those tokens go straight back to the browser. So run Pullabel somewhere you'd trust with your raters' read-only tokens: whoever controls the server also controls the page that holds them. On GitLab it calls `/api/v4/personal_access_tokens/self`, `/oauth/token/info` (when the token isn't a personal one), `/api/v4/user` and `/api/v4/groups`; on GitHub, Gitea and Forgejo, `/user`, `/user/orgs` and `/user/teams`.
 - **Access is read-only.** GitLab apps ask for `read_api`, the GitHub App for read access to contents, pull requests and members, Gitea apps for `read:repository`, `read:organization` and `read:user`. The forge enforces these. Pasted personal tokens are another matter: GitLab's scopes are checked, but GitHub fine-grained tokens and Gitea and Forgejo tokens can't be inspected, so they're as read-only as the person made them. See [Set up your forge](forges.md#personal-access-tokens).
 - **Group changes take effect at the next sign-in.** Groups are read when someone signs in. Sign people out with `pullabel-annotate sign-out` to apply a removal at once: see [Sessions and access](operations.md#sessions-and-access).
+- **Whoever runs the server manages its forges, and sees none of their data there.** The admin page opens with a link that only a command on the server can make. Someone who can run that command could add a forge with another one anyway, so the page gives nobody more than they had. It has no password, and its sign-in reaches no datasets or answers. A forge's admins can't open it. That separation is of the page alone: whoever has the server also has its database, labels included.
 - **Forge permissions apply as they are.** A rater can only load MRs from projects they can already read, so Pullabel can't show anyone code they couldn't see before.
 - **You run it**, on your infrastructure, with your database.
 
@@ -58,4 +60,4 @@ One Pullabel can connect to several forges: your own GitLab and GitLab.com, GitL
 
 People choose a forge at `/` and sign in to it. With only one, `/` leads straight there. They can be signed in to two at once, but an account on GitLab and one on GitHub are two users to Pullabel, and a dataset's projects are all on one forge.
 
-Whoever runs Pullabel adds the forges from the command line: see [Set up your forges](forges.md). That's not something a forge's admins can do.
+Whoever runs Pullabel adds the forges, on the admin page or with commands: see [Set up your forges](forges.md). That's not something a forge's admins can do.

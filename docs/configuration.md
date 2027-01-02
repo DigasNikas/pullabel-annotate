@@ -4,7 +4,7 @@ Pullabel reads its settings from environment variables. It also reads a `.env` f
 
 Settings are read once, at startup. Restart Pullabel after changing them.
 
-The forges people sign in with, and who may sign in, aren't settings. They're in the database, you change them with `pullabel-annotate forge`, and a running Pullabel picks the change up by itself: see [Set up your forges](forges.md).
+The forges people sign in with, and who may sign in, aren't settings. They're in the database, you change them on the admin page or with `pullabel-annotate forge`, and a running Pullabel picks the change up by itself: see [Set up your forges](forges.md).
 
 ## Settings
 

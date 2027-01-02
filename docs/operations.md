@@ -189,15 +189,31 @@ Give several usernames, or `--all` to sign everyone out, say after changing the 
 
 Forge tokens stay in the person's browser. The server sees the token once at sign-in and doesn't store or log it.
 
+### The admin page
+
+`/admin` is where [forges](forges.md) are added, changed and removed. Nobody has an account or a password for it. This prints a link that opens it ([how to run it](install.md#commands)):
+
+```sh
+pullabel-annotate admin
+```
+
+The link works once, within 10 minutes, and signs that browser in for 8 hours, whatever `SESSION_TTL` says. Making one takes being able to run Pullabel's commands on the server. Without a sign-in, `/admin` shows that command to anyone who can open Pullabel, and nothing more: it's of no use without access to the server.
+
+The link carries its secret after the `#`, which browsers don't send, so it's in no access log or proxy log. The database has only a hash of it. On your own machine, a server with no forge prints a link when it starts. A server for a team, one with a `PUBLIC_URL`, never logs a link, only the command.
+
+**Sign out** on the page ends the sign-in. `pullabel-annotate sign-out --all` ends all of them, and every link nobody has opened yet, besides signing everyone out of every forge.
+
 ## Logs
 
-Pullabel logs to standard error: startup (version, listen address, database), one line per request (method, path, status, size and time, without the query string), sign-in failures, dataset deletions (which dataset, by whom) and internal errors. Health checks aren't logged. Lines are `key=value` text by default; `LOG_FORMAT=json` writes one JSON object per line for a log collector. With the deb or rpm, read logs with `journalctl -u pullabel-annotate`.
+Pullabel logs to standard error: startup (version, listen address, database), one line per request (method, path, status, size and time, without the query string), sign-in failures, dataset deletions (which dataset, by whom), sign-ins to the admin page, every change made to a forge there, and internal errors. Health checks aren't logged. Lines are `key=value` text by default; `LOG_FORMAT=json` writes one JSON object per line for a log collector. With the deb or rpm, read logs with `journalctl -u pullabel-annotate`.
 
 ## Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |
-| `/` says no forge is set up yet, after `forge add` | A running server takes up to 10 seconds to see it. If it still doesn't, the command used another database: `pullabel-annotate check`, run the same way, says which. |
+| `/` leads to the admin page, though a forge was added | `/` does that while there's no forge. After `forge add`, a running server takes up to 10 seconds to see it. If it still doesn't, the command used another database: `pullabel-annotate check`, run the same way, says which. |
+| The admin page says the link has been used, or is more than 10 minutes old | Make another with `pullabel-annotate admin`. If it was sent to you, something that checks links on the way may have opened it: run the command yourself, or have it pasted as text. |
+| The admin page says the link has been used, and it's new | The command used another database than the server: `pullabel-annotate check`, run the same way, says which. |
 | `the database is from Pullabel 0.6 or earlier` | This version can't read it: see [Upgrades](#upgrades). |
 | `the database is from a newer version of Pullabel` | Run that version, or start with an empty database. |
 | `the database role is a superuser or has BYPASSRLS` | Pullabel works, without Postgres's check that forges are kept apart. Connect as an [ordinary role](#how-forges-are-kept-apart). |
@@ -208,4 +224,4 @@ Pullabel logs to standard error: startup (version, listen address, database), on
 | Sign-in says the account isn't in a group (or organization or team) allowed to use this Pullabel | The person isn't in the forge's `--allowed-groups`: `pullabel-annotate forge list` shows them. On GitHub, also check the GitHub App is installed on their organization. |
 | A private repository is missing from the dataset form | On GitHub, the app isn't installed on it. Elsewhere, the person can't read it on the forge. |
 | Labeling pages fail to load MRs on Gitea or Forgejo | CORS is off on the forge. |
-| Saving fails with "this server only accepts requests from …" | The browser's address isn't exactly `PUBLIC_URL`: another host name, `http` instead of `https`, or a different port. |
+| Saving, or opening the admin page, fails with "this server only accepts requests from …" | The browser's address isn't exactly `PUBLIC_URL`: another host name, `http` instead of `https`, or a different port. Open Pullabel at the address in the message. This doesn't use up a link to the admin page. |
