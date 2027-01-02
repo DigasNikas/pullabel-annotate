@@ -26,6 +26,10 @@ const titleTerms = (text: string) =>
     .map((w) => w.trim().toLowerCase())
     .filter(Boolean);
 
+// A word finds the MRs with it in their title, and a number also the MR with
+// that number: "!4721", "#4721" or just "4721".
+const titleHas = (m: MergedMR, word: string) => m.title.toLowerCase().includes(word) || word.replace(/^[!#]/, "") === String(m.iid);
+
 const bound = (s: string) => (s.trim() === "" ? undefined : Number(s));
 
 // fileCount reads changes_count, which GitLab can give as "1000+".
@@ -47,7 +51,7 @@ export function applyFilters(mrs: MergedMR[], f: MRFilters): { kept: MergedMR[];
   let unknown = 0;
   const kept = mrs.filter((m) => {
     if (terms.length) {
-      const hit = terms.some((w) => m.title.toLowerCase().includes(w));
+      const hit = terms.some((w) => titleHas(m, w));
       if (hit !== (f.title.mode === "include")) return false;
     }
     if (out.has(m.author.id)) return false;

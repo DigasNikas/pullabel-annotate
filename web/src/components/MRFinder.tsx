@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTerms } from "../terms";
 import { api, type ItemRef } from "../api";
+import { dateText, dayAfter } from "../dates";
 import { getMR, getProject, listMergedMRs, type MergedMR } from "../forge";
 import { forgeLookups } from "../limit";
 import { applyFilters, filtersSummary, needsDetails, noFilters, type MRFilters } from "../mrFilters";
@@ -34,7 +35,10 @@ export async function addMRs(datasetId: string, sel: MRSelection): Promise<{ add
   return { added, skipped };
 }
 
-type Found = { mrs: MergedMR[]; noSha: number; search: Record<string, unknown> };
+type Found = { mrs: MergedMR[]; noSha: number; projects: FinderProject[]; search: Record<string, unknown> };
+
+// How far a search is: entries read, and of how many where the forge says.
+type Progress = { read: number; total: number | null };
 
 // MRFinder finds merged MRs in the given projects, in the browser, and lets
 // the user take all of them, a random sample, or pick them by hand. It reports the current
@@ -42,8 +46,8 @@ type Found = { mrs: MergedMR[]; noSha: number; search: Record<string, unknown> }
 export function MRFinder({ projects, onSelection }: { projects: FinderProject[]; onSelection: (s: MRSelection | null) => void }) {
   const t = useTerms();
   const [off, setOff] = useState<Set<number>>(new Set()); // projects left out of the search
-  const [mergedAfter, setMergedAfter] = useState("");
-  const [mergedBefore, setMergedBefore] = useState("");
+  const [from, setFrom] = useState(""); // the first and last day to search
+  const [until, setUntil] = useState("");
   const [targetBranch, setTargetBranch] = useState("");
   const [branchTouched, setBranchTouched] = useState(false);
   // The default branch the projects share, and their names, for the hint.
@@ -51,8 +55,12 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
   const [found, setFound] = useState<Found | null>(null);
   const [sampling, setSampling] = useState<Sampling>("all");
   const [howMany, setHowMany] = useState("100");
-  const [picked, setPicked] = useState<Set<string>>(new Set()); // hand-picked MRs, by mrKey
+  // Hand-picked MRs, by mrKey. They stay picked through other searches and
+  // filters; only those in the list on screen are part of the selection.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const search = useRef<AbortController | null>(null); // the latest one
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<MRFilters>(noFilters);
   // Counts read MR by MR, for filters the search couldn't answer.
@@ -65,8 +73,12 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
   const projectKey = projects.map((p) => p.id).join(",");
   const selected = projects.filter((p) => !off.has(p.id));
 
-  // A result found for other projects no longer applies.
-  useEffect(() => setFound(null), [projectKey]);
+  // What was found for other projects no longer applies, nor does a search
+  // that still runs. Leaving the page stops it too.
+  useEffect(() => {
+    setFound(null);
+    return () => search.current?.abort();
+  }, [projectKey]);
 
   // Start the target branch at the projects' default branch, when they share
   // one and the user hasn't typed their own.
@@ -94,19 +106,36 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
   }, [projectKey, branchTouched]);
 
   async function find() {
+    const ctrl = new AbortController();
+    search.current = ctrl;
     setBusy(true);
     setError(null);
+    setFound(null);
+    setProgress(null);
     try {
       const filter = {
-        mergedAfter: mergedAfter || undefined,
-        mergedBefore: mergedBefore || undefined,
+        mergedAfter: from || undefined,
+        // The client wants the first day to leave out.
+        mergedBefore: until ? dayAfter(until) : undefined,
         targetBranch: targetBranch || undefined,
       };
-      const lists = await Promise.all(selected.map((p) => listMergedMRs(p.id, filter)));
+      const parts: Progress[] = selected.map(() => ({ read: 0, total: null }));
+      const lists = await Promise.all(
+        selected.map((p, i) =>
+          listMergedMRs(p.id, filter, {
+            signal: ctrl.signal,
+            onProgress: (read, total) => {
+              parts[i] = { read, total };
+              setProgress(
+                parts.reduce((a, b) => ({ read: a.read + b.read, total: a.total === null || b.total === null ? null : a.total + b.total })),
+              );
+            },
+          }),
+        ),
+      );
       const all = lists.flat();
       // Some imported or very old MRs have no commit SHA; they can't be labeled.
       const usable = all.filter((m) => m.merge_sha && m.head_sha);
-      setPicked(new Set());
       asked.current = new Set();
       generation.current++;
       setReading(null);
@@ -114,6 +143,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
       setFound({
         mrs: usable,
         noSha: all.length - usable.length,
+        projects: selected,
         search: {
           project_ids: selected.map((p) => p.id),
           ...(filter.mergedAfter && { merged_after: filter.mergedAfter }),
@@ -122,8 +152,8 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
         },
       });
     } catch (e) {
-      setFound(null);
-      setError(String(e));
+      if (!ctrl.signal.aborted) setError(String(e));
+      ctrl.abort(); // the other projects needn't read on
     } finally {
       setBusy(false);
     }
@@ -165,6 +195,10 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
         });
   }, [missing]);
 
+  // Until the effect above has asked for them, there's all of them to read.
+  const waiting = reading ?? (missing.some((m) => !asked.current.has(mrKey(m))) ? { done: 0, total: missing.length } : null);
+  const counted = waiting === null;
+
   const filtered = useMemo(() => (found ? applyFilters(found.mrs, filters) : { kept: [], unknown: 0 }), [found, filters]);
   const pool = filtered.kept;
 
@@ -175,9 +209,10 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
       : sampling === "manual"
         ? pool.filter((m) => picked.has(mrKey(m))).length
         : Math.min(Number(howMany) || 0, pool.length);
+  const elsewhere = picked.size - count; // picked by hand, but not in this list
 
   const selection = useMemo((): MRSelection | null => {
-    if (!found || count === 0 || reading) return null;
+    if (!found || count === 0 || !counted) return null;
     const chosen =
       sampling === "all" ? sampleAll(pool) : sampling === "manual" ? pool.filter((m) => picked.has(mrKey(m))) : sampleRandom(pool, count);
     const narrowed = filtersSummary(filters, pool.length);
@@ -199,7 +234,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
         ...(narrowed && { filters: narrowed }),
       },
     };
-  }, [found, sampling, count, picked, pool, filters, reading]);
+  }, [found, sampling, count, picked, pool, filters, counted]);
 
   useEffect(() => onSelection(selection), [selection, onSelection]);
 
@@ -221,7 +256,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
       }}
     >
       {projects.length > 1 && (
-        <fieldset>
+        <fieldset disabled={busy}>
           <legend>Search in</legend>
           {projects.map((p) => (
             <label key={p.id}>
@@ -247,12 +282,12 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
       </h3>
       <div className="row finder-filters">
         <div>
-          <label htmlFor="after">Merged after</label>
-          <input id="after" type="date" value={mergedAfter} onChange={(e) => setMergedAfter(e.target.value)} />
+          <label htmlFor="from">Merged from</label>
+          <input id="from" type="date" max="9999-12-31" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} />
         </div>
         <div>
-          <label htmlFor="before">Merged before</label>
-          <input id="before" type="date" value={mergedBefore} onChange={(e) => setMergedBefore(e.target.value)} />
+          <label htmlFor="until">Merged until</label>
+          <input id="until" type="date" max="9999-12-31" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} />
         </div>
         <div>
           <label htmlFor="branch">Target branch</label>
@@ -265,6 +300,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
             }}
             placeholder="any branch"
             aria-describedby="branch-hint"
+            disabled={busy}
           />
         </div>
       </div>
@@ -275,10 +311,22 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
             ? `${defaultBranch.branch} is the default branch of ${listNames(defaultBranch.projects)}. Clear it to search every branch.`
             : `Only ${t.short} merged into ${targetBranch.trim()}.`}
       </p>
-      <p>
+      <p className="row">
         <button type="button" onClick={find} disabled={busy || selected.length === 0}>
           {busy ? `Searching ${t.name}…` : `Find merged ${t.short}`}
         </button>
+        {busy && (
+          <button type="button" onClick={() => search.current?.abort()}>
+            Stop
+          </button>
+        )}
+        {busy && progress && (
+          <span className="muted small">
+            {progress.total === null
+              ? `Read ${progress.read.toLocaleString()} ${t.long} so far…`
+              : `Read ${progress.read.toLocaleString()} of ${progress.total.toLocaleString()} ${t.long}…`}
+          </span>
+        )}
       </p>
       {error && <p className="error">{error}</p>}
       {found && (
@@ -293,7 +341,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
             </p>
           ) : (
             <p>
-              {found.mrs.length} merged {t.short} found.
+              {found.mrs.length} merged {found.mrs.length === 1 ? t.one : t.short} found.
             </p>
           )}
           {found.noSha > 0 && (
@@ -309,7 +357,7 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
               onChange={setFilters}
               matched={pool.length}
               unknown={filtered.unknown}
-              reading={reading}
+              reading={waiting}
             />
           )}
           {found.mrs.length > 0 && (
@@ -346,13 +394,18 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
             <div className="hand-pick">
               <p className="row muted small">
                 {count} of {pool.length} picked.
-                <button type="button" className="link" onClick={() => setPicked(new Set(pool.map(mrKey)))}>
+                <button type="button" className="link" onClick={() => setPicked((s) => new Set([...s, ...pool.map(mrKey)]))}>
                   Pick all
                 </button>
                 <button type="button" className="link" onClick={() => setPicked(new Set())}>
                   Clear
                 </button>
               </p>
+              {elsewhere > 0 && (
+                <p className="muted small">
+                  {elsewhere} picked earlier {elsewhere === 1 ? "isn't" : "aren't"} in this list and won't be added.
+                </p>
+              )}
               <ul>
                 {pool.map((m) => {
                   const k = mrKey(m);
@@ -372,13 +425,14 @@ export function MRFinder({ projects, onSelection }: { projects: FinderProject[];
                           }
                         />{" "}
                         <span className="muted">
+                          {found.projects.length > 1 && found.projects.find((p) => p.id === m.project_id)?.label}
                           {t.ref}
                           {m.iid}
                         </span>{" "}
                         {m.title}
                       </label>
                       <span className="muted small">
-                        {m.author.username}, {new Date(m.merged_at).toLocaleDateString()}
+                        {m.author.username}, {dateText(m.merged_at)}
                         {m.web_url && (
                           <>
                             {" "}

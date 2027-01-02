@@ -302,6 +302,7 @@ main:has(.dataset-page) {
 
 .dataset-page .option-name {
   margin: 0;
+  overflow-wrap: anywhere;
   font-weight: 500;
   cursor: pointer;
 }

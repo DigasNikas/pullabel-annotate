@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, type Dataset } from "../api";
+import { dayText } from "../dates";
 import { getProject, getUser, ForgeError, listMembers, listMyGroups, listMyProjects } from "../forge";
 import { SessionContext } from "../session";
 import { serveUnder, testConfig } from "../test-helpers";
@@ -302,7 +303,8 @@ test("DatasetEdit shows the dataset's history in plain sentences", async () => {
   // Project and user names come from the forge after the history itself.
   await waitFor(() => expect(section.textContent).toMatch(/from acme\/api/));
   await waitFor(() => expect(section.textContent).toMatch(/Added @uma as a rater/));
-  expect(section.textContent).toMatch(/merged 2026-01-01 to 2026-04-01/);
+  // Both days were searched; the record's second date is the day after.
+  expect(section.textContent).toContain(`merged from ${dayText("2026-01-01")} to ${dayText("2026-03-31")}`);
   expect(section.textContent).toMatch(/one target branch/);
   expect(section.textContent).toMatch(
     /narrowed to 300: titles filtered out by words, 1 author left out, with a description, at least 2 comments, 1 to 30 files changed/,

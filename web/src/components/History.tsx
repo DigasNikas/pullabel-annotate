@@ -1,6 +1,7 @@
 import { hiddenNames } from "./RaterView";
 import { Section } from "./Section";
 import { api, type HistoryEntry, type Member } from "../api";
+import { dayBefore, dayText, timeText } from "../dates";
 import { getProject, getUser } from "../forge";
 import { useLoad } from "../hooks";
 import { useTerms, type Terms } from "../terms";
@@ -56,7 +57,7 @@ export function History({ datasetId }: { datasetId: string }) {
             return (
               <li key={i}>
                 <time dateTime={e.at} className="muted">
-                  {new Date(e.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                  {timeText(e.at)}
                 </time>
                 <span className="muted">{e.by.username}</span>
                 <span>
@@ -136,11 +137,13 @@ function describe(e: HistoryEntry, names: Names, t: Terms): [string, string?] {
       const what = `Added ${added} ${added === 1 ? t.one : t.short}${already ? ` (${already} ${already === 1 ? "was" : "were"} already in the dataset)` : ""}`;
       const how: string[] = [];
       if (num(d.project_ids).length) how.push(`from ${list(num(d.project_ids).map(project))}`);
-      const after = str(d.merged_after);
-      const before = str(d.merged_before);
-      if (after && before) how.push(`merged ${after} to ${before}`);
-      else if (after) how.push(`merged since ${after}`);
-      else if (before) how.push(`merged before ${before}`);
+      // The record's second date is the first day the search left out.
+      const from = str(d.merged_after);
+      const until = d.merged_before ? dayBefore(str(d.merged_before)) : "";
+      if (from && from === until) how.push(`merged on ${dayText(from)}`);
+      else if (from && until) how.push(`merged from ${dayText(from)} to ${dayText(until)}`);
+      else if (from) how.push(`merged from ${dayText(from)}`);
+      else if (until) how.push(`merged until ${dayText(until)}`);
       // Newer entries say only that a branch was picked; older ones named it.
       if (d.target_branch_filter === true) how.push("one target branch");
       else if (str(d.target_branch)) how.push(`target branch ${str(d.target_branch)}`);

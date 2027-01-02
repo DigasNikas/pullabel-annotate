@@ -143,7 +143,7 @@ test("editing a dataset adds MRs with the search, for its history", async () => 
   renderAt("/datasets/d1/edit");
   const user = userEvent.setup();
   expect(await screen.findByText(/3 in this dataset/)).toBeTruthy();
-  await user.type(screen.getByLabelText("Merged after"), "2026-01-01");
+  await user.type(screen.getByLabelText("Merged from"), "2026-01-01");
   await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/50 merged MRs found/);
   // Nothing is sent until Save changes.
@@ -151,7 +151,7 @@ test("editing a dataset adds MRs with the search, for its history", async () => 
   expect(itemCalls()).toHaveLength(0);
   await user.click(screen.getByRole("button", { name: "Save changes" }));
   await screen.findByText("home");
-  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ mergedAfter: "2026-01-01" }));
+  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ mergedAfter: "2026-01-01" }), expect.anything());
   expect(itemCalls()).toHaveLength(1);
   expect((itemCalls()[0][2] as { search: unknown }).search).toEqual({
     project_ids: [42],
@@ -215,7 +215,7 @@ test("Enter in the MR search runs the search and doesn't save the dataset", asyn
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Target branch"), "main{Enter}");
   await screen.findByText(/2 merged MRs found/);
-  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ targetBranch: "main" }));
+  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ targetBranch: "main" }), expect.anything());
   expect(api.send).not.toHaveBeenCalled();
 });
 
@@ -250,7 +250,7 @@ test("the target branch starts as the projects' default branch", async () => {
   await user.type(screen.getByLabelText("Target branch"), "trunk");
   await user.click(screen.getByRole("button", { name: "Find merged MRs" }));
   await screen.findByText(/2 merged MRs found/);
-  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ targetBranch: "trunk" }));
+  expect(listMergedMRs).toHaveBeenCalledWith(42, expect.objectContaining({ targetBranch: "trunk" }), expect.anything());
 });
 
 test("MRs already in the dataset aren't counted as ones to add", async () => {

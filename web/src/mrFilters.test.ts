@@ -33,6 +33,15 @@ test("title: any of the comma-separated words, case ignored, in or out", () => {
   expect(iids(applyFilters(mrs, f({ title: { mode: "include", text: " , " } })))).toEqual([1, 2, 3]);
 });
 
+test("title: a number, with or without its sign, is the MR with that number", () => {
+  const mrs = [mr(4721), mr(47), mr(5, { title: "Node 4721 support" })];
+  const by = (text: string) => iids(applyFilters(mrs, f({ title: { mode: "include", text } })));
+  expect(by("!4721")).toEqual([4721]);
+  expect(by("#47, 5")).toEqual([47, 5]);
+  expect(by("4721")).toEqual([4721, 5]);
+  expect(by("47")).toEqual([4721, 47, 5]); // "MR 4721" has 47 in it
+});
+
 test("authors: left out by ID; the list counts each author's MRs, most first", () => {
   const bot = { id: 9, username: "dependabot[bot]" };
   const mrs = [mr(1), mr(2, { author: bot }), mr(3, { author: bot })];

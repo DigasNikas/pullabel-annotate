@@ -43,6 +43,8 @@ section.danger .form-actions {
 
 .hand-pick label {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 400;
 }
 

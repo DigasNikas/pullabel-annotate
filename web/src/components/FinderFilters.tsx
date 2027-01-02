@@ -63,7 +63,7 @@ export function FinderFilters({
               placeholder="Bump, Revert, WIP"
             />
           </div>
-          <span className="option-hint">Words separated by commas; any one of them counts.</span>
+          <span className="option-hint">Words separated by commas; any one of them counts. {t.ref}12 is the one with that number.</span>
         </fieldset>
 
         <fieldset>
