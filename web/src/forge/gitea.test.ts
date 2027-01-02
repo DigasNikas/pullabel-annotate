@@ -365,3 +365,38 @@ test("Gitea users are found by ID through user search", async () => {
   });
   expect(await getUser(7)).toEqual({ id: 7, username: "octo" });
 });
+
+// Codeberg's answer for a pull request with 3 comments and 2 reviews: the
+// comments come whole for every page, and neither list has a Link header.
+test("Gitea's and Forgejo's conversation comments show once each", async () => {
+  const counted = (items: unknown[], total: number) => json(items, { headers: { "X-Total-Count": String(total) } });
+  const talk = [1, 2, 3].map((id) => ({ id, body: `c${id}`, user: { login: "bo" }, created_at: `2026-05-01T0${id}:00:00Z` }));
+  const review = (id: number) => ({
+    id,
+    body: `r${id}`,
+    user: { login: "uma" },
+    submitted_at: `2026-05-02T0${id}:00:00Z`,
+    comments_count: 0,
+  });
+  const calls = fake({
+    "/repos/acme/api/issues/5/comments": () => counted(talk, 3),
+    "/repos/acme/api/pulls/5/reviews": (q) => counted(q.get("page") === "1" ? [review(1)] : q.get("page") === "2" ? [review(2)] : [], 2),
+  });
+  expect((await getMRDiscussions(42, 5)).map((d) => d.notes[0].body)).toEqual(["c1", "c2", "c3", "r1", "r2"]);
+  expect(calls.filter((c) => c.path.endsWith("/issues/5/comments"))).toHaveLength(1);
+});
+
+// forgejo/forgejo has 10,769 closed pull requests: 216 pages.
+test("Gitea: a search isn't cut off at 5,000 pull requests", async () => {
+  fake({
+    "/repos/acme/api/pulls": (q) => {
+      const page = Number(q.get("page"));
+      const items = Array.from({ length: 50 }, (_, i) => pr(20000 - (page - 1) * 50 - i, "2026-03-15T00:00:00Z"));
+      const next = page < 120 ? `<https://x/?page=${page + 1}>; rel="next",` : "";
+      return json(items, { headers: { Link: `${next}<https://x/?page=120>; rel="last"`, "X-Total-Count": "6000" } });
+    },
+  });
+  const progress = vi.fn();
+  expect(await listMergedMRs(42, {}, { onProgress: progress })).toHaveLength(6000);
+  expect(progress.mock.lastCall).toEqual([6000, 6000]);
+});

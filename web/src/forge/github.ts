@@ -5,6 +5,7 @@
 // group is an organization or organization/team.
 import { getConfig, type Config } from "../config";
 import { forgeToken, refreshForgeToken } from "../oauth";
+import { readPages, toPage, type OnProgress, type SearchOptions } from "./paging";
 import {
   ForgeError,
   unauthorized,
@@ -36,12 +37,17 @@ const apiBase = (cfg: Config) =>
 
 // GitHub App tokens expire after eight hours; an expired one is refreshed
 // once, and the call tried again, before the user is sent back to sign in.
-async function ghFetch(path: string, params?: Record<string, string>, accept = "application/vnd.github+json"): Promise<Response> {
+async function ghFetch(
+  path: string,
+  params?: Record<string, string>,
+  accept = "application/vnd.github+json",
+  signal?: AbortSignal,
+): Promise<Response> {
   const cfg = await getConfig();
   const qs = params ? `?${new URLSearchParams(params)}` : "";
   const url = `${apiBase(cfg)}${path}${qs}`;
   const call = (token: string) =>
-    fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: accept, "X-GitHub-Api-Version": "2022-11-28" } });
+    fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: accept, "X-GitHub-Api-Version": "2022-11-28" }, signal });
   const token = forgeToken(cfg);
   if (!token) unauthorized();
   let res = await call(token);
@@ -55,27 +61,26 @@ async function gh<T>(path: string, params?: Record<string, string>): Promise<T> 
   return (await ghFetch(path, params)).json() as Promise<T>;
 }
 
-// pages reads a list endpoint page by page until `more` says stop or a page
-// comes back short.
-async function pages<T>(
+// pages reads a list to its end, or until `more` says the rest doesn't matter.
+function pages<T>(
   path: string,
-  params: Record<string, string>,
-  more: (batch: T[]) => boolean = () => true,
-  maxPages = Infinity,
+  params: Record<string, string> = {},
+  o: { more?: (items: T[]) => boolean; maxPages?: number; onProgress?: OnProgress; signal?: AbortSignal } = {},
 ): Promise<T[]> {
-  const out: T[] = [];
-  for (let page = 1; page <= maxPages; page++) {
-    const batch = await gh<T[]>(path, { ...params, per_page: String(PER_PAGE), page: String(page) });
-    out.push(...batch);
-    if (batch.length < PER_PAGE || !more(batch)) return out;
-  }
-  return out;
+  return readPages(
+    async (page) =>
+      toPage<T>(
+        await ghFetch(path, { ...params, per_page: String(PER_PAGE), page: String(page) }, undefined, o.signal),
+        (items) => items.length >= PER_PAGE,
+      ),
+    o,
+  );
 }
 
 // GitHub can't search these lists, so pickers read them whole and filter
 // here. Past PICKER_PAGES pages (5,000 entries), type more of the name.
 const PICKER_PAGES = 50;
-const pickerList = <T>(path: string, params: Record<string, string> = {}) => pages<T>(path, params, () => true, PICKER_PAGES);
+const pickerList = <T>(path: string, params: Record<string, string> = {}) => pages<T>(path, params, { maxPages: PICKER_PAGES });
 
 type RawRepo = { id: number; full_name: string; html_url: string; default_branch?: string };
 
@@ -124,14 +129,18 @@ export async function listMyGroups(search: string): Promise<GroupRef[]> {
 // listMembers returns a repository's collaborators (by ID), or an
 // organization's or team's members (by org or org/team). GitHub lists
 // logins only, without names. Lists the user may not see come back empty.
-export async function listMembers(source: { kind: "project" | "group"; ref: string }, query: string): Promise<UserRef[]> {
+export async function listMembers(
+  source: { kind: "project" | "group"; ref: string },
+  query: string,
+  { everyone = false } = {},
+): Promise<UserRef[]> {
   let path: string;
   if (source.kind === "project") path = `${await repoPath(Number(source.ref))}/collaborators`;
   else {
     const [org, team] = source.ref.split("/");
     path = team ? `/orgs/${org}/teams/${team}/members` : `/orgs/${org}/members`;
   }
-  const raw = await orEmpty(pickerList<{ id: number; login: string }>(path));
+  const raw = await orEmpty(pages<{ id: number; login: string }>(path, {}, { maxPages: everyone ? undefined : PICKER_PAGES }));
   const q = query.toLowerCase();
   return raw.filter((u) => u.login.toLowerCase().includes(q)).map((u) => ({ id: u.id, username: u.login, name: "" }));
 }
@@ -163,13 +172,12 @@ const base = (pr: Raw) => pr.base.sha;
 // search stops at 1,000 results, so this reads closed pull requests, most
 // recently updated first, and stops once they were last updated before
 // mergedAfter (a pull request is updated when it merges).
-export async function listMergedMRs(repoId: number, f: MRFilter): Promise<MergedMR[]> {
+export async function listMergedMRs(repoId: number, f: MRFilter, o: SearchOptions = {}): Promise<MergedMR[]> {
   const after = f.mergedAfter ? new Date(f.mergedAfter).getTime() : -Infinity;
   const params: Record<string, string> = { state: "closed", sort: "updated", direction: "desc" };
   if (f.targetBranch) params.base = f.targetBranch;
-  const all = await pages<RawPR>(`${await repoPath(repoId)}/pulls`, params, (batch) =>
-    batch.every((pr) => new Date(pr.updated_at).getTime() >= after),
-  );
+  const more = (batch: RawPR[]) => batch.every((pr) => new Date(pr.updated_at).getTime() >= after);
+  const all = await pages<RawPR>(`${await repoPath(repoId)}/pulls`, params, { ...o, more });
   return mergedInRange(repoId, all, f, base);
 }
 

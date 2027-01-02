@@ -2,6 +2,7 @@
 // using the rater's own token, and is never sent to the Pullabel server.
 import { getConfig } from "../config";
 import { forgeToken } from "../oauth";
+import { readPages, toPage, type Page, type SearchOptions } from "./paging";
 import {
   ForgeError,
   unauthorized,
@@ -51,15 +52,23 @@ async function gl<T>(path: string, params?: Record<string, string>): Promise<T> 
   return (await glFetch(path, params)).json() as Promise<T>;
 }
 
-async function glFetch(path: string, params?: Record<string, string>): Promise<Response> {
+async function glFetch(path: string, params?: Record<string, string>, signal?: AbortSignal): Promise<Response> {
   const cfg = await getConfig();
   const token = forgeToken(cfg);
   if (!token) unauthorized();
   const qs = params ? `?${new URLSearchParams(params)}` : "";
-  const res = await fetch(`${cfg.forge_url}/api/v4${path}${qs}`, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(`${cfg.forge_url}/api/v4${path}${qs}`, { headers: { Authorization: `Bearer ${token}` }, signal });
   if (res.status === 401) unauthorized();
   if (!res.ok) throw new ForgeError(res.status);
   return res;
+}
+
+const PER_PAGE = 100;
+
+// glPage reads one page of a list.
+async function glPage<T>(path: string, page: number, params: Record<string, string> = {}, signal?: AbortSignal): Promise<Page<T>> {
+  const per = Number(params.per_page ?? PER_PAGE);
+  return toPage<T>(await glFetch(path, { per_page: String(per), ...params, page: String(page) }, signal), (items) => items.length >= per);
 }
 
 export function getProject(idOrPath: number | string) {
@@ -88,12 +97,16 @@ export async function listMyGroups(search: string): Promise<GroupRef[]> {
 }
 
 // listMembers returns the active members of a project (by ID) or group (by
-// full path), including members inherited from parent groups.
-export async function listMembers(source: { kind: "project" | "group"; ref: string }, query: string): Promise<UserRef[]> {
-  const base = source.kind === "project" ? "/projects" : "/groups";
-  const params: Record<string, string> = { per_page: LIST_LIMIT };
-  if (query) params.query = query;
-  const raw = await gl<(UserRef & { state: string })[]>(`${base}/${encodeURIComponent(source.ref)}/members/all`, params);
+// full path), including members inherited from parent groups: the first
+// hundred, which a picker narrows by name, or everyone.
+export async function listMembers(
+  source: { kind: "project" | "group"; ref: string },
+  query: string,
+  { everyone = false } = {},
+): Promise<UserRef[]> {
+  const path = `${source.kind === "project" ? "/projects" : "/groups"}/${encodeURIComponent(source.ref)}/members/all`;
+  const params: Record<string, string> = query ? { query } : {};
+  const raw = await readPages((page) => glPage<UserRef & { state: string }>(path, page, params), { maxPages: everyone ? undefined : 1 });
   return raw.filter((m) => m.state === "active").map(({ id, username, name }) => ({ id, username, name }));
 }
 
@@ -110,62 +123,41 @@ export async function getUser(id: number): Promise<{ id: number; username: strin
   return { id: u.id, username: u.username };
 }
 
-const PER_PAGE = 100;
-
 // listMergedMRs returns merged MRs with merged_at in [mergedAfter, mergedBefore).
-// GitLab can't filter by merge date, so updated_after narrows the listing
-// (an MR is updated when it merges) and the exact range is applied here.
-export async function listMergedMRs(projectId: number, f: MRFilter): Promise<MergedMR[]> {
-  const out: MergedMR[] = [];
-  const seen = new Set<number>();
+// GitLab searches by merge date; for a version that ignores those two
+// parameters, updated_after narrows the listing (an MR is updated when it
+// merges) and the exact range is applied here.
+export async function listMergedMRs(projectId: number, f: MRFilter, { signal, onProgress }: SearchOptions = {}): Promise<MergedMR[]> {
+  // created_at never changes, so pages don't shift while we read them.
+  const params: Record<string, string> = { state: "merged", order_by: "created_at", sort: "asc" };
+  if (f.mergedAfter) params.merged_after = params.updated_after = f.mergedAfter;
+  if (f.mergedBefore) params.merged_before = f.mergedBefore;
+  if (f.targetBranch) params.target_branch = f.targetBranch;
   const after = f.mergedAfter ? new Date(f.mergedAfter).getTime() : -Infinity;
   const before = f.mergedBefore ? new Date(f.mergedBefore).getTime() : Infinity;
-  for (let page = 1; ; page++) {
-    const params: Record<string, string> = {
-      state: "merged",
-      per_page: String(PER_PAGE),
-      page: String(page),
-      // created_at never changes, so pages don't shift while we read them.
-      order_by: "created_at",
-      sort: "asc",
-    };
-    if (f.mergedAfter) params.updated_after = f.mergedAfter;
-    if (f.targetBranch) params.target_branch = f.targetBranch;
-    const batch = await gl<RawMR[]>(`/projects/${projectId}/merge_requests`, params);
-    for (const raw of batch) {
-      const t = new Date(raw.merged_at).getTime();
-      if (t >= after && t < before && !seen.has(raw.iid)) {
-        seen.add(raw.iid);
-        out.push(toMergedMR(raw));
-      }
-    }
-    if (batch.length < PER_PAGE) return out;
+  const all = await readPages((page) => glPage<RawMR>(`/projects/${projectId}/merge_requests`, page, params, signal), { onProgress });
+  const out = new Map<number, MergedMR>();
+  for (const raw of all) {
+    const t = new Date(raw.merged_at).getTime();
+    if (t >= after && t < before && !out.has(raw.iid)) out.set(raw.iid, toMergedMR(raw));
   }
+  return [...out.values()];
 }
 
 export async function getMR(projectId: number, iid: number): Promise<MergedMR> {
   return toMergedMR(await gl<RawMR>(`/projects/${projectId}/merge_requests/${iid}`));
 }
 
-const DIFF_PAGE = 50;
-
 // getMRDiffs returns every file's diff in an MR. GitLab before 15.7 has no
 // /diffs endpoint; /changes has the same data in one response there.
 export async function getMRDiffs(projectId: number, iid: number): Promise<FileDiff[]> {
-  const out: FileDiff[] = [];
+  const path = `/projects/${projectId}/merge_requests/${iid}`;
+  let any = false;
   try {
-    for (let page = 1; ; page++) {
-      const batch = await gl<FileDiff[]>(`/projects/${projectId}/merge_requests/${iid}/diffs`, {
-        page: String(page),
-        per_page: String(DIFF_PAGE),
-      });
-      out.push(...batch);
-      if (batch.length < DIFF_PAGE) return out;
-    }
+    return await readPages((page) => glPage<FileDiff>(`${path}/diffs`, page, { per_page: "50" }), { onProgress: () => (any = true) });
   } catch (e) {
-    if (!(e instanceof ForgeError && e.status === 404) || out.length) throw e;
-    const r = await gl<{ changes: FileDiff[] }>(`/projects/${projectId}/merge_requests/${iid}/changes`);
-    return r.changes;
+    if (!(e instanceof ForgeError && e.status === 404) || any) throw e;
+    return (await gl<{ changes: FileDiff[] }>(`${path}/changes`)).changes;
   }
 }
 
@@ -174,23 +166,13 @@ export async function getRawFile(projectId: number, path: string, ref: string): 
   return (await glFetch(`/projects/${projectId}/repository/files/${encodeURIComponent(path)}/raw`, { ref })).text();
 }
 
-// pages reads a list endpoint until a page comes back short.
-async function pages<T>(path: string): Promise<T[]> {
-  const out: T[] = [];
-  for (let page = 1; ; page++) {
-    const batch = await gl<T[]>(path, { per_page: String(PER_PAGE), page: String(page) });
-    out.push(...batch);
-    if (batch.length < PER_PAGE) return out;
-  }
-}
-
 export function getMRCommits(projectId: number, iid: number): Promise<Commit[]> {
-  return pages<Commit>(`/projects/${projectId}/merge_requests/${iid}/commits`);
+  return readPages((page) => glPage<Commit>(`/projects/${projectId}/merge_requests/${iid}/commits`, page));
 }
 
 // getMRDiscussions returns the MR's comment threads, without GitLab's
 // automatic notes ("added 1 commit", "approved this merge request").
 export async function getMRDiscussions(projectId: number, iid: number): Promise<Discussion[]> {
-  const all = await pages<Discussion>(`/projects/${projectId}/merge_requests/${iid}/discussions`);
+  const all = await readPages((page) => glPage<Discussion>(`/projects/${projectId}/merge_requests/${iid}/discussions`, page));
   return all.map((d) => ({ ...d, notes: d.notes.filter((n) => !n.system) })).filter((d) => d.notes.length > 0);
 }

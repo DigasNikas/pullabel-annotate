@@ -51,7 +51,7 @@ func (g *gitlab) Identity(ctx context.Context, token string) (Identity, error) {
 		ID       int64  `json:"id"`
 		Username string `json:"username"`
 	}
-	if err := g.get(ctx, token, "/api/v4/user", nil, &user); err != nil {
+	if _, err := g.get(ctx, token, "/api/v4/user", nil, &user); err != nil {
 		return Identity{}, err
 	}
 	id := Identity{ID: user.ID, Username: user.Username}
@@ -61,13 +61,14 @@ func (g *gitlab) Identity(ctx context.Context, token string) (Identity, error) {
 			FullPath string `json:"full_path"`
 		}
 		q := url.Values{"min_access_level": {"10"}, "per_page": {strconv.Itoa(perPage)}, "page": {strconv.Itoa(page)}}
-		if err := g.get(ctx, token, "/api/v4/groups", q, &groups); err != nil {
+		header, err := g.get(ctx, token, "/api/v4/groups", q, &groups)
+		if err != nil {
 			return Identity{}, err
 		}
 		for _, gr := range groups {
 			id.Groups = append(id.Groups, gr.FullPath)
 		}
-		if len(groups) < perPage {
+		if !hasNext(header, len(groups), perPage) {
 			return id, nil
 		}
 	}
@@ -98,7 +99,7 @@ func (g *gitlab) PersonalToken(ctx context.Context, token string) (bool, bool, e
 		Scopes []string `json:"scopes"`
 	}
 	const self = "/api/v4/personal_access_tokens/self"
-	status, err := g.fetch(ctx, token, self, nil, &t)
+	status, _, err := g.fetch(ctx, token, self, nil, &t)
 	if err != nil {
 		return false, false, err
 	}
@@ -113,7 +114,7 @@ func (g *gitlab) PersonalToken(ctx context.Context, token string) (bool, bool, e
 	var tokenInfo struct {
 		ResourceOwnerID int64 `json:"resource_owner_id"`
 	}
-	infoStatus, err := g.fetch(ctx, token, info, nil, &tokenInfo)
+	infoStatus, _, err := g.fetch(ctx, token, info, nil, &tokenInfo)
 	if err != nil {
 		return false, false, err
 	}
@@ -128,38 +129,38 @@ func (g *gitlab) PersonalToken(ctx context.Context, token string) (bool, bool, e
 	return true, false, nil
 }
 
-func (g *gitlab) get(ctx context.Context, token, path string, q url.Values, out any) error {
-	status, err := g.fetch(ctx, token, path, q, out)
+func (g *gitlab) get(ctx context.Context, token, path string, q url.Values, out any) (http.Header, error) {
+	status, header, err := g.fetch(ctx, token, path, q, out)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if status == http.StatusUnauthorized {
-		return ErrInvalidToken
+		return nil, ErrInvalidToken
 	}
 	if status != http.StatusOK {
-		return fmt.Errorf("forge %s: status %d", path, status)
+		return nil, fmt.Errorf("forge %s: status %d", path, status)
 	}
-	return nil
+	return header, nil
 }
 
 // fetch GETs path and decodes the body into out when the status is 200.
-func (g *gitlab) fetch(ctx context.Context, token, path string, q url.Values, out any) (int, error) {
+func (g *gitlab) fetch(ctx context.Context, token, path string, q url.Values, out any) (int, http.Header, error) {
 	u := g.base + path
 	if q != nil {
 		u += "?" + q.Encode()
 	}
 	req, err := NewRequest(ctx, "GET", u, nil)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := g.client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return res.StatusCode, nil
+		return res.StatusCode, res.Header, nil
 	}
-	return res.StatusCode, json.NewDecoder(res.Body).Decode(out)
+	return res.StatusCode, res.Header, json.NewDecoder(res.Body).Decode(out)
 }

@@ -253,3 +253,22 @@ test("GitHub finds people by login through user search, a few at a time", async 
   expect(calls.find((c) => c.path === "/search/users")!.query.get("per_page")).toBe("10");
   expect(await searchUsers(" ")).toEqual([]);
 });
+
+test("GitHub: lists follow the Link header, and a search says how far it is", async () => {
+  const sizes = [100, 80, 100, 5];
+  fake({
+    "/repos/acme/api/pulls": (q) => {
+      const page = Number(q.get("page"));
+      const from = sizes.slice(0, page - 1).reduce((a, b) => a + b, 0);
+      const next = page < 4 ? `<https://api.github.com/x?page=${page + 1}>; rel="next", <https://api.github.com/x?page=4>; rel="last"` : "";
+      return json(
+        Array.from({ length: sizes[page - 1] }, (_, i) => pr(1 + from + i, "2026-03-15T00:00:00Z")),
+        next ? { headers: { Link: next } } : {},
+      );
+    },
+  });
+  const progress = vi.fn();
+  expect(await listMergedMRs(42, {}, { onProgress: progress })).toHaveLength(285);
+  expect(progress.mock.calls[0]).toEqual([100, null]);
+  expect(progress.mock.lastCall).toEqual([285, null]);
+});

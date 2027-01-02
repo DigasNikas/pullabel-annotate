@@ -6,6 +6,7 @@
 // organization/team.
 import { getConfig, type Config } from "../config";
 import { forgeToken, refreshForgeToken } from "../oauth";
+import { readPages, toPage, type OnProgress, type SearchOptions } from "./paging";
 import {
   ForgeError,
   unauthorized,
@@ -30,20 +31,18 @@ import {
   type RawPR as Raw,
 } from "./pulls";
 
-// Servers cap pages at their MAX_RESPONSE_ITEMS (50 by default), so only an
-// empty page ends a list.
+// Servers cap pages at their MAX_RESPONSE_ITEMS, 50 by default.
 const PER_PAGE = 50;
-const MAX_PAGES = 100;
 
 const apiBase = (cfg: Config) => cfg.api_url ?? `${cfg.forge_url}/api/v1`;
 
 // An expired OAuth token is refreshed once, and the call tried again, before
 // the user is sent back to sign in.
-async function gtFetch(path: string, params?: Record<string, string>): Promise<Response> {
+async function gtFetch(path: string, params?: Record<string, string>, signal?: AbortSignal): Promise<Response> {
   const cfg = await getConfig();
   const qs = params ? `?${new URLSearchParams(params)}` : "";
   const url = `${apiBase(cfg)}${path}${qs}`;
-  const call = (token: string) => fetch(url, { headers: { Authorization: `token ${token}` } });
+  const call = (token: string) => fetch(url, { headers: { Authorization: `token ${token}` }, signal });
   const token = forgeToken(cfg);
   if (!token) unauthorized();
   let res = await call(token);
@@ -57,16 +56,19 @@ async function gt<T>(path: string, params?: Record<string, string>): Promise<T> 
   return (await gtFetch(path, params)).json() as Promise<T>;
 }
 
-// pages reads a list endpoint page by page until a page comes back empty or
-// `more` says stop.
-async function pages<T>(path: string, params: Record<string, string>, more: (batch: T[]) => boolean = () => true): Promise<T[]> {
-  const out: T[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const batch = await gt<T[]>(path, { ...params, limit: String(PER_PAGE), page: String(page) });
-    out.push(...batch);
-    if (batch.length === 0 || !more(batch)) break;
-  }
-  return out;
+// pages reads a list to its end, or until `more` says the rest doesn't
+// matter. A server with a smaller cap sends fewer entries than asked for, so
+// without a Link header only an empty page ends a list.
+function pages<T>(
+  path: string,
+  params: Record<string, string> = {},
+  o: { more?: (items: T[]) => boolean; onProgress?: OnProgress; signal?: AbortSignal } = {},
+): Promise<T[]> {
+  return readPages(
+    async (page) =>
+      toPage<T>(await gtFetch(path, { ...params, limit: String(PER_PAGE), page: String(page) }, o.signal), (items) => items.length > 0),
+    o,
+  );
 }
 
 type RawRepo = { id: number; full_name: string; html_url: string; default_branch?: string };
@@ -164,12 +166,13 @@ const base = (pr: RawPR) => pr.merge_base || pr.base.sha;
 // [mergedAfter, mergedBefore). The API can't list by merge date, so this
 // reads closed pull requests, most recently closed first, and stops once
 // they closed before mergedAfter (a pull request closes when it merges).
-export async function listMergedMRs(repoId: number, f: MRFilter): Promise<MergedMR[]> {
+export async function listMergedMRs(repoId: number, f: MRFilter, o: SearchOptions = {}): Promise<MergedMR[]> {
   const after = f.mergedAfter ? new Date(f.mergedAfter).getTime() : -Infinity;
   const params: Record<string, string> = { state: "closed", sort: "recentclose" };
   if (f.targetBranch) params[(await getConfig()).forge === "forgejo" ? "base" : "base_branch"] = f.targetBranch;
   const closedAt = (pr: RawPR) => new Date(pr.closed_at ?? pr.merged_at ?? 0).getTime();
-  const all = await pages<RawPR>(`${await repoPath(repoId)}/pulls`, params, (batch) => batch.every((pr) => closedAt(pr) >= after));
+  const more = f.mergedAfter ? (batch: RawPR[]) => batch.every((pr) => closedAt(pr) >= after) : undefined;
+  const all = await pages<RawPR>(`${await repoPath(repoId)}/pulls`, params, { ...o, more });
   return mergedInRange(
     repoId,
     all.filter((pr) => pr.merged),

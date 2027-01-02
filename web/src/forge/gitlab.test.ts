@@ -69,6 +69,46 @@ test("listMergedMRs paginates until short page", async () => {
   expect(out[0]).toMatchObject({ project_id: 42, iid: 1, merge_sha: "aaaaaaa1", changes_count: null });
 });
 
+// GitLab finds by merge date, which spares reading everything changed since:
+// one day of 2021 in gitlab-org/gitlab-ui is 4 merge requests, not 2,816.
+test("listMergedMRs lets GitLab search by merge date", async () => {
+  const fetchMock = vi.fn(async () => json([mr(2, "2026-02-10T00:00:00Z")]));
+  vi.stubGlobal("fetch", fetchMock);
+  await listMergedMRs(42, { mergedAfter: "2026-02-01", mergedBefore: "2026-03-01" });
+  const u = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+  expect(u.searchParams.get("merged_after")).toBe("2026-02-01");
+  expect(u.searchParams.get("merged_before")).toBe("2026-03-01");
+  // For a GitLab that doesn't know those two and ignores them.
+  expect(u.searchParams.get("updated_after")).toBe("2026-02-01");
+});
+
+test("listMergedMRs says how far it is, and stops when told to", async () => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    init?.signal?.throwIfAborted();
+    const page = Number(new URL(url).searchParams.get("page"));
+    return new Response(JSON.stringify(Array.from({ length: 100 }, (_, i) => mr(page * 100 + i, "2026-06-01T00:00:00Z"))), {
+      headers: { Link: `<https://x/?page=${page + 1}>; rel="next", <https://x/?page=90>; rel="last"`, "X-Total": "9000" },
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const ctrl = new AbortController();
+  const seen: [number, number | null][] = [];
+  const search = listMergedMRs(
+    42,
+    {},
+    {
+      signal: ctrl.signal,
+      onProgress: (read, total) => {
+        seen.push([read, total]);
+        if (read >= 500) ctrl.abort();
+      },
+    },
+  );
+  await expect(search).rejects.toThrow(/abort/i);
+  expect(seen[0]).toEqual([100, 9000]);
+  expect(fetchMock.mock.calls.length).toBeLessThan(15);
+});
+
 test("listMergedMRs filters merged_at range and passes filters", async () => {
   const fetchMock = vi.fn(async () =>
     json([
@@ -263,6 +303,33 @@ const paged =
     const per = Number(u.searchParams.get("per_page") ?? "20");
     return json(Array.from({ length: Math.max(0, Math.min(per, n - (page - 1) * per)) }, (_, i) => make((page - 1) * per + i)));
   };
+
+// What GitLab.com does with gitlab-org/cli!4439: it cuts a page of 100
+// threads, then leaves out the ones the reader can't see.
+test("getMRDiscussions goes on after a page GitLab left threads out of", async () => {
+  const sizes = [64, 100, 9];
+  const fetchMock = vi.fn(async (url: string) => {
+    const page = Number(new URL(url).searchParams.get("page"));
+    const threads = Array.from({ length: sizes[page - 1] }, (_, i) => ({
+      id: `${page}-${i}`,
+      notes: [{ id: page * 1000 + i, body: "x", author: { username: "uma" }, created_at: "2026-06-01T00:00:00Z", system: false }],
+    }));
+    const next = page < 3 ? `<https://x/?page=${page + 1}>; rel="next", ` : "";
+    return new Response(JSON.stringify(threads), { headers: { Link: `${next}<https://x/?page=3>; rel="last"` } });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await getMRDiscussions(42, 5)).toHaveLength(173);
+});
+
+test("listMembers reads the first hundred for a picker, and everyone when asked", async () => {
+  const fetchMock = vi.fn(async (url: string) =>
+    paged(230, (i) => ({ id: i, username: `u${i}`, name: `U ${i}`, state: "active" }))(new URL(url)),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await listMembers({ kind: "group", ref: "acme" }, "")).toHaveLength(100);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(await listMembers({ kind: "group", ref: "acme" }, "", { everyone: true })).toHaveLength(230);
+});
 
 test("getMRCommits and getMRDiscussions read every page", async () => {
   const commits = paged(130, (i) => ({

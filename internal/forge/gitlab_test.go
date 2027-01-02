@@ -63,6 +63,38 @@ func TestGitLabIdentity(t *testing.T) {
 	}
 }
 
+// GitLab cuts a page first and then leaves out what the person can't see, so
+// a short page can have others after it: the Link header says.
+func TestGitLabIdentityReadsPastAShortPage(t *testing.T) {
+	sizes := map[string]int{"1": 40, "2": 100, "3": 2}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v4/user" {
+			fmt.Fprint(w, `{"id":1234,"username":"alice"}`)
+			return
+		}
+		page := r.URL.Query().Get("page")
+		if page != "3" {
+			w.Header().Set("Link", `<https://gitlab.example.com/api/v4/groups?page=9>; rel="next", <https://gitlab.example.com/api/v4/groups?page=3>; rel="last"`)
+		} else {
+			w.Header().Set("Link", `<https://gitlab.example.com/api/v4/groups?page=3>; rel="last"`)
+		}
+		gs := []map[string]any{}
+		for i := range sizes[page] {
+			gs = append(gs, map[string]any{"full_path": fmt.Sprintf("g/p%s-%d", page, i)})
+		}
+		json.NewEncoder(w).Encode(gs)
+	}))
+	defer srv.Close()
+
+	id, err := NewGitLab(srv.URL, srv.Client()).Identity(context.Background(), "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(id.Groups) != 142 || id.Groups[141] != "g/p3-1" {
+		t.Errorf("%d groups", len(id.Groups))
+	}
+}
+
 func TestGitLabPersonalToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")

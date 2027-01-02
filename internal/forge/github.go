@@ -31,7 +31,7 @@ func (g *github) Identity(ctx context.Context, token string) (Identity, error) {
 		ID    int64  `json:"id"`
 		Login string `json:"login"`
 	}
-	status, err := g.fetch(ctx, token, "/user", nil, &user)
+	status, _, err := g.fetch(ctx, token, "/user", nil, &user)
 	if err != nil {
 		return Identity{}, err
 	}
@@ -104,7 +104,7 @@ func (g *github) list(ctx context.Context, token, path string, each func(json.Ra
 	for page := 1; ; page++ {
 		var raw json.RawMessage
 		q := url.Values{"per_page": {strconv.Itoa(githubPerPage)}, "page": {strconv.Itoa(page)}}
-		status, err := g.fetch(ctx, token, path, q, &raw)
+		status, header, err := g.fetch(ctx, token, path, q, &raw)
 		if err != nil {
 			return err
 		}
@@ -121,32 +121,32 @@ func (g *github) list(ctx context.Context, token, path string, each func(json.Ra
 		if err != nil {
 			return err
 		}
-		if n < githubPerPage {
+		if !hasNext(header, n, githubPerPage) {
 			return nil
 		}
 	}
 }
 
 // fetch GETs path and decodes the body into out when the status is 200.
-func (g *github) fetch(ctx context.Context, token, path string, q url.Values, out any) (int, error) {
+func (g *github) fetch(ctx context.Context, token, path string, q url.Values, out any) (int, http.Header, error) {
 	u := g.api + path
 	if q != nil {
 		u += "?" + q.Encode()
 	}
 	req, err := NewRequest(ctx, "GET", u, nil)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	res, err := g.client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return res.StatusCode, nil
+		return res.StatusCode, res.Header, nil
 	}
-	return res.StatusCode, json.NewDecoder(res.Body).Decode(out)
+	return res.StatusCode, res.Header, json.NewDecoder(res.Body).Decode(out)
 }

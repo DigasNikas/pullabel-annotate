@@ -97,6 +97,16 @@ test("Progress lists everyone expected to label, with where each of them is", as
   expect(row("@old.timer").textContent).toMatch(/No longer listed/);
 });
 
+// A GitLab group's members come a hundred at a time; a picker does with the
+// first hundred, but here each of them counts.
+test("Progress counts everyone in a big group", async () => {
+  const all = Array.from({ length: 130 }, (_, i) => ({ id: 200 + i, username: `u${i}`, name: "" }));
+  vi.mocked(listMembers).mockImplementation(async (_source, _query, o) => (o?.everyone ? all : all.slice(0, 100)));
+  show();
+  expect(await screen.findByText("1 of 131 people finished")).toBeTruthy();
+  expect(screen.getByText("131 listed")).toBeTruthy();
+});
+
 test("Progress points at the MRs that need attention", async () => {
   show();
   expect(await screen.findByText(/2 of 3 have at least one label/)).toBeTruthy();

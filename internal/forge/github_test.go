@@ -61,6 +61,34 @@ func TestGitHubIdentity(t *testing.T) {
 	}
 }
 
+// A short page can have others after it: the Link header says.
+func TestGitHubIdentityReadsPastAShortPage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/user":
+			fmt.Fprint(w, `{"id":583231,"login":"Octocat"}`)
+		case "/user/orgs":
+			if r.URL.Query().Get("page") == "1" {
+				w.Header().Set("Link", `<https://api.github.com/user/orgs?page=2>; rel="next", <https://api.github.com/user/orgs?page=2>; rel="last"`)
+				fmt.Fprint(w, `[{"login":"acme"}]`)
+				return
+			}
+			fmt.Fprint(w, `[{"login":"umbrella"}]`)
+		default:
+			fmt.Fprint(w, `[]`)
+		}
+	}))
+	defer srv.Close()
+
+	id, err := NewGitHub(srv.URL, srv.Client()).Identity(context.Background(), "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(id.Groups, []string{"acme", "umbrella"}) {
+		t.Errorf("groups = %v", id.Groups)
+	}
+}
+
 // A GitHub App without organization member access can't list teams; the
 // user still signs in, with the organizations GitHub shows.
 func TestGitHubIdentityWithoutTeamAccess(t *testing.T) {

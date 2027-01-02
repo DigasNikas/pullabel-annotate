@@ -31,7 +31,7 @@ export default function Progress() {
     const byId = new Map<number, Person>();
     const lists = await Promise.all(
       dataset.members.map(async (m) => {
-        if (m.kind === "group") return listMembers({ kind: "group", ref: m.ref }, "").catch(() => []);
+        if (m.kind === "group") return listMembers({ kind: "group", ref: m.ref }, "", { everyone: true }).catch(() => []);
         const u = await getUser(Number(m.ref)).catch(() => null);
         return [{ id: Number(m.ref), username: u?.username ?? null }];
       }),
