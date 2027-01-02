@@ -15,7 +15,7 @@ export const testConfig = (over: Partial<Config> = {}): Config => ({
 
 // serveUnder puts the page at a base path, as the server does: "/acme" for a
 // forge's page. Without it, a test's page is at the root. command is how the
-// server's commands are started, which the page has while there's no forge.
+// server's commands are started, which the admin page has.
 export function serveUnder(base: string, command = "pullabel-annotate") {
   const meta = (name: string, content: string) => Object.assign(document.createElement("meta"), { name, content });
   document.head.replaceChildren(meta("pullabel-base", base), meta("pullabel-command", command));

@@ -1,0 +1,52 @@
+/* ---------- the admin page ---------- */
+
+/* How to get in: a few lines of text, so a narrow page. */
+.admin-in {
+  max-width: 560px;
+}
+
+.admin-in code {
+  overflow-wrap: anywhere;
+}
+
+/* The forges, as on the page to choose one, with what there is to do beside
+   each. */
+.admin-forges {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.admin-forges li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 16px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-forges li > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-forges strong,
+.admin-forges .muted {
+  display: block;
+}
+
+@media (max-width: 760px) {
+  .admin-forges li {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+  .admin-forges li > a:not(.button) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .admin-forges li > .button {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

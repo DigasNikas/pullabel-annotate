@@ -220,15 +220,6 @@ test("the root lists the forges, each with its host and a link to its address", 
   ]);
 });
 
-test("the root says what to do when there are no forges", async () => {
-  serveUnder("", "npx pullabel-annotate");
-  answer({ "/api/forges": [] });
-  show("/", <App />);
-  const text = await screen.findByText(/No forge is set up yet/);
-  expect(text.textContent).toBe("No forge is set up yet. Whoever runs this server can add one with: npx pullabel-annotate forge add");
-  expect(screen.queryByRole("list")).toBeNull();
-});
-
 test("the root says so when the forges can't be listed", async () => {
   serveUnder("");
   vi.stubGlobal(
@@ -237,7 +228,6 @@ test("the root says so when the forges can't be listed", async () => {
   );
   show("/", <App />);
   await screen.findByText(/Couldn't load the forges/);
-  expect(screen.queryByText(/No forge is set up/)).toBeNull();
 });
 
 test.each([

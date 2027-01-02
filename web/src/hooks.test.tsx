@@ -23,6 +23,14 @@ test("useLoad gives the data, or the error, and reloads when its inputs change",
   expect(result.current.data).toBe("changed here");
 });
 
+test("useLoad puts an error in the words it's given", async () => {
+  const fail = async () => {
+    throw new Error("nope");
+  };
+  const { result } = renderHook(() => useLoad(fail, [], (e) => `because: ${(e as Error).message}`));
+  await waitFor(() => expect(result.current.error).toBe("because: nope"));
+});
+
 test("useLoad drops an answer that comes back after its inputs changed", async () => {
   let release!: (v: string) => void;
   const slow = new Promise<string>((r) => (release = r));

@@ -7,6 +7,7 @@ import { getConfig } from "./config";
 import { setUnauthorizedHandler } from "./forge";
 import { clearForgeToken, forgeToken, forgetForgeToken, startLogin } from "./oauth";
 import Access from "./pages/Access";
+import Admin from "./pages/Admin";
 import Callback, { CallbackAtRoot } from "./pages/Callback";
 import DatasetEdit from "./pages/DatasetEdit";
 import Datasets from "./pages/Datasets";
@@ -26,6 +27,7 @@ export default function App() {
     return (
       <Routes>
         <Route path="/callback" element={<CallbackAtRoot />} />
+        <Route path="/admin/*" element={<Admin />} />
         <Route path="/" element={<Forges />} />
         <Route path="*" element={<NoForge />} />
       </Routes>

@@ -3,10 +3,10 @@ import { getMR, type MergedMR } from "./forge";
 import { forgeLookups } from "./limit";
 
 // useLoad runs load when the component mounts and whenever deps change, and
-// gives back its result or its error. An answer that arrives after deps
-// changed, or after the component left, is dropped. setData lets the page
-// change the loaded data after an edit without loading it again.
-export function useLoad<T>(load: () => Promise<T>, deps: DependencyList) {
+// gives back its result or its error, in the words of explain. An answer that
+// arrives after deps changed, or after the component left, is dropped. setData
+// lets the page change the loaded data after an edit without loading it again.
+export function useLoad<T>(load: () => Promise<T>, deps: DependencyList, explain: (error: unknown) => string = String) {
   const [state, setState] = useState<{ data?: T; error: string | null }>({ error: null });
   // The caller's deps decide when to load again, as with useEffect; the rule
   // can't see through a deps parameter.
@@ -16,7 +16,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: DependencyList) {
     setState((s) => (s.error ? { data: s.data, error: null } : s));
     load().then(
       (data) => current && setState({ data, error: null }),
-      (e) => current && setState((s) => ({ data: s.data, error: String(e) })),
+      (e) => current && setState((s) => ({ data: s.data, error: explain(e) })),
     );
     return () => {
       current = false;

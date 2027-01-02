@@ -5,7 +5,7 @@ export function base(): string {
 }
 
 // command is how whoever runs this server starts its commands. The server says
-// so while it has no forge.
+// so on the admin page.
 export function command(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="pullabel-command"]')?.content ?? "pullabel-annotate";
 }
