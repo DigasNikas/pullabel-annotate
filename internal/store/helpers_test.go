@@ -162,8 +162,8 @@ func item(iid int64) Item {
 // past runs plain SQL on every forge's rows, past the store's own queries.
 func past(s *Store, fn func(tx *sql.Tx) error) error { return s.Forge("*").write(ctx, fn) }
 
-// tables lists the tables in the database, so that one added later can't be
-// missed by a test. schema_version, which holds no data, is left out.
+// tables lists the tables with forges' data, so that one added later can't be
+// missed by a test. schema_version and admin_sessions have none.
 func tables(t *testing.T, s *Store) []string {
 	t.Helper()
 	query := "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
@@ -177,7 +177,7 @@ func tables(t *testing.T, s *Store) []string {
 	for rows.Next() {
 		var name string
 		must(t, rows.Scan(&name))
-		if name != "schema_version" {
+		if name != "schema_version" && name != "admin_sessions" {
 			out = append(out, name)
 		}
 	}

@@ -42,12 +42,15 @@ const (
 //go:embed schema.sql
 var schemaSQL string
 
+//go:embed admin.sql
+var adminSQL string
+
 //go:embed rls.sql
 var rowSecuritySQL string
 
 // migrations[i] takes the schema from version i to version i+1. Append new
 // steps; never edit a released one.
-var migrations = []string{schemaSQL}
+var migrations = []string{schemaSQL, adminSQL}
 
 // migrationLockID is an arbitrary constant for pg_advisory_lock.
 const migrationLockID int64 = 0x70756c6c6162

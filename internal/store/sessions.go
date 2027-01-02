@@ -100,16 +100,22 @@ func (f *ForgeStore) deleteSessions(ctx context.Context, and string, args ...any
 	return n, err
 }
 
-// DeleteExpiredSessions removes sessions that expired at or before now, on
-// every forge.
+// DeleteExpiredSessions removes sessions that expired at or before now: on every
+// forge, and the admin page's with the links to it.
 func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) (n int64, err error) {
 	err = s.Forge("*").write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, s.q("DELETE FROM sessions WHERE expires_at <= ?"), formatTime(now))
-		if err != nil {
-			return err
+		for _, table := range []string{"sessions", "admin_sessions"} {
+			res, err := tx.ExecContext(ctx, s.q("DELETE FROM "+table+" WHERE expires_at <= ?"), formatTime(now))
+			if err != nil {
+				return err
+			}
+			deleted, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			n += deleted
 		}
-		n, err = res.RowsAffected()
-		return err
+		return nil
 	})
 	return n, err
 }

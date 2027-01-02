@@ -36,16 +36,25 @@ func TestDeleteExpiredSessions(t *testing.T) {
 		must(t, f.CreateSession(ctx, Session{ID: "soon", UserID: 1, ExpiresAt: t0.Add(500 * time.Millisecond)}))
 		must(t, f.CreateSession(ctx, Session{ID: "old", UserID: 1, ExpiresAt: t0.Add(-time.Hour)}))
 		must(t, f.CreateSession(ctx, Session{ID: "later", UserID: 1, ExpiresAt: t0.Add(time.Hour)}))
+		// The admin page's are in a table of their own, with the links to it.
+		must(t, s.AddAdminLink(ctx, "old link", t0.Add(-time.Hour)))
+		must(t, s.AddAdminLink(ctx, "link", t0.Add(500*time.Millisecond)))
+		for session, ends := range map[string]time.Time{"old admin": t0.Add(-time.Hour), "admin": t0.Add(500 * time.Millisecond)} {
+			must(t, s.AddAdminLink(ctx, "to "+session, t0))
+			must(t, s.OpenAdminLink(ctx, "to "+session, session, t0.Add(-2*time.Hour), ends))
+		}
 		n, err := s.DeleteExpiredSessions(ctx, t0)
 		must(t, err)
-		if n != 1 {
-			t.Fatalf("deleted %d, want 1", n)
+		if n != 3 {
+			t.Fatalf("deleted %d, want 3: a session, a link and an admin session", n)
 		}
 		for _, id := range []string{"soon", "later"} {
 			if _, err := f.GetSession(ctx, id, t0); err != nil {
 				t.Errorf("%s: %v", id, err)
 			}
 		}
+		must(t, s.AdminSession(ctx, "admin", t0))
+		must(t, s.OpenAdminLink(ctx, "link", "another", t0, t0.Add(time.Hour)))
 	})
 }
 

@@ -97,7 +97,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := store.Session{
-		ID:        randomID(),
+		ID:        randomID(32),
 		UserID:    id.ID,
 		Username:  id.Username,
 		Groups:    id.Groups,
@@ -202,8 +202,8 @@ func userOf(s store.Session) User {
 	return User{ID: s.UserID, Username: s.Username, Admin: s.Admin, Groups: s.Groups}
 }
 
-func randomID() string {
-	b := make([]byte, 32)
+func randomID(bytes int) string {
+	b := make([]byte, bytes)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
