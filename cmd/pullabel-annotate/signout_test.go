@@ -3,6 +3,7 @@ package main
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/DigasNikas/pullabel-annotate/internal/store"
 )
@@ -48,6 +49,33 @@ func TestSignOut(t *testing.T) {
 	}
 	if got := does(t, "sign-out", "--all"); got != "everyone: no sessions\n" {
 		t.Errorf("printed %q", got)
+	}
+}
+
+// Everyone is also whoever is on the admin page, or has a link to it. Someone's
+// username on a forge says nothing about who that is.
+func TestSignOutOfTheAdminPage(t *testing.T) {
+	st := twoForges(t)
+	adminSignsIn(t, st)
+	does(t, "sign-out", "alice")
+	does(t, "sign-out", "--all", "--forge=acme")
+	if left := adminLeft(t, st); left != [2]bool{true, true} {
+		t.Errorf("the session and the link are still good: %v, want both", left)
+	}
+
+	must(t, st.AddAdminLink(ctx, "unopened", time.Now().Add(time.Minute)))
+	// Two sessions by now: looking at that link opened it.
+	if got, want := does(t, "sign-out", "--all"), "everyone: signed out of 1 session on zeta\neveryone: signed out of 2 sessions on the admin page\n"; got != want {
+		t.Errorf("printed\n%s\nwant\n%s", got, want)
+	}
+	if left := adminLeft(t, st); left != [2]bool{} {
+		t.Errorf("the session and the link are still good after --all: %v, want neither", left)
+	}
+
+	adminSignsIn(t, st)
+	got, err := data(t, "", "sign-out", "--all")
+	if want := map[string]any{"signed_out": []any{map[string]any{"admin": true, "sessions": 1.0}}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("as data: %v, %v; want %v", got, err, want)
 	}
 }
 

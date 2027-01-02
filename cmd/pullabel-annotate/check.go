@@ -63,7 +63,7 @@ func checks(ctx context.Context, getenv func(string) string) []manage.Result {
 		return append(results, found("forges", "fail", err.Error()))
 	}
 	if len(forges) == 0 {
-		return append(results, found("forges", "warn", "no forges yet, so nobody can sign in: add one with "+commandName()+" forge add"))
+		return append(results, found("forges", "warn", "no forges yet, so nobody can sign in: "+commandName()+" admin prints a link to the page to add one"))
 	}
 	if len(forges) > 1 {
 		if bypasses, err := st.BypassesRowSecurity(ctx); err != nil {

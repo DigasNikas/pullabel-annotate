@@ -42,8 +42,8 @@ func readEnv(t *testing.T) map[string]string {
 	return got
 }
 
-// On your own machine there's nothing to set. init says what comes next: an
-// app, a forge, and starting Pullabel.
+// On your own machine there's nothing to set. init says what comes next:
+// starting Pullabel, and a link to the page to add a forge.
 func TestInitOnThisMachine(t *testing.T) {
 	out, got := initIn(t, []string{""})
 	if len(got) != 0 {
@@ -55,12 +55,10 @@ func TestInitOnThisMachine(t *testing.T) {
 	if got := files(t, "."); len(got) != 1 {
 		t.Errorf("files = %v, want only .env", got)
 	}
-	has(t, out, "pullabel-annotate forge app --kind ", "pullabel-annotate forge add ", "--client-id", ` --allowed-groups "*"`, "\n  pullabel-annotate\n", "http://localhost:8080")
-	if strings.Contains(out, "docker") {
-		t.Errorf("it's about Docker:\n%s", out)
-	}
-	if first, rest := strings.Index(out, "forge app"), strings.Index(out, "forge add"); first > rest {
-		t.Errorf("adding the forge comes before making its app:\n%s", out)
+	if want := "\nStart Pullabel, and leave it running:\n  pullabel-annotate\n\n" +
+		"Then connect the GitLab, GitHub, Gitea or Forgejo that people sign in with, on\nthe admin page. This prints a link to it:\n  pullabel-annotate admin\n\n" +
+		"Pullabel is at http://localhost:8080\n"; !strings.HasSuffix(out, want) {
+		t.Errorf("printed\n%s\nwant it to end with\n%s", out, want)
 	}
 }
 
@@ -68,7 +66,7 @@ func TestInitOnThisMachine(t *testing.T) {
 func TestInitShowsTheCommandPeopleHave(t *testing.T) {
 	t.Setenv("PULLABEL_COMMAND", "npx pullabel-annotate")
 	out, _ := initIn(t, []string{"https://pullabel.acme.com"})
-	has(t, out, "npx pullabel-annotate forge app", "npx pullabel-annotate forge add", "\n  npx pullabel-annotate\n", "https://pullabel.acme.com")
+	has(t, out, "\n  npx pullabel-annotate\n", "\n  npx pullabel-annotate admin\n", "https://pullabel.acme.com")
 }
 
 func TestInitCompose(t *testing.T) {
@@ -82,8 +80,7 @@ func TestInitCompose(t *testing.T) {
 	must(t, err)
 	// Commands that Pullabel suggests in the container are the ones to type here.
 	has(t, string(compose), "ghcr.io/digasnikas/pullabel-annotate:1.2.3}", "PULLABEL_COMMAND: "+composeCommand+"\n")
-	const run = "docker compose run --rm pullabel "
-	has(t, out, run+"forge app", run+"forge add", "\n  docker compose up -d\n", "https://pullabel.acme.com")
+	has(t, out, "\n  docker compose up -d\n", "\n  docker compose run --rm pullabel admin\n", "https://pullabel.acme.com")
 }
 
 // Postgres gets a password nobody can guess.

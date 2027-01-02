@@ -134,7 +134,7 @@ func TestCheckWarns(t *testing.T) {
 	if want := map[string]string{"settings": "ok", "database": "ok", "forges": "warn"}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("before the first forge: %v, %v; want %v\n%s", got, err, want, out)
 	}
-	has(t, out, "no forges yet", "forge add")
+	has(t, out, "no forges yet, so nobody can sign in: pullabel-annotate admin prints a link to the page to add one")
 
 	t.Setenv("PUBLIC_URL", "http://pullabel.lan:8080")
 	addGitLab(t, "acme", fakeGitLab(t, "app-1").URL, "--admins=alice,id:7,bo")

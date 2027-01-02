@@ -164,6 +164,9 @@ pullabel-annotate init [--public-url URL] [--compose] [--caddy y|n]
                           .env; with --compose, also a docker-compose.yml
                           with Postgres. What's given isn't asked, and with
                           --no-input nothing is
+pullabel-annotate admin   print a link to the admin page, where forges are
+                          added and changed in the browser. It works once,
+                          within 10 minutes
 pullabel-annotate forge app --kind K [--url U]
                           say how to create the app people sign in with, on
                           their forge. K is gitlab, github, gitea or forgejo
@@ -188,7 +191,8 @@ pullabel-annotate forge test <slug>
                           say whether the forge answers and knows the app
 pullabel-annotate sign-out [--forge <slug>] <username>... | --all
                           end those users' sessions (or everyone's), so
-                          they sign in again and their groups are reread
+                          they sign in again and their groups are reread.
+                          --all alone ends the admin page's too
 pullabel-annotate check
                           say whether the settings, the database and every
                           forge will work (changes nothing; exits 1 on a
@@ -197,6 +201,6 @@ pullabel-annotate healthcheck
                           exit 0 if the server running here is up
 pullabel-annotate version print the version
 
-The forge commands, sign-out and check print data with --json, or
+admin, the forge commands, sign-out and check print data with --json, or
 {"error": "..."} if they fail.
 ```

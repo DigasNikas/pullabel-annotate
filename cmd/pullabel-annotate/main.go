@@ -37,6 +37,9 @@ Usage:
                             .env; with --compose, also a docker-compose.yml
                             with Postgres. What's given isn't asked, and with
                             --no-input nothing is
+  pullabel-annotate admin   print a link to the admin page, where forges are
+                            added and changed in the browser. It works once,
+                            within 10 minutes
   pullabel-annotate forge app --kind K [--url U]
                             say how to create the app people sign in with, on
                             their forge. K is gitlab, github, gitea or forgejo
@@ -61,7 +64,8 @@ Usage:
                             say whether the forge answers and knows the app
   pullabel-annotate sign-out [--forge <slug>] <username>... | --all
                             end those users' sessions (or everyone's), so
-                            they sign in again and their groups are reread
+                            they sign in again and their groups are reread.
+                            --all alone ends the admin page's too
   pullabel-annotate check
                             say whether the settings, the database and every
                             forge will work (changes nothing; exits 1 on a
@@ -70,7 +74,7 @@ Usage:
                             exit 0 if the server running here is up
   pullabel-annotate version print the version
 
-The forge commands, sign-out and check print data with --json, or
+admin, the forge commands, sign-out and check print data with --json, or
 {"error": "..."} if they fail.
 
 Settings are described at
@@ -110,11 +114,13 @@ func dispatch(args []string, in io.Reader, out, ask io.Writer) error {
 	switch command {
 	case "init":
 		return runInit(in, out, rest)
-	case "forge", "sign-out", "check":
+	case "admin", "forge", "sign-out", "check":
 		var a answer
 		getenv, err := config.WithEnvFile(".env", os.Getenv)
 		switch {
 		case err != nil:
+		case command == "admin":
+			a, err = runAdmin(context.Background(), getenv, rest)
 		case command == "forge":
 			a, err = runForge(context.Background(), getenv, rest, in, ask)
 		case command == "sign-out":
@@ -236,16 +242,16 @@ func run() error {
 		srv.TLSConfig = &tls.Config{GetCertificate: reloader.GetCertificate, MinVersion: tls.VersionTLS12}
 	}
 	go purgeSessions(ctx, st)
+	slog.Info("listening", "version", version, "addr", cfg.ListenAddr, "https", srv.TLSConfig != nil)
+	if cfg.Local {
+		slog.Info("running for this machine only", "open", cfg.PublicURL)
+	}
+	logFirstSteps(ctx, st, cfg)
 	errc := make(chan error, 1)
 	go func() {
 		if srv.TLSConfig != nil {
-			slog.Info("listening", "version", version, "addr", cfg.ListenAddr, "https", true)
 			errc <- srv.ListenAndServeTLS("", "")
 			return
-		}
-		slog.Info("listening", "version", version, "addr", cfg.ListenAddr, "https", false)
-		if cfg.Local {
-			slog.Info("running for this machine only", "open", cfg.PublicURL)
 		}
 		errc <- srv.ListenAndServe()
 	}()

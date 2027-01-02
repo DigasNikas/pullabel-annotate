@@ -10,9 +10,11 @@ import (
 	"github.com/DigasNikas/pullabel-annotate/internal/manage"
 )
 
-// signedOut is how many sessions ended on one forge: a user's, or everyone's.
+// signedOut is how many sessions ended on one forge, a user's or everyone's, or
+// on the admin page.
 type signedOut struct {
-	Forge    string `json:"forge"`
+	Forge    string `json:"forge,omitempty"`
+	Admin    bool   `json:"admin,omitempty"`
 	Username string `json:"username,omitempty"`
 	Sessions int    `json:"sessions"`
 }
@@ -21,7 +23,8 @@ type signedOut struct {
 // their username on the forge, or everyone's with --all. That's on every forge,
 // or the one --forge names. Pullabel reads groups and admin rights at sign-in,
 // so this is how a removal from a group takes effect at once instead of when
-// the session expires.
+// the session expires. --all without --forge is for the admin page too, and the
+// links to it.
 func runSignOut(ctx context.Context, getenv func(string) string, args []string) (answer, error) {
 	opts, users, err := parseArgs(args, []string{"forge"}, []string{"all", "json"})
 	if everyone := opts["all"] == "true"; err == nil && everyone == (len(users) > 0) {
@@ -42,7 +45,8 @@ func runSignOut(ctx context.Context, getenv func(string) string, args []string) 
 
 	m := manage.New(st, cfg.PublicURL)
 	var forges []forge.Conn
-	if slug, one := opts["forge"]; one {
+	slug, one := opts["forge"]
+	if one {
 		c, err := m.Find(ctx, slug)
 		if err != nil {
 			return answer{}, err
@@ -73,8 +77,18 @@ func runSignOut(ctx context.Context, getenv func(string) string, args []string) 
 				return answer{}, err
 			}
 			if n > 0 {
-				ended = append(ended, signedOut{c.Slug, user, int(n)})
+				ended = append(ended, signedOut{Forge: c.Slug, Username: user, Sessions: int(n)})
 				text += fmt.Sprintf("%s: signed out of %s on %s\n", who, count(int(n), "session"), c.Slug)
+			}
+		}
+		if user == "" && !one {
+			n, err := st.DeleteAdminSessions(ctx)
+			if err != nil {
+				return answer{}, err
+			}
+			if n > 0 {
+				ended = append(ended, signedOut{Admin: true, Sessions: int(n)})
+				text += fmt.Sprintf("%s: signed out of %s on the admin page\n", who, count(int(n), "session"))
 			}
 		}
 		if len(ended) == before {

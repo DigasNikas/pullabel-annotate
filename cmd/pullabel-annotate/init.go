@@ -138,30 +138,22 @@ func composeSettings(q *asker, env map[string]string, publicURL string) error {
 	return nil
 }
 
-// nextSteps says how to start Pullabel and add the forge people sign in with.
+// nextSteps says how to start Pullabel, and where to add the forge people sign
+// in with.
 func nextSteps(compose bool, cfg config.Config) string {
 	command, start := commandName(), "Start Pullabel, and leave it running:\n  "+commandName()
 	if compose {
 		command, start = composeCommand, "Start Pullabel:\n  docker compose up -d"
 	}
-	groups, who := "acme", `the groups whose members may sign in ("*" for anyone with an account there)`
-	if cfg.Local {
-		groups, who = `"*"`, `who may sign in ("*" is anyone with an account there; only this machine reaches it)`
-	}
 	return fmt.Sprintf(`
-%[2]s
+%s
 
-Then connect the GitLab, GitHub, Gitea or Forgejo that people sign in with. This
-says how to create the app that lets them, on gitlab.com for example:
-  %[1]s forge app --kind gitlab --url https://gitlab.com
+Then connect the GitLab, GitHub, Gitea or Forgejo that people sign in with, on
+the admin page. This prints a link to it:
+  %s admin
 
-And this adds it, with that app's client ID and
-%[4]s:
-  %[1]s forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com --client-id ID --allowed-groups %[3]s
-
-Without an app, give --token-login instead of --client-id: people then paste a
-read-only personal access token to sign in. Pullabel is at %[5]s
-`, command, start, groups, who, cfg.PublicURL)
+Pullabel is at %s
+`, start, command, cfg.PublicURL)
 }
 
 // offersCaddy reports whether init can put Caddy in front of the compose
