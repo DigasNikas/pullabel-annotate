@@ -54,12 +54,15 @@ createdb -U postgres -O pullabel pullabel
 pg_restore -U postgres -d pullabel --single-transaction < pullabel.dump
 ```
 
-With the Compose setup, that's:
+With the Compose setup, the dump is:
 
 ```sh
 docker compose exec -T postgres pg_dump -U postgres -Fc pullabel > pullabel.dump
+```
 
-# Back to that dump. This deletes what's in the database now.
+And this goes back to it. It deletes what's in the database now:
+
+```sh
 docker compose stop pullabel
 docker compose exec -T postgres dropdb -U postgres pullabel
 docker compose exec -T postgres createdb -U postgres -O pullabel pullabel
@@ -75,10 +78,10 @@ Migrations only go forward. Back up before upgrading: to return to an older vers
 
 0.7 is different: it can't read a database from 0.6 or earlier, and nothing converts one. Export your datasets with the version you have, then start 0.7 with an empty database and [add your forge](forges.md). Without `DATABASE_URL`, that's a new file, `pullabel.db`. The old one stays beside it, named after the forge: `pullabel-gitlab.db`, for example.
 
-With Docker Compose, the old database is in a volume. Once you have the exports, in the directory of the install:
+With Docker Compose, the old database is in a volume. `docker compose down -v` deletes it, and Caddy's certificate, which Caddy gets again. Once you have the exports, in the directory of the install:
 
 ```sh
-docker compose down -v    # deletes the old database, and Caddy's certificate, which it gets again
+docker compose down -v
 npx pullabel-annotate init --compose --force
 docker compose up -d
 ```

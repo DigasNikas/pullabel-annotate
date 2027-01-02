@@ -2,17 +2,17 @@
 
 A forge, in Pullabel, is a connection to a GitLab, GitHub, Gitea or Forgejo: where it is, how people sign in, who may, and who its admins are. One Pullabel can have several. Each has its own address, such as `https://pullabel.example.com/acme`, with its own datasets, answers, admins and sessions. Two can connect to the same GitLab with different groups, and still share nothing.
 
-Whoever runs Pullabel adds them, with its commands ([how to run them](install.md#commands) depends on how it's installed):
+Whoever runs Pullabel adds them, with its commands ([how to run them](install.md#commands) depends on how it's installed). `forge app` says what to create on the forge, so that people can sign in:
 
 ```sh
-# What to create on the forge, so that people can sign in
 pullabel-annotate forge app --kind gitlab --url https://gitlab.example.com
+```
 
-# Connect it, with the client ID of what you created
+`forge add` connects it, with the client ID of what you created, and `forge test` says whether it answers and knows the app:
+
+```sh
 pullabel-annotate forge add acme --name "Acme GitLab" --kind gitlab --url https://gitlab.example.com \
   --client-id <application id> --allowed-groups acme/engineering --admins id:1234
-
-# Does it answer, and does it know the app?
 pullabel-annotate forge test acme
 ```
 

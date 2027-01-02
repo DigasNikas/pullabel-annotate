@@ -41,14 +41,14 @@ async (page) => {
     const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
     const me = { id: 11, username: "rita.alves", admin: false };
     const datasets = [
-      { id: "d1", name: "Outage risk: payments", role: "owner", can_manage: true, can_rate: true, progress: { items: 240, mine: 87, raters: 5 } },
-      { id: "d2", name: "Change type: platform", role: "rater", can_manage: false, can_rate: true, progress: { items: 118, mine: 118, raters: 4 } },
-      { id: "d3", name: "Migration risk: Q3 schema work", role: "owner", can_manage: true, can_rate: false, progress: { items: 64, mine: 0, raters: 3 } },
+      { id: "d1", name: "Outage risk: payments", role: "owner", can_manage: true, can_rate: true, can_export: false, progress: { items: 240, mine: 87, raters: 5, left: 153 } },
+      { id: "d2", name: "Change type: platform", role: "rater", can_manage: false, can_rate: true, can_export: false, progress: { items: 118, mine: 118, raters: 4, left: 0 } },
+      { id: "d3", name: "Migration risk: Q3 schema work", role: "owner", can_manage: true, can_rate: false, can_export: true, progress: { items: 64, mine: 0, raters: 3, left: 64 } },
     ];
     const d1 = {
       id: "d1",
       name: "Outage risk: payments",
-      source_project_ids: [101, 102],
+      source_project_ids: [102], // one, so the page needn't say which
       owner_id: 11,
       keys: [
         { key: "low", retired: false },
@@ -63,7 +63,9 @@ async (page) => {
       role: "owner",
       can_manage: true,
       can_rate: true,
-      progress: { items: 240, mine: 87, raters: 5 },
+      can_export: false,
+      hidden: [],
+      progress: { items: 240, mine: 87, raters: 5, left: 153 },
     };
     const people = [
       { id: 11, username: "rita.alves", name: "Rita Alves", state: "active" },
@@ -85,8 +87,8 @@ async (page) => {
         description:
           "Settlement webhooks from the acquirer fail about 0.4% of the time and we currently drop them.\n\n- Retry up to 5 times with exponential backoff (1s, 2s, 4s, 8s, 16s)\n- Park the event in `settlement_dlq` after the last attempt\n- Add a `webhook_retries_total` metric\n\nRolled out behind `SETTLEMENT_RETRY_ENABLED`.",
       },
-      1479: { title: "Move ledger reconciliation to the read replica", author: people[2], changes: "12", project: 101 },
-      1471: { title: "Bump pg driver to 5.13", author: people[3], changes: "2", project: 101 },
+      1479: { title: "Read settlements from the replica", author: people[2], changes: "12", project: 102 },
+      1471: { title: "Bump pg driver to 5.13", author: people[3], changes: "2", project: 102 },
     };
     // The commits each MR was added at, which the page checks the MR still has.
     const MERGE = "9c41e0b7a2d84f61c3e5b0a7d9f2e8c1a4b6d3f0";

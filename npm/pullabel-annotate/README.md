@@ -7,8 +7,10 @@ This package runs Pullabel Annotate on your own machine. Connect the GitLab, Git
 ```sh
 npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
   --token-login --allowed-groups "*"
-npx pullabel-annotate        # then open http://localhost:8080
+npx pullabel-annotate
 ```
+
+Then open <http://localhost:8080>.
 
 [Set up your forges](https://github.com/DigasNikas/pullabel-annotate/blob/main/docs/forges.md) has the options for the others, and how to sign in through an app instead.
 

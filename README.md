@@ -40,10 +40,10 @@ On your own machine, with nothing else to set up. This connects GitLab.com, wher
 ```sh
 npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
   --token-login --allowed-groups "*"
-npx pullabel-annotate          # then open http://localhost:8080
+npx pullabel-annotate
 ```
 
-Or `brew install digasnikas/tap/pullabel-annotate`, and the same without `npx`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`. [Set up your forges](docs/forges.md) has the same for GitHub, Gitea and Forgejo, and how to sign in through an app instead of a token.
+Then open <http://localhost:8080>. With Homebrew it's `brew install digasnikas/tap/pullabel-annotate`, and the same without `npx`. This runs Pullabel for you alone: it listens on `127.0.0.1` and keeps its data in SQLite under `~/.pullabel`. [Set up your forges](docs/forges.md) has the same for GitHub, Gitea and Forgejo, and how to sign in through an app instead of a token.
 
 For a team, `init --compose` writes the settings and a `docker-compose.yml` with its own Postgres, and ends with the commands that connect your forge, or several:
 

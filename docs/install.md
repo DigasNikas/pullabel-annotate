@@ -20,10 +20,10 @@ Nothing to set up first. This lets you sign in to GitLab.com by pasting a read-o
 ```sh
 npx pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
   --token-login --allowed-groups "*"
-npx pullabel-annotate          # then open http://localhost:8080
+npx pullabel-annotate
 ```
 
-With Homebrew, `brew install digasnikas/tap/pullabel-annotate`, and leave out `npx`.
+Then open <http://localhost:8080>. With Homebrew, `brew install digasnikas/tap/pullabel-annotate`, and leave out `npx`.
 
 With no `PUBLIC_URL`, Pullabel runs in local mode: it listens on `127.0.0.1:8080`, where nobody else can reach it, and keeps its data in SQLite at `~/.pullabel/pullabel.db`. The npm package downloads only the binary for your platform.
 
@@ -31,9 +31,14 @@ With no `PUBLIC_URL`, Pullabel runs in local mode: it listens on `127.0.0.1:8080
 
 ```sh
 mkdir pullabel-annotate && cd pullabel-annotate
-npx pullabel-annotate init --compose     # or: pullabel-annotate init --compose, with Homebrew
+npx pullabel-annotate init --compose
 docker compose up -d
-docker compose run --rm pullabel forge app --kind gitlab --url https://gitlab.com     # says what to create there
+docker compose run --rm pullabel forge app --kind gitlab --url https://gitlab.com
+```
+
+With Homebrew, the second command is `pullabel-annotate init --compose`. The last one says what to create on GitLab, so that people can sign in. Once you have, connect it with the ID GitLab gave you:
+
+```sh
 docker compose run --rm pullabel forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
   --client-id <application id> --allowed-groups acme
 ```
@@ -85,13 +90,16 @@ The chart runs two replicas by default, with liveness (`/healthz`) and readiness
 
 ## Linux server (deb or rpm)
 
-Download the package for your architecture from the [releases](https://github.com/DigasNikas/pullabel-annotate/releases), then:
+Download the package for your architecture from the [releases](https://github.com/DigasNikas/pullabel-annotate/releases), and install it with `sudo apt install ./pullabel-annotate_<version>_linux_amd64.deb` or `sudo dnf install ./pullabel-annotate_<version>_linux_amd64.rpm`. Open its settings and set `PUBLIC_URL`:
 
 ```sh
-sudo apt install ./pullabel-annotate_<version>_linux_amd64.deb     # or: sudo dnf install ./pullabel-annotate_<version>_linux_amd64.rpm
-sudoedit /etc/pullabel-annotate/pullabel-annotate.env     # set PUBLIC_URL
-sudo systemctl enable --now pullabel-annotate
+sudoedit /etc/pullabel-annotate/pullabel-annotate.env
+```
 
+Then start it, and connect your forge:
+
+```sh
+sudo systemctl enable --now pullabel-annotate
 cd /etc/pullabel-annotate
 sudo pullabel-annotate forge add gitlab --name GitLab --kind gitlab --url https://gitlab.com \
   --client-id <application id> --allowed-groups acme
@@ -111,18 +119,19 @@ On macOS, a binary downloaded with a browser is quarantined by Gatekeeper; `xatt
 
 ## Checking what you downloaded
 
-Release files, the image and the Helm chart are signed by the release workflow with Sigstore (keyless: no key to fetch, the signature names the workflow that made it). With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
+Release files, the image and the Helm chart are signed by the release workflow with Sigstore (keyless: no key to fetch, the signature names the workflow that made it). With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), for release files, where `checksums.txt` is signed and lists every file:
 
 ```sh
 id='^https://github.com/DigasNikas/pullabel-annotate/'
 issuer=https://token.actions.githubusercontent.com
-
-# Release files: checksums.txt is signed and lists every file.
 cosign verify-blob --bundle checksums.txt.sigstore.json \
   --certificate-identity-regexp "$id" --certificate-oidc-issuer "$issuer" checksums.txt
 sha256sum --ignore-missing -c checksums.txt
+```
 
-# The image and the chart.
+For the image and the chart, with the same `id` and `issuer`:
+
+```sh
 cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$issuer" \
   ghcr.io/digasnikas/pullabel-annotate:<version>
 cosign verify --certificate-identity-regexp "$id" --certificate-oidc-issuer "$issuer" \
